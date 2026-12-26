@@ -165,7 +165,7 @@ internal fun CompanionNotificationReviewPane(
                 val status = if (loadAnalysisStatus == null) null else analysisStatus
                 val pending = status == CompanionIncomingAnalysis.PENDING
                 val saved = status == null || status in setOf(CompanionIncomingAnalysis.LOWER,
-                    CompanionIncomingAnalysis.INSUFFICIENT, CompanionIncomingAnalysis.CONCERN)
+                    CompanionIncomingAnalysis.INSUFFICIENT, CompanionIncomingAnalysis.CAUTION, CompanionIncomingAnalysis.HARMFUL)
                 fun reviewAllowed() = stillSelected() && (loadAnalysisStatus == null ||
                     analysisStatus != CompanionIncomingAnalysis.PENDING)
                 var openingThread by remember(row.id) { mutableStateOf(false) }
@@ -187,11 +187,16 @@ internal fun CompanionNotificationReviewPane(
                     if (status != null) Text(status.label,
                         modifier = Modifier.testTag("companion-incoming-analysis-status"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (status.warning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = when (status) {
+                            CompanionIncomingAnalysis.HARMFUL -> conversationEvidenceColor(ConversationEvidenceKind.HARMFUL)
+                            CompanionIncomingAnalysis.CAUTION -> conversationEvidenceColor(ConversationEvidenceKind.CAUTION)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        })
                     if (advisory != null && saved && (status == null || when (advisory.concern()) {
                             ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL -> status == CompanionIncomingAnalysis.LOWER
                             ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> status == CompanionIncomingAnalysis.INSUFFICIENT
-                            ConversationEvidenceKind.HARMFUL, ConversationEvidenceKind.CAUTION -> status == CompanionIncomingAnalysis.CONCERN
+                            ConversationEvidenceKind.HARMFUL -> status == CompanionIncomingAnalysis.HARMFUL
+                            ConversationEvidenceKind.CAUTION -> status == CompanionIncomingAnalysis.CAUTION
                         })) {
                         Card(Modifier.fillMaxWidth().testTag("companion-cloud-summary")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {

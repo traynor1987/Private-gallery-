@@ -11,7 +11,8 @@ public enum CompanionIncomingAnalysis {
     UNAVAILABLE("AI analysis unavailable or unconfirmed", false, true),
     LOWER("AI analysis saved · lower concern", false, true),
     INSUFFICIENT("AI analysis saved · insufficient evidence", false, true),
-    CONCERN("AI analysis saved · possible concern", true, true);
+    CAUTION("AI analysis saved · caution", true, true),
+    HARMFUL("AI analysis saved · potentially harmful", true, true);
 
     public final String label;
     public final boolean warning;

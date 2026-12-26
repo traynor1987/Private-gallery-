@@ -27,7 +27,7 @@ internal data class AutomaticMessageAnalysisScope(
         require(UUID.fromString(id).toString() == id)
         require(provider != AssistantProvider.LOCAL_ONLY)
         require(selectionRevision.isNotBlank() && connectionRevision.isNotBlank())
-        require(expiresAtMillis > 0 && conversationIds.isNotEmpty() &&
+        require(expiresAtMillis > 0 && (conversationIds.isNotEmpty() || allConversations) &&
             conversationIds.all { it.isNotBlank() && it.length <= 256 })
         require(!allConversations || persistentBudgetOnly)
         require(persistentBudgetOnly || (maxRequests in 1..100_000 && maxReservationMicroUsd in 1L..100_000_000L && expiresAtMillis != Long.MAX_VALUE))
@@ -36,10 +36,13 @@ internal data class AutomaticMessageAnalysisScope(
     val persistentBudgetOnly: Boolean get() = expiresAtMillis == Long.MAX_VALUE &&
         maxRequests == Int.MAX_VALUE && maxReservationMicroUsd == Long.MAX_VALUE
 
-    fun allows(choice: AssistantProviderChoice, conversation: String, now: Long): Boolean =
+    fun allowsProvider(choice: AssistantProviderChoice, now: Long): Boolean =
         now >= 1L && now < expiresAtMillis && choice.provider == provider &&
             choice.selectionRevision == selectionRevision && choice.connectionRevision == connectionRevision &&
-            choice.manualAccess.allowsReview() && conversation.isNotBlank() && conversation.length <= 256 &&
+            choice.manualAccess.allowsReview()
+
+    fun allows(choice: AssistantProviderChoice, conversation: String, now: Long): Boolean =
+        allowsProvider(choice, now) && conversation.isNotBlank() && conversation.length <= 256 &&
             (allConversations || conversation in conversationIds)
     override fun toString() = "AutomaticMessageAnalysisScope(redacted)"
 
@@ -115,6 +118,32 @@ internal class AutomaticMessageAnalysisClient(
     private val transport: AutomaticMessageAnalysisTransport = AutomaticMessageAnalysisTransport(::messageAnalysisRequest),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** Authenticated, read-only message budget. No text or paid request is constructed. */
+    fun readStatus(
+        configuration: NovaBrainConfiguration,
+        choice: AssistantProviderChoice,
+        permission: () -> Boolean,
+    ): Pair<CloudTeacherStatus, Boolean> {
+        fun requireAllowed() {
+            if (choice.provider == AssistantProvider.LOCAL_ONLY || !permission())
+                throw CloudTeacherException(CloudFailure.DISABLED)
+        }
+        requireAllowed()
+        if (choice.provider == AssistantProvider.OPENAI_GATEWAY) {
+            val health = execute(configuration, "/health", null, null, false)
+            if (health.opt("status") != "ok" || health.opt("service") != "nova-openai-gateway")
+                throw CloudTeacherException(CloudFailure.GATEWAY_IDENTITY)
+        }
+        requireAllowed()
+        val status = execute(configuration, "/messages/status", configuration.token, null, false)
+        requireAllowed()
+        if (status.opt("message_analysis_protocol") != 1) throw CloudTeacherException(CloudFailure.INVALID_STATUS)
+        val parsed = try { CloudTeacherStatus.parse(status) }
+            catch (_: Exception) { throw CloudTeacherException(CloudFailure.INVALID_STATUS) }
+        requireAllowed()
+        return parsed to (status.opt("message_analysis_enabled") == true && status.opt("message_analysis_budget_only") == true)
+    }
+
     fun analyze(
         configuration: NovaBrainConfiguration,
         choice: AssistantProviderChoice,

@@ -37,11 +37,24 @@ class ConversationMemoryCodecTest {
         assertEquals(stripped, ConversationMemoryCodec.decode(legacy, choice))
     }
 
+    @Test fun expandedConversationHasDistinctVersionAndPreservesLegacyRows() {
+        val rows = (0..31).map { IntelligenceExchange("Synthetic question $it", "Synthetic answer") }
+        val old = ConversationMemoryCodec.encode(ConversationMemoryCodec.fresh(rows.take(8)))
+        assertEquals(1, JSONObject(old.decodeToString()).getInt("version"))
+        assertEquals(rows.take(8), ConversationMemoryCodec.decode(old,null).exchanges)
+        val expanded = ConversationMemoryCodec.encode(ConversationMemoryCodec.fresh(rows))
+        assertEquals(2, JSONObject(expanded.decodeToString()).getInt("version"))
+        assertEquals(rows, ConversationMemoryCodec.decode(expanded,null).exchanges)
+        val downgrade = JSONObject(expanded.decodeToString()).put("version",1).toString().toByteArray()
+        assertTrue(runCatching { ConversationMemoryCodec.decode(downgrade,null) }.isFailure)
+        assertEquals(8,ConversationMemoryCodec.CONTEXT_LIMIT)
+    }
+
     @Test fun boundAndOwnerAreValidated() {
-        val rows = (0..10).map { IntelligenceExchange("Synthetic question $it", "Synthetic answer") }
+        val rows = (0..39).map { IntelligenceExchange("Synthetic question $it", "Synthetic answer") }
         val transcript = ConversationMemoryCodec.fresh(rows)
         val bytes = ConversationMemoryCodec.encode(transcript)
-        assertEquals(rows.takeLast(8), ConversationMemoryCodec.decode(bytes, choice).exchanges)
+        assertEquals(rows.takeLast(ConversationMemoryCodec.LIMIT), ConversationMemoryCodec.decode(bytes, choice).exchanges)
         val wrongOwner = JSONObject(bytes.decodeToString()).put("owner", "hidden").toString().toByteArray()
         assertTrue(runCatching { ConversationMemoryCodec.decode(wrongOwner, choice) }.isFailure)
         assertTrue(runCatching {

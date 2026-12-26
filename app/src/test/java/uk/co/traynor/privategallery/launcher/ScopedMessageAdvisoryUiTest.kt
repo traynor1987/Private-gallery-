@@ -15,8 +15,8 @@ class ScopedMessageAdvisoryUiTest {
 
     @Test fun uncertaintyAloneIsNotAConcernCue() {
         assertEquals(ConversationEvidenceKind.NEUTRAL, advisory().concern())
-        assertEquals(ConversationEvidenceKind.NEUTRAL, advisory(patterns = listOf("INSULT")).concern())
-        assertTrue(advisory(patterns = listOf("INSULT")).patternTags().isEmpty())
+        assertEquals(ConversationEvidenceKind.INCONCLUSIVE, advisory(patterns = listOf("INSULT")).concern())
+        assertEquals(listOf("#possibleInsult"), advisory(patterns = listOf("INSULT")).patternTags())
         assertEquals(ConversationEvidenceKind.NEUTRAL, advisory(uncertainty = "MEDIUM").concern())
         assertEquals(ConversationEvidenceKind.CAUTION, advisory(assessment = "UNCERTAIN", patterns = listOf("GASLIGHTING")).concern())
         assertEquals(ConversationEvidenceKind.INCONCLUSIVE, advisory(assessment = "UNCERTAIN").concern())
@@ -44,6 +44,8 @@ class ScopedMessageAdvisoryUiTest {
         assertEquals(ConversationEvidenceKind.HARMFUL,
             advisory(assessment = "UPSETTING", patterns = listOf("THREAT"), intents = setOf("EMPATHETIC")).concern())
         assertEquals(0, advisory(intents = setOf("EMPATHETIC")).conversationEvidence().points)
+        assertEquals(ConversationEvidenceKind.INCONCLUSIVE,
+            advisory(patterns = listOf("THREAT"), intents = setOf("EMPATHETIC")).concern())
     }
 }
 

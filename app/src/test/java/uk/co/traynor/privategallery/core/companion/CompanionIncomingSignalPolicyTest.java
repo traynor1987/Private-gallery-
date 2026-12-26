@@ -56,7 +56,7 @@ public final class CompanionIncomingSignalPolicyTest {
     @org.junit.Test public void statusMustBeConfirmedBeforeConcernOrPreview() {
         var a=CompanionIncomingAnalysis.class;
         for(var status:a.getEnumConstants()) {
-            require(status.warning == (status == CompanionIncomingAnalysis.CONCERN));
+            require(status.warning == ((status == CompanionIncomingAnalysis.CAUTION || status == CompanionIncomingAnalysis.HARMFUL)));
         }
         require(!CompanionIncomingAnalysis.PENDING.reviewable);
         require(!CompanionIncomingAnalysis.LOWER.warning);

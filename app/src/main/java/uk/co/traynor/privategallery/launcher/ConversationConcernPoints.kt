@@ -10,7 +10,7 @@ internal fun conversationConcernPoints(patterns: Collection<String>): Int =
     patterns.maxOfOrNull { pattern ->
         when (pattern) {
             "THREAT", "COERCION" -> 75
-            "INSULT", "GASLIGHTING", "EMOTIONAL_PRESSURE", "BLAME_SHIFTING" -> 50
+            "INSULT", "HOSTILE_COMMAND", "GASLIGHTING", "EMOTIONAL_PRESSURE", "BLAME_SHIFTING" -> 50
             "GUILT", "REPEATED_DEMAND", "BOUNDARY_PRESSURE", "PASSIVE_AGGRESSION", "REPEATED_CONTACT" -> 25
             else -> 0
         }
@@ -44,7 +44,7 @@ internal fun ScopedMessageAdvisory.conversationEvidence(): ConversationMessageEv
     val points = conversationConcernPoints(lesson.patterns)
     return when {
         lesson.assessment == "LOW_RISK" -> when {
-            lesson.uncertainty == "HIGH" -> inconclusive
+            lesson.uncertainty == "HIGH" || points > 0 -> inconclusive
             "EMPATHETIC" in intents && points == 0 -> ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC)
             else -> neutral
         }
@@ -62,7 +62,7 @@ internal fun localConversationEvidence(row: GuardianInboxRow): ConversationMessa
         else -> unassessed
     }
     val local = if (row.localHistoryReviewSaved) when {
-        row.localHistoryConcernPoints > 0 && row.localHistoryAssessment != GuardianAssessment.LOW_RISK ->
+        row.localHistoryConcernPoints > 0 && row.localHistoryAssessment == GuardianAssessment.UPSETTING ->
             concerningMessageEvidence(row.localHistoryConcernPoints)
         row.localHistoryAssessment == GuardianAssessment.LOW_RISK -> neutral
         else -> inconclusive
@@ -79,7 +79,11 @@ internal fun conversationMessageEvidence(row: GuardianInboxRow, cloud: Conversat
     return when (row.ownerLabel) {
         GuardianAssessment.LOW_RISK -> if (local.kind == ConversationEvidenceKind.UNASSESSED && cloud == null) local else neutral
         GuardianAssessment.UPSETTING -> if (local.kind == ConversationEvidenceKind.UNASSESSED && cloud != null) inconclusive else local
-        else -> cloud ?: local
+        else -> when {
+            cloud == null || cloud.kind == ConversationEvidenceKind.UNASSESSED -> local
+            cloud.kind == ConversationEvidenceKind.INCONCLUSIVE && local.points > 0 -> local
+            else -> cloud
+        }
     }
 }
 
@@ -91,6 +95,17 @@ internal data class ConversationEvidenceTotals(
 ) {
     fun count(kind: ConversationEvidenceKind): Int = counts[kind] ?: 0
     val reviewed: Int get() = retained - count(ConversationEvidenceKind.UNASSESSED)
+}
+
+/** Needle position on the owner-facing spectrum, 0 = empathetic, .5 = neutral,
+ * 1 = harmful. Harm always has priority; neither empathy nor ordinary traffic
+ * can subtract or average away concern points. Null means no classified evidence. */
+internal fun conversationSpectrumPosition(totals: ConversationEvidenceTotals): Float? = when {
+    totals.all.points > 0 -> .5f + .5f * (totals.all.points.coerceAtMost(100L) / 100f)
+    totals.count(ConversationEvidenceKind.EMPATHETIC) > 0 -> .5f - .5f *
+        (totals.count(ConversationEvidenceKind.EMPATHETIC).coerceAtMost(5) / 5f)
+    totals.count(ConversationEvidenceKind.NEUTRAL) > 0 -> .5f
+    else -> null
 }
 
 /** Cloud result replaces provisional local result once per capture, not owner decisions.

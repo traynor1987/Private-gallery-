@@ -7,6 +7,13 @@ import uk.co.traynor.privategallery.ui.novaPanel
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,6 +140,8 @@ internal fun WhatsUpScreen(
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
     remoteMessageReview: RemoteMessageReviewActions? = null,
     loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>)? = null,
+    onShowSendersChanged: ((Boolean) -> Unit)? = null,
+    onLockReader: (() -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -162,6 +171,7 @@ internal fun WhatsUpScreen(
     val showOverview = selectedOverview && thread == null
     var showSettings by remember { mutableStateOf(false) }
     var showHistoryReview by remember { mutableStateOf(false) }
+    var historyDestination by remember { mutableStateOf(MessageIntelligenceDestination.DASHBOARD) }
     LaunchedEffect(thread?.key) {
         if (thread != null && requestedAccount != ALL_MESSAGES) requestedAccount = thread.accountBucket()
     }
@@ -186,7 +196,7 @@ internal fun WhatsUpScreen(
     }
     if (showHistoryReview && reviewHistoryBatch != null) {
         WhatsUpHistoryReviewWizard(historyReviewEntries, canChangeAlerts, reviewHistoryBatch,
-            onBack = { showHistoryReview = false }, remote = remoteMessageReview)
+            onBack = { showHistoryReview = false }, remote = remoteMessageReview, initialDestination = historyDestination)
         return
     }
     if (showSettings) {
@@ -200,7 +210,13 @@ internal fun WhatsUpScreen(
             },
             onAccount = { requestedAccount = it }, onRouting = onRouting, onUntrust = { onTrust(it, false) },
             onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false },
-            onHistoryReview = if (reviewHistoryBatch != null) ({ showHistoryReview = true }) else null,
+            onHistoryReview = if (reviewHistoryBatch != null) ({ destination ->
+                historyDestination = destination
+                showHistoryReview = true
+            }) else null,
+            retainedCount = historyReviewEntries.sumOf { it.count },
+            serviceCounts = historyReviewEntries.groupingBy { it.accountBucket() }.fold(0) { count, entry -> count + entry.count },
+            showSenders = showSenders, onShowSendersChanged = onShowSendersChanged, onLockReader = onLockReader,
             nativeMessagingOptions = nativeMessagingOptions)
         return
     }
@@ -555,6 +571,40 @@ private fun WhatsUpAccountChips(accounts: List<String>, selected: String, onAcco
     }
 }
 
+private enum class WhatsUpSettingsPage(val title: String, val subtitle: String, val group: String) {
+    INTELLIGENCE("Nova Intelligence", "Automatic message analysis", "INTELLIGENCE"),
+    HISTORY("Analyse message history", "Review retained captured messages", "INTELLIGENCE"),
+    APPEARANCE("Appearance", "Layout, previews and badges", "PREFERENCES"),
+    NOTIFICATIONS("Notifications", "Routing, appearance and alerts", "PREFERENCES"),
+    PRIVACY("Privacy & protection", "Guardian and lock screen", "PREFERENCES"),
+    TRUSTED("Trusted contacts", "Manage people and permissions", "PREFERENCES"),
+    WHATSAPP("WhatsApp", "Main WhatsApp", "CONNECTED SERVICES"),
+    FRIENDS("WhatsApp Friends", "Friends WhatsApp", "CONNECTED SERVICES"),
+    MESSENGER("Messenger", "Facebook Messenger", "CONNECTED SERVICES"),
+    SMS("SMS & MMS", "Android messaging", "CONNECTED SERVICES"),
+}
+
+@Composable
+private fun WhatsUpSettingsIcon(page: WhatsUpSettingsPage) = when (page) {
+    WhatsUpSettingsPage.INTELLIGENCE -> Icons.Outlined.AutoAwesome
+    WhatsUpSettingsPage.HISTORY -> Icons.Outlined.History
+    WhatsUpSettingsPage.APPEARANCE -> Icons.Outlined.Palette
+    WhatsUpSettingsPage.NOTIFICATIONS -> Icons.Outlined.Notifications
+    WhatsUpSettingsPage.PRIVACY -> Icons.Outlined.Shield
+    WhatsUpSettingsPage.TRUSTED -> Icons.Outlined.People
+    WhatsUpSettingsPage.SMS -> Icons.Outlined.Sms
+    else -> Icons.Outlined.ChatBubbleOutline
+}
+
+@Composable
+private fun WhatsUpSettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(18.dp), color = if (colors.surface.luminance() < .35f)
+        Color(0xFF151F36) else colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(content = content)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhatsUpSettings(
@@ -564,60 +614,193 @@ private fun WhatsUpSettings(
     failure: String?, onAccount: (String) -> Unit, onRouting: (GuardianAlertRouting) -> Unit,
     canChangeAlerts: () -> Boolean,
     onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
-    onHistoryReview: (() -> Unit)?,
+    onHistoryReview: ((MessageIntelligenceDestination) -> Unit)?,
+    retainedCount: Int, serviceCounts: Map<String, Int>, showSenders: Boolean,
+    onShowSendersChanged: ((Boolean) -> Unit)?, onLockReader: (() -> Unit)?,
     nativeMessagingOptions: (@Composable () -> Unit)?,
 ) {
-    LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), contentPadding = PaddingValues(horizontal = 16.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from What’s Up settings") }
-                Text("What’s Up settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    val context = LocalContext.current
+    var page by remember { mutableStateOf<WhatsUpSettingsPage?>(null) }
+    var query by remember { mutableStateOf("") }
+    val colors = MaterialTheme.colorScheme
+    val currentPage = page
+    BackHandler(currentPage != null) { page = null }
+    val service = when (currentPage) {
+        WhatsUpSettingsPage.WHATSAPP -> GuardianAlertService.MAIN_WHATSAPP
+        WhatsUpSettingsPage.FRIENDS -> GuardianAlertService.FRIENDS_WHATSAPP
+        WhatsUpSettingsPage.MESSENGER -> GuardianAlertService.MESSENGER
+        WhatsUpSettingsPage.SMS -> GuardianAlertService.PHONE_MESSAGES
+        else -> null
+    }
+    val serviceAccount = when (currentPage) {
+        WhatsUpSettingsPage.WHATSAPP -> MAIN_ACCOUNT
+        WhatsUpSettingsPage.FRIENDS -> DUAL_ACCOUNT
+        WhatsUpSettingsPage.MESSENGER -> GUARDIAN_MESSENGER_ACCOUNT
+        WhatsUpSettingsPage.SMS -> GUARDIAN_PHONE_MESSAGES_ACCOUNT
+        else -> null
+    }
+    fun subtitle(option: WhatsUpSettingsPage): String {
+        val account = when (option) {
+            WhatsUpSettingsPage.WHATSAPP -> MAIN_ACCOUNT
+            WhatsUpSettingsPage.FRIENDS -> DUAL_ACCOUNT
+            WhatsUpSettingsPage.MESSENGER -> GUARDIAN_MESSENGER_ACCOUNT
+            WhatsUpSettingsPage.SMS -> GUARDIAN_PHONE_MESSAGES_ACCOUNT
+            else -> null
+        }
+        return when {
+            option == WhatsUpSettingsPage.HISTORY -> "$retainedCount retained captured messages"
+            account != null -> "${serviceCounts[account] ?: 0} retained captured messages"
+            else -> option.subtitle
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (page != null) page = null else onBack() }) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from What’s Up settings")
             }
-            Text("Open What’s Up on", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WhatsUpOpening.entries.forEach { option ->
-                    FilterChip(selected = option == opening, onClick = { onOpening(option) },
-                        label = { Text(option.label) })
+            Text(currentPage?.title ?: "Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        }
+        key(currentPage) {
+            LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (currentPage == null) {
+                    item {
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("whats-up-settings-search"),
+                            singleLine = true, placeholder = { Text("Search settings") },
+                            leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(16.dp))
+                    }
+                    if (query.isBlank()) item {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF2563EB)),
+                                contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChatBubbleOutline, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                            Column {
+                                Text("What’s Up", style = MaterialTheme.typography.titleLarge)
+                                Text("Unified messaging", color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    val visible = WhatsUpSettingsPage.entries.filter {
+                        (it.group != "INTELLIGENCE" || onHistoryReview != null) &&
+                            (query.isBlank() || listOf(it.title, it.subtitle, subtitle(it), it.group).any { value -> value.contains(query.trim(), ignoreCase = true) })
+                    }
+                    if (visible.isEmpty()) item { Text("No matching settings", color = colors.onSurfaceVariant) }
+                    visible.groupBy { it.group }.forEach { (group, pages) ->
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(group, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                                WhatsUpSettingsCard {
+                                    pages.forEachIndexed { index, option ->
+                                        if (index > 0) HorizontalDivider(Modifier.padding(start = 56.dp), color = colors.outlineVariant.copy(alpha = .55f))
+                                        val tag = if (option == WhatsUpSettingsPage.HISTORY) "whats-up-history-open"
+                                            else "whats-up-settings-${option.name.lowercase()}"
+                                        Row(Modifier.fillMaxWidth().testTag(tag).clickable {
+                                            when (option) {
+                                                WhatsUpSettingsPage.INTELLIGENCE -> if (canChangeAlerts()) onHistoryReview?.invoke(MessageIntelligenceDestination.DASHBOARD)
+                                                WhatsUpSettingsPage.HISTORY -> if (canChangeAlerts()) onHistoryReview?.invoke(MessageIntelligenceDestination.HISTORY)
+                                                else -> page = option
+                                            }
+                                        }.padding(vertical = 14.dp, horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Icon(WhatsUpSettingsIcon(option), null, tint = colors.primary, modifier = Modifier.size(24.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(option.title, style = MaterialTheme.typography.titleMedium)
+                                                Text(subtitle(option), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                            }
+                                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else when (currentPage) {
+                    WhatsUpSettingsPage.APPEARANCE -> item {
+                        Text("Open What’s Up on", style = MaterialTheme.typography.titleMedium)
+                        WhatsUpSettingsCard {
+                            Column(Modifier.padding(12.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WhatsUpOpening.entries.forEach { option ->
+                                        FilterChip(selected = option == opening, enabled = canChangeAlerts(),
+                                            onClick = { if (canChangeAlerts()) onOpening(option) }, label = { Text(option.label) })
+                                    }
+                                }
+                                if (onShowSendersChanged != null) ListItem(
+                                    headlineContent = { Text("Show sender names in authenticated previews") },
+                                    trailingContent = { Switch(showSenders, { if (canChangeAlerts()) onShowSendersChanged(it) }, enabled = canChangeAlerts()) })
+                                val badge = LauncherCapturedUnreadBadgePreference.observe(context)
+                                ListItem(headlineContent = { Text("Safe unread launcher badge") },
+                                    supportingContent = { Text("Shows eligible unread captures on Home and App Library.") },
+                                    trailingContent = { Switch(badge, { if (canChangeAlerts()) LauncherCapturedUnreadBadgePreference.set(context, it) },
+                                        enabled = canChangeAlerts(), modifier = Modifier.testTag("whats-up-settings-badge")) })
+                            }
+                        }
+                    }
+                    WhatsUpSettingsPage.NOTIFICATIONS -> {
+                        item {
+                            Text("Notification routing", style = MaterialTheme.typography.titleMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GuardianAlertRouting.entries.forEach { option ->
+                                    FilterChip(selected = option == routing, enabled = canChangeAlerts(),
+                                        onClick = { if (canChangeAlerts()) onRouting(option) }, label = { Text(option.label) })
+                                }
+                            }
+                            WhatsAppBrandOptions(canChangeAlerts)
+                        }
+                        item {
+                            Text("Notification routing by service", style = MaterialTheme.typography.titleMedium)
+                            Text("Choose where alerts posted by NovaOS open.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        items(GuardianAlertService.entries, key = { it.name }) { source -> WhatsUpServiceRouting(source, canChangeAlerts) }
+                    }
+                    WhatsUpSettingsPage.PRIVACY -> {
+                        item {
+                            WhatsUpSettingsCard {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Guardian protection", style = MaterialTheme.typography.titleMedium)
+                                    Text("Message bodies require authentication. Holds always hide protected text. Concealed and paused conversations stay excluded from automatic analysis.")
+                                    if (onShowSendersChanged != null) ListItem(headlineContent = { Text("Show sender names after authentication") },
+                                        trailingContent = { Switch(showSenders, { if (canChangeAlerts()) onShowSendersChanged(it) }, enabled = canChangeAlerts()) })
+                                    onLockReader?.let { lock ->
+                                        OutlinedButton(onClick = { if (canChangeAlerts()) lock() }, enabled = canChangeAlerts(),
+                                            modifier = Modifier.fillMaxWidth()) { Text("Lock What’s Up now") }
+                                    }
+                                }
+                            }
+                        }
+                        item { WhatsUpNotificationSources(canChangeAlerts) }
+                    }
+                    WhatsUpSettingsPage.TRUSTED -> {
+                        item { WhatsUpAccountChips(accounts, selected, onAccount) }
+                        items(trustedEntries, key = { it.stableId }) { entry ->
+                            ListItem(headlineContent = { Text(entry.title) }, leadingContent = { WhatsUpAvatar(entry) },
+                                trailingContent = { TextButton(enabled = canChangeAlerts(), onClick = { if (canChangeAlerts()) onUntrust(entry) }) { Text("Remove trust") } })
+                        }
+                        items(unavailable) { contact ->
+                            ListItem(headlineContent = { Text("Unavailable conversation") },
+                                trailingContent = { TextButton(enabled = canChangeAlerts(), onClick = { if (canChangeAlerts()) onForgetTrust(contact) }) { Text("Remove trust") } })
+                        }
+                        if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
+                    }
+                    else -> {
+                        if (service != null && serviceAccount != null) {
+                            item {
+                                Text("${serviceCounts[serviceAccount] ?: 0} retained captured messages", style = MaterialTheme.typography.titleMedium)
+                                Text("This is locally captured history, not a live account or remote unread count.", color = colors.onSurfaceVariant)
+                                WhatsUpServiceRouting(service, canChangeAlerts)
+                            }
+                            if (currentPage == WhatsUpSettingsPage.MESSENGER || currentPage == WhatsUpSettingsPage.SMS) {
+                                val source = if (currentPage == WhatsUpSettingsPage.MESSENGER) GuardianNotificationSource.MESSENGER
+                                    else GuardianNotificationSource.PHONE_MESSAGES
+                                item { WhatsUpNotificationSources(canChangeAlerts, source) }
+                            } else item { WhatsAppBrandOptions(canChangeAlerts) }
+                            if (currentPage == WhatsUpSettingsPage.SMS) nativeMessagingOptions?.let { options -> item { options() } }
+                        }
+                    }
                 }
+                failure?.let { item { WhatsUpError(it) } }
             }
-            if (onHistoryReview != null) {
-                Text("Message Intelligence", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = onHistoryReview, enabled = canChangeAlerts(),
-                    modifier = Modifier.fillMaxWidth().testTag("whats-up-history-open")) {
-                    Text("Review captured history")
-                }
-            }
-            Text("Notification routing", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GuardianAlertRouting.entries.forEach { option ->
-                    FilterChip(selected = option == routing, onClick = { onRouting(option) }, label = { Text(option.label) })
-                }
-            }
-            WhatsAppBrandOptions(canChangeAlerts)
-            Spacer(Modifier.height(12.dp))
-            Text("Trusted contacts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            WhatsUpAccountChips(accounts, selected, onAccount)
-            failure?.let { WhatsUpError(it) }
         }
-        items(trustedEntries, key = { it.stableId }) { entry ->
-            ListItem(headlineContent = { Text(entry.title) }, leadingContent = { WhatsUpAvatar(entry) },
-                trailingContent = { TextButton(onClick = { onUntrust(entry) }) { Text("Remove trust") } })
-        }
-        items(unavailable) { contact ->
-            ListItem(headlineContent = { Text("Unavailable conversation") },
-                trailingContent = { TextButton(onClick = { onForgetTrust(contact) }) { Text("Remove trust") } })
-        }
-        if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
-        item {
-            Text("Notification routing by service", style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 16.dp))
-            Text("Choose where alerts posted by NovaOS open.", style = MaterialTheme.typography.bodySmall)
-        }
-        items(GuardianAlertService.entries, key = { it.name }) { service ->
-            WhatsUpServiceRouting(service, canChangeAlerts)
-        }
-        item { WhatsUpNotificationSources(canChangeAlerts) }
-        nativeMessagingOptions?.let { options -> item { options() } }
     }
 }
 
@@ -650,7 +833,7 @@ private fun WhatsUpServiceRouting(service: GuardianAlertService, canChange: () -
 }
 
 @Composable
-private fun WhatsUpNotificationSources(canChange: () -> Boolean) {
+private fun WhatsUpNotificationSources(canChange: () -> Boolean, onlySource: GuardianNotificationSource? = null) {
     val context = LocalContext.current.applicationContext
     val capture by GuardianCapture.state.collectAsState()
     val authorised by rememberUpdatedState(canChange)
@@ -672,7 +855,7 @@ private fun WhatsUpNotificationSources(canChange: () -> Boolean) {
             style = MaterialTheme.typography.bodySmall)
         if (!capture.enabled) Text("Turn on notification capture in Guardian to add these sources.",
             style = MaterialTheme.typography.bodySmall)
-        GuardianNotificationSource.entries.forEach { source ->
+        GuardianNotificationSource.entries.filter { onlySource == null || it == onlySource }.forEach { source ->
             ListItem(headlineContent = { Text(source.label) }, trailingContent = {
                 Switch(checked = source in capture.optedInSources, enabled = capture.enabled && !capture.busy,
                     onCheckedChange = { enabled ->
@@ -1158,7 +1341,7 @@ private fun WhatsUpThread(
 
 /** Compact evidence meter. Neither neutral nor unassessed counts can shrink the concern bar. */
 @Composable
-private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>) {
+internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>) {
     val totals = remember(messages, cloudEvidence) {
         conversationEvidenceTotals(messages, cloudEvidence, System.currentTimeMillis())
     }
@@ -1166,42 +1349,87 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvid
     val colors = MaterialTheme.colorScheme
     val caution = conversationEvidenceColor(ConversationEvidenceKind.CAUTION)
     val harmful = conversationEvidenceColor(ConversationEvidenceKind.HARMFUL)
-    val scale = maxOf(100L, totals.all.points).toFloat()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-        .testTag("whats-up-conversation-meter"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val empathy = conversationEvidenceColor(ConversationEvidenceKind.EMPATHETIC)
+    val position = conversationSpectrumPosition(totals)
+    val needle by animateFloatAsState(position ?: .5f, label = "Conversation spectrum needle")
+    val spectrumState = when {
+        position == null && totals.reviewed == 0 -> "Not analysed"
+        position == null -> "Inconclusive analysis"
+        totals.all.points > 0 -> "${totals.all.points} accumulated concern points"
+        position < .5f -> "Explicit empathetic evidence, no concern points"
+        else -> "Neutral analysed evidence, no concern points"
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+        .clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainerHigh).padding(14.dp)
+        .testTag("whats-up-conversation-meter"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
             Spacer(Modifier.width(6.dp))
-            Text("Conversation intelligence", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Text("Conversation health", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("${totals.all.points} concern pts", style = MaterialTheme.typography.labelMedium,
                 color = when { totals.harmfulPoints > 0 -> harmful; totals.cautionPoints > 0 -> caution; else -> colors.onSurfaceVariant },
                 modifier = Modifier.testTag("whats-up-conversation-points"))
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(colors.outlineVariant)) {
-            Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-                if (totals.cautionPoints > 0) Box(Modifier.weight(totals.cautionPoints / scale).fillMaxHeight().background(caution))
-                if (totals.harmfulPoints > 0) Box(Modifier.weight(totals.harmfulPoints / scale).fillMaxHeight().background(harmful))
-                val remaining = (1f - totals.all.points / scale).coerceAtLeast(0f)
-                if (remaining > 0f) Spacer(Modifier.weight(remaining))
+        val headline = when {
+            position == null -> spectrumState
+            totals.harmfulPoints > 0 || totals.all.points >= 100 -> "Harmful communication cues"
+            totals.all.points > 0 -> "Potentially upsetting communication"
+            position < .5f -> "Supportive communication"
+            else -> "Neutral communication"
+        }
+        Text(headline, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            color = when {
+                totals.harmfulPoints > 0 || totals.all.points >= 100 -> harmful
+                totals.all.points > 0 -> caution
+                position != null && position < .5f -> empathy
+                else -> colors.onSurface
+            })
+        Canvas(Modifier.fillMaxWidth().height(26.dp).testTag("whats-up-conversation-spectrum")
+            .semantics { contentDescription = "Conversation evidence spectrum: Empathetic, Neutral, Harmful"; stateDescription = spectrumState }) {
+            val margin = 9.dp.toPx()
+            val left = margin
+            val right = (size.width - margin).coerceAtLeast(left)
+            val centre = size.height * .65f
+            drawLine(brush = Brush.horizontalGradient(0f to empathy, .5f to colors.outline, .67f to caution, 1f to harmful,
+                startX = left, endX = right), start = Offset(left, centre), end = Offset(right, centre),
+                strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+            if (position != null) {
+                val x = left + (right - left) * needle.coerceIn(0f, 1f)
+                val markColor = when {
+                    needle < .48f -> empathy
+                    needle > .83f -> harmful
+                    needle > .52f -> caution
+                    else -> colors.outline
+                }
+                drawCircle(markColor, radius = 8.dp.toPx(), center = Offset(x, centre))
+                drawCircle(colors.onSurface, radius = 5.dp.toPx(), center = Offset(x, centre))
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(x - 5.dp.toPx(), 0f)
+                    lineTo(x + 5.dp.toPx(), 0f)
+                    lineTo(x, 8.dp.toPx())
+                    close()
+                }, colors.onSurface)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${totals.count(ConversationEvidenceKind.EMPATHETIC)} empathetic", color = conversationEvidenceColor(ConversationEvidenceKind.EMPATHETIC), style = MaterialTheme.typography.labelSmall)
-            Text("${totals.count(ConversationEvidenceKind.NEUTRAL)} neutral", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text("${totals.count(ConversationEvidenceKind.CAUTION)} concern", color = caution, style = MaterialTheme.typography.labelSmall)
-            Text("${totals.count(ConversationEvidenceKind.HARMFUL)} harmful", color = harmful, style = MaterialTheme.typography.labelSmall)
+            Text("Empathetic", color = empathy, style = MaterialTheme.typography.labelSmall)
+            Text("Neutral", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Text("Harmful", color = harmful, style = MaterialTheme.typography.labelSmall)
         }
-        Text("${totals.reviewed}/${totals.retained} analysed · ${totals.count(ConversationEvidenceKind.UNASSESSED)} not analysed · ${totals.cloudReviewed} AI",
+        Text("${totals.count(ConversationEvidenceKind.EMPATHETIC)} empathetic · ${totals.count(ConversationEvidenceKind.NEUTRAL)} neutral · " +
+            "${totals.count(ConversationEvidenceKind.CAUTION)} concern · ${totals.count(ConversationEvidenceKind.HARMFUL)} potential harm",
+            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text("${totals.reviewed}/${totals.retained} analysed · ${totals.count(ConversationEvidenceKind.UNASSESSED)} not analysed · ${totals.count(ConversationEvidenceKind.INCONCLUSIVE)} inconclusive",
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
             modifier = Modifier.testTag("whats-up-cloud-meter"))
         if (expanded) {
             Text("Last 7 days: ${totals.last7.points} points · ${totals.last7.concerning} concerning messages")
             Text("Previous 7 days: ${totals.previous7.points} points · ${totals.previous7.concerning} concerning messages")
             Text("Last 30 days: ${totals.last30.points} points · ${totals.last30.concerning} concerning messages")
-            Text("${totals.count(ConversationEvidenceKind.INCONCLUSIVE)} analysed but inconclusive. Empathetic, neutral and inconclusive messages add no concern points. " +
-                "The bar fills at 100 concern points; more points remain counted. It does not scale with ordinary messages. Owner decisions take precedence. Predictions may be wrong, protected bodies remain hidden, and points are not a diagnosis or a relationship score.",
+            Text("${totals.cloudReviewed} eligible saved AI results. Empathetic, neutral and inconclusive messages add no concern points. " +
+                "The needle moves right as concern accumulates (100 points reaches the end; higher totals are still counted). Without concern, explicit empathetic results move it left. Ordinary or supportive messages never cancel concern points. Owner decisions take precedence. Predictions may be wrong, protected bodies remain hidden, and points are not a diagnosis or a relationship score.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }

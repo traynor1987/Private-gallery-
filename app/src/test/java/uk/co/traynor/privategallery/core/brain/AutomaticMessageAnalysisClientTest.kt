@@ -164,6 +164,14 @@ class AutomaticMessageAnalysisClientTest {
         assertTrue(fresh.allows(choice, "new-conversation", 99L))
         assertFalse(fresh.allows(choice.copy(connectionRevision = "new"), "new-conversation", 99L))
         assertFalse(fresh.allows(choice, "", 99L))
+        val emptyHistory = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+            choice.provider, "selected", "connected", emptySet(), allConversations = true)
+        assertTrue(emptyHistory.allowsProvider(choice, 99L))
+        assertTrue(emptyHistory.allows(choice, "first-conversation", 99L))
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+                choice.provider, "selected", "connected", emptySet())
+        }
     }
 
     @Test fun contextNegotiatesBeforeClaimAndRejectsSensitiveContext() {

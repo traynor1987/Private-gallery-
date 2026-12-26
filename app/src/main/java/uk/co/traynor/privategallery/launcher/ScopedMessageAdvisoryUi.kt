@@ -44,7 +44,7 @@ internal fun ScopedMessageAdvisory.intentTags(): List<String> = intents.sorted()
     }
 }
 
-internal fun ScopedMessageAdvisory.patternTags(): List<String> = if (lesson.assessment == "LOW_RISK") emptyList() else lesson.patterns.sorted().mapNotNull {
+internal fun ScopedMessageAdvisory.patternTags(): List<String> = lesson.patterns.sorted().mapNotNull {
     when (it) {
         "GASLIGHTING" -> "#possibleGaslighting"
         "EMOTIONAL_PRESSURE" -> "#possibleEmotionalPressure"

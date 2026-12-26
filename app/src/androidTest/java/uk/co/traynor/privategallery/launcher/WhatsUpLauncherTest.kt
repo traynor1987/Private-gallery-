@@ -376,6 +376,8 @@ class WhatsUpLauncherTest {
                 preview("cover-trusted-history-and-new")
                 backToConversations()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-appearance"))
+                compose.onNodeWithTag("whats-up-settings-appearance").performClick()
                 compose.onNodeWithText("Conversations").assertIsSelected()
                 compose.onNodeWithText("Overview").performClick().assertIsSelected()
                 preview("cover-opening-settings")
@@ -384,8 +386,10 @@ class WhatsUpLauncherTest {
                 waitForLockScreen()
                 unlock("whats-up-overview")
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-appearance"))
+                compose.onNodeWithTag("whats-up-settings-appearance").performClick()
                 compose.onNodeWithText("Remember last opened tab").performClick().assertIsSelected()
-                compose.onNodeWithContentDescription("Back from What’s Up settings").performClick()
+                repeat(2) { compose.onNodeWithContentDescription("Back from What’s Up settings").performClick() }
                 compose.onNodeWithText("Conversations").performClick()
             }
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
@@ -527,6 +531,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithContentDescription("What’s Up settings").assertDoesNotExist()
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-notifications"))
+                compose.onNodeWithTag("whats-up-settings-notifications").performClick()
                 compose.onNodeWithText(GuardianAlertRouting.SMART.label).assertIsSelected()
                 for (choice in listOf(GuardianAlertRouting.CLASSIC, GuardianAlertRouting.SMART, GuardianAlertRouting.WHATS_UP)) {
                     compose.onNodeWithText(choice.label).performClick().assertIsSelected()
@@ -550,6 +556,8 @@ class WhatsUpLauncherTest {
                 waitForLockScreen()
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-notifications"))
+                compose.onNodeWithTag("whats-up-settings-notifications").performClick()
                 compose.onNodeWithText(GuardianAlertRouting.WHATS_UP.label).assertIsSelected()
                 compose.onNodeWithTag("whatsapp-brand-WHATS_UP").assertIsSelected()
                 compose.onNodeWithTag("whats-up-lock-preview").assertIsOn()
@@ -671,6 +679,8 @@ class WhatsUpLauncherTest {
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
                 val settings = compose.onNodeWithTag("whats-up-settings")
+                settings.performScrollToNode(hasTestTag("whats-up-settings-privacy"))
+                compose.onNodeWithTag("whats-up-settings-privacy").performClick()
                 settings.performScrollToNode(hasTestTag("whats-up-capture-messenger"))
                 val messenger = compose.onNodeWithTag("whats-up-capture-messenger")
                 val phone = compose.onNodeWithTag("whats-up-capture-phone_messages")

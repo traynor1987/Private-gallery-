@@ -14,6 +14,7 @@ class ConversationConcernPointsTest {
     @Test fun strongestCueWinsAndUnknownTagsAreNotPoints() {
         assertEquals(75, conversationConcernPoints(listOf("THREAT", "INSULT", "GUILT")))
         assertEquals(25, conversationConcernPoints(listOf("PASSIVE_AGGRESSION")))
+        assertEquals(50, conversationConcernPoints(listOf("HOSTILE_COMMAND")))
         assertEquals(0, conversationConcernPoints(listOf("GREETING", "SHOPPING", "UNKNOWN")))
     }
 
@@ -69,5 +70,45 @@ class ConversationConcernPointsTest {
         assertEquals(0, totals.reviewed)
         assertEquals(0L, totals.all.points)
         assertEquals(1, totals.count(ConversationEvidenceKind.UNASSESSED))
+    }
+    @Test fun contradictoryCloudDoesNotEraseKnownLocalCueOrClaimSafety() {
+        val row = GuardianInboxRow("local-harm", 0L, GuardianInboxSection.PROTECTED, 0L,
+            assessment = GuardianAssessment.UPSETTING, assessmentReason = GuardianAssessmentReason.CONCERNING_CUE,
+            patterns = setOf(NovaBrainPattern.HOSTILE_COMMAND))
+        val cloud = ScopedMessageAdvisory(uk.co.traynor.privategallery.core.brain.CloudLesson(
+            "LOW_RISK", listOf("INSULT"), "LOW", "Synthetic conflicting advisory", null), setOf("EMPATHETIC"))
+        assertEquals(ConversationEvidenceKind.INCONCLUSIVE, cloud.conversationEvidence().kind)
+        val totals = conversationEvidenceTotals(listOf(row), mapOf(row.id to cloud.conversationEvidence()), 0L)
+        assertEquals(50L, totals.all.points)
+        assertEquals(1, totals.count(ConversationEvidenceKind.HARMFUL))
+        assertEquals(1, totals.cloudReviewed)
+    }
+
+    @Test fun legacyHintOnlyAndMalformedSavedAssessmentCannotCreateHarmPoints() {
+        val row = GuardianInboxRow("old", 0L, GuardianInboxSection.PENDING, 0L,
+            localHistoryPatterns = setOf(NovaBrainPattern.THREAT))
+        assertEquals(ConversationEvidenceKind.UNASSESSED, localConversationEvidence(row).kind)
+        assertEquals(0, localConversationEvidence(row.copy(localHistoryReviewSaved = true,
+            localHistoryConcernPoints = 75)).points)
+    }
+    @Test fun spectrumNeedleNeverDilutesConcernAndDoesNotInventSafeCentre() {
+        val unknown = GuardianInboxRow("unassessed", 0L, GuardianInboxSection.PENDING, 0L)
+        val neutral = unknown.copy(id = "ordinary", assessment = GuardianAssessment.LOW_RISK,
+            assessmentReason = GuardianAssessmentReason.ROUTINE)
+        fun totals(rows: List<GuardianInboxRow>, cloud: Map<String, ConversationMessageEvidence> = emptyMap()) =
+            conversationEvidenceTotals(rows, cloud, 0L)
+        assertEquals(null, conversationSpectrumPosition(totals(listOf(unknown))))
+        assertEquals(null, conversationSpectrumPosition(totals(listOf(unknown), mapOf(unknown.id to ConversationMessageEvidence(ConversationEvidenceKind.INCONCLUSIVE)))))
+        assertEquals(.5f, conversationSpectrumPosition(totals(listOf(neutral))))
+        val empathy = mapOf(unknown.id to ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC))
+        assertEquals(.4f, conversationSpectrumPosition(totals(listOf(unknown), empathy)))
+        val harmful = unknown.copy(id = "harm", assessment = GuardianAssessment.UPSETTING,
+            assessmentReason = GuardianAssessmentReason.CONCERNING_CUE, patterns = setOf(NovaBrainPattern.THREAT))
+        val before = conversationSpectrumPosition(totals(listOf(harmful)))
+        assertEquals(.875f, before)
+        val ordinary = (1..1700).map { neutral.copy(id = "normal-$it") }
+        assertEquals(before, conversationSpectrumPosition(totals(listOf(harmful, unknown) + ordinary, empathy)))
+        val additional = harmful.copy(id = "another-harm")
+        assertEquals(1f, conversationSpectrumPosition(totals(listOf(harmful, additional, unknown) + ordinary, empathy)))
     }
 }

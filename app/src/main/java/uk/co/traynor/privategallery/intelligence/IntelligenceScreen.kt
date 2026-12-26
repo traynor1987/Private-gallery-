@@ -354,7 +354,7 @@ private fun IntelligenceContent(
     }
 
     fun addExchange(exchange: IntelligenceExchange) {
-        chat = (chat + exchange).takeLast(IntelligenceWorkspace.HISTORY_LIMIT)
+        chat = (chat + exchange).takeLast(if (coverMemory) ConversationMemoryCodec.LIMIT else IntelligenceWorkspace.HISTORY_LIMIT)
         val primaryId = primaryRememberedId?.takeIf { it == conversationId }
         val launcherId = launcherMemoryId
         // Only approved, successfully returned manual cloud questions enter shared cover history.
@@ -501,7 +501,7 @@ private fun IntelligenceContent(
             }
             return
         }
-        val previous = if (includeContext) chat.takeLastWhile { it.cloud && it.providerChoice == choice }.map { it.question to it.answer } else emptyList()
+        val previous = if (includeContext) chat.takeLastWhile { it.cloud && it.providerChoice == choice }.takeLast(ConversationMemoryCodec.CONTEXT_LIMIT).map { it.question to it.answer } else emptyList()
         val payload = assistantConversationFollowUp(question.text, previous, ASSISTANT_QUESTION_LIMIT)
         val detail = if (payload == question.text)
             "Only this question goes to ${provider.dataRecipients}. Paid limits apply."
@@ -796,7 +796,7 @@ private fun IntelligenceContent(
                 if (launcherMemoryId == null) {
                     TextButton(enabled = !busy && confirmation == null, onClick = {
                         confirm("Remember future launcher chats on this device?",
-                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 8 exchanges, not Primary or Hidden history. Backup is a separate Primary opt-in. Existing unsaved text is not copied.", "Remember future chats") {
+                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 32 exchanges, not Primary or Hidden history. Backup is a separate Primary opt-in. Existing unsaved text is not copied.", "Remember future chats") {
                             runWork("Could not enable encrypted launcher chat memory.", { launcherMemory.enable() }) {
                                 launcherMemoryId = it.id
                                 chat = it.exchanges

@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionChat
+import uk.co.traynor.privategallery.core.companion.CompanionVoiceInput
 import uk.co.traynor.privategallery.core.companion.companionChatAuthority
 import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
 import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
@@ -73,15 +77,19 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
-private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: Boolean = false) {
+private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: CompanionIncomingAnalysis = CompanionIncomingAnalysis.NONE) {
     Canvas(modifier.testTag("nova-companion-character")) {
         val r = size.minDimension / 2f
         val dark = Color(0xFF102642)
         val light = Color(0xFFD4F7FF)
         drawCircle(Brush.radialGradient(listOf(Color(0xFF4BAAD5), dark), center = center, radius = r),
             radius = r * .91f)
-        val rim = if (attention) Color(0xFFFFC85C) else Color(0xFF90D9EE)
-        drawCircle(rim, radius = r * .84f, style = Stroke(r * if (attention) .085f else .045f))
+        val rim = when (attention) {
+            CompanionIncomingAnalysis.HARMFUL -> Color(0xFFFF6868)
+            CompanionIncomingAnalysis.CAUTION -> Color(0xFFFFC85C)
+            else -> Color(0xFF90D9EE)
+        }
+        drawCircle(rim, radius = r * .84f, style = Stroke(r * if (attention.warning) .085f else .045f))
         drawRoundRect(dark, topLeft = Offset(center.x - r * .61f, center.y - r * .36f),
             size = Size(r * 1.22f, r * .77f), cornerRadius = CornerRadius(r * .30f))
         drawCircle(light, r * .13f, Offset(center.x - r * .25f, center.y - r * .06f))
@@ -201,9 +209,9 @@ internal fun NovaCompanion(
     // Window focus can be lost while the orb remains; the volatile dialogue must not survive it.
     LaunchedEffect(window.isWindowFocused) {
         while (attached) {
-            if (!mayChat()) {
+            if (!mayChat() || !companionChatAuthority(context)) {
                 minimizedDialogue = emptyList()
-                panelChat?.retire()
+                if (expanded) collapse() else panelChat?.retire()
             } else if (minimizedDialogue.isNotEmpty() && !companionChatAuthority(context)) {
                 // No controller (or conversation-memory read) is started while minimized.
                 minimizedDialogue = emptyList()
@@ -257,7 +265,7 @@ internal fun NovaCompanion(
                 .onGloballyPositioned { onPanelPositioned(it) }) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(44.dp), attention = signalWarning)
+                        NovaCompanionCharacter(Modifier.size(44.dp), attention = incoming)
                         Spacer(Modifier.size(8.dp))
                         Text("Nova Companion", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = ::minimize) { Text("Close") }
@@ -268,8 +276,11 @@ internal fun NovaCompanion(
                     // a separate generic status until an authenticated exact-source review.
                     Text("How can I help?", style = MaterialTheme.typography.titleMedium)
                     if (signalShown) {
-                        Surface(color = if (signalWarning) MaterialTheme.colorScheme.tertiaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
+                        Surface(color = when (incoming) {
+                            CompanionIncomingAnalysis.HARMFUL -> MaterialTheme.colorScheme.errorContainer
+                            CompanionIncomingAnalysis.CAUTION -> MaterialTheme.colorScheme.tertiaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth().testTag(if (signalWarning)
                                 "nova-companion-attention" else "nova-companion-incoming-status")) {
@@ -277,7 +288,8 @@ internal fun NovaCompanion(
                                 Text(incoming.label, style = MaterialTheme.typography.titleSmall)
                                 Text(when (incoming) {
                                     CompanionIncomingAnalysis.PENDING -> "Waiting for the existing approved analysis. No preview or warning is available yet."
-                                    CompanionIncomingAnalysis.CONCERN -> "Nova found possible concern in a saved AI prediction. Unlock to review; Guardian protection is unchanged."
+                                    CompanionIncomingAnalysis.CAUTION -> "Nova found possible concern in a saved AI prediction. Unlock to review; Guardian protection is unchanged."
+                                    CompanionIncomingAnalysis.HARMFUL -> "Nova found a potentially harmful pattern in a saved AI prediction. Unlock to review; Guardian protection is unchanged."
                                     CompanionIncomingAnalysis.LOWER -> "No concern warning from the saved prediction. Unlock if you want to review the message."
                                     CompanionIncomingAnalysis.INSUFFICIENT -> "The saved prediction does not establish a concern. Unlock if you want to review."
                                     CompanionIncomingAnalysis.EXCLUDED -> "No automatic AI result for this notification. You can choose local review."
@@ -379,7 +391,7 @@ internal fun NovaCompanion(
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
-                    contentDescription = if (expanded) "Close Nova Companion" else if (signalWarning) "Open Nova Companion, possible concern" else "Open Nova Companion"
+                    contentDescription = if (expanded) "Close Nova Companion" else if (incoming == CompanionIncomingAnalysis.HARMFUL) "Open Nova Companion, potentially harmful message" else if (signalWarning) "Open Nova Companion, caution" else "Open Nova Companion"
                     if (onMoveSide != null) customActions = listOf(
                         CustomAccessibilityAction("Move Companion to other side") {
                             val move = latestMoveSide
@@ -392,7 +404,7 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            NovaCompanionCharacter(Modifier.size(48.dp), attention = signalWarning)
+            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming)
         }
     }
 }
@@ -433,13 +445,30 @@ private fun FloatingCompanionConversation(
     }
     var input by remember { mutableStateOf("") }
     val state by chat.current.collectAsState()
+    fun canEnter() = chat.active() && chat.current.value.let {
+        it.memoryReady && !it.memorySaving && !it.busy && it.review == null
+    }
+    val voice = remember(chat) { CompanionVoiceInput(context, scope, ::canEnter) { transcript ->
+        input = transcript
+    } }
+    val voiceState by voice.current.collectAsState()
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        voice.permissionResult(it)
+    }
+    DisposableEffect(voice) { onDispose { voice.retire() } }
     LaunchedEffect(chat) {
         chat.restoreRemembered(takeMinimizedDialogue())
         while (chat.active()) delay(250)
         input = ""
+        voice.retire()
         chat.retire()
     }
     Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium)
+    Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
+    TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
+        onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) {
+        Text("Check connection")
+    }
     if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
     if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
     if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
@@ -449,7 +478,7 @@ private fun FloatingCompanionConversation(
             TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
             if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
         } else {
-            Text("Remembering up to 8 exchanges on this device.", style = MaterialTheme.typography.bodySmall)
+            Text("Remembering up to 32 exchanges on this device.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
         }
         if (state.exchanges.isNotEmpty()) TextButton(onClick = chat::newChat) { Text("New chat") }
@@ -483,10 +512,19 @@ private fun FloatingCompanionConversation(
         Text("Waiting for Nova…")
         TextButton(onClick = chat::cancelRequest) { Text("Cancel request") }
     }
+    OutlinedButton(enabled = canEnter(), onClick = {
+        if (!canEnter()) return@OutlinedButton
+        if (voiceState.listening) voice.cancel()
+        else if (voice.hasPermission()) voice.start()
+        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+    }, modifier = Modifier.fillMaxWidth().testTag("companion-voice-input")) {
+        Text(if (voiceState.listening) "Cancel voice input" else "Voice input (on device)")
+    }
+    voiceState.label?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-voice-state")) }
     OutlinedTextField(input, onValueChange = { if (chat.active()) input = it.take(ASSISTANT_QUESTION_LIMIT) },
         label = { Text("Ask Nova or paste a message") }, maxLines = 3,
-        enabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
-    Button(enabled = input.isNotBlank() && state.memoryReady && !state.memorySaving && !state.busy && state.review == null && chat.active(), onClick = {
+        enabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null && !voiceState.listening, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
+    Button(enabled = input.isNotBlank() && state.memoryReady && !state.memorySaving && !state.busy && state.review == null && !voiceState.listening && chat.active(), onClick = {
         if (chat.active()) {
             val text = input
             input = ""

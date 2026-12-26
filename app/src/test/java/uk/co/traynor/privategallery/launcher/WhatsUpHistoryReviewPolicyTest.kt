@@ -10,7 +10,8 @@ class WhatsUpHistoryReviewPolicyTest {
             assessment = GuardianAssessment.LOW_RISK,
             conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person:$account"),
             captureAccount = account, partialCapture = false,
-            localHistoryPatterns = if (reviewed) emptySet() else null)
+            localHistoryPatterns = if (reviewed) emptySet() else null,
+            localHistoryReviewSaved = reviewed)
 
     @Test fun verifiedHistoryScopeExcludesProtectedOrAmbiguousRowsAndCountsCached() {
         val first = row("first", "MAIN_WHATSAPP", true)
@@ -47,10 +48,12 @@ class WhatsUpHistoryReviewPolicyTest {
     @Test fun durableInventoryResumesOnlyReadyAndExplainsExcluded() {
         val plan = HistoryReviewPlan(linkedMapOf("new" to HistoryCaptureStatus.READY,
             "saved" to HistoryCaptureStatus.SAVED, "uncertain" to HistoryCaptureStatus.CLAIMED,
-            "secret" to HistoryCaptureStatus.SENSITIVE, "hidden" to HistoryCaptureStatus.CONCEALED))
+            "secret" to HistoryCaptureStatus.SENSITIVE, "hidden" to HistoryCaptureStatus.CONCEALED,
+            "receipt-only" to HistoryCaptureStatus.COMPLETED_UNAVAILABLE))
         assertEquals(listOf("new"), plan.pending)
         assertEquals(1, plan.counts[HistoryCaptureStatus.CLAIMED])
-        assertEquals(5, plan.counts.values.sum())
+        assertEquals(6, plan.counts.values.sum())
+        assertEquals(1, plan.counts[HistoryCaptureStatus.COMPLETED_UNAVAILABLE])
     }
 
     @Test fun isolatedUnconfirmedDoesNotStopEntireHistoryAndNeverRequeuesClaim() {
@@ -70,5 +73,11 @@ class WhatsUpHistoryReviewPolicyTest {
         val halted = historyDispatchDecision(ScopedMessageDispatchOutcome.UNCONFIRMED, 0, true)
         assertTrue(halted.advance)
         assertTrue(halted.pause)
+    }
+    @Test fun legacyPatternOnlyIsNotCachedReviewCoverage() {
+        val legacy = row("legacy", "MAIN_WHATSAPP").copy(localHistoryPatterns = emptySet())
+        val targets = localHistoryTargets(whatsUpConversationEntries(listOf(legacy), false), LocalHistoryScope.ALL, emptySet())
+        assertEquals(1, targets.ids.size)
+        assertEquals(0, targets.cached)
     }
 }

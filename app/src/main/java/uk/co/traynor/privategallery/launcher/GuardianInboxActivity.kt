@@ -86,6 +86,7 @@ import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisScope
+import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisClient
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
@@ -1585,7 +1586,15 @@ class GuardianInboxActivity : ComponentActivity() {
                                         revoke = ::revokeRemoteMessageScope,
                                         review = ::reviewRemoteMessage,
                                         plan = ::remoteHistoryPlan,
+                                        budget = ::remoteMessageReviewBudget,
                                     ),
+                                    onShowSendersChanged = { enabled ->
+                                        if (canReview() && !diagnostic) {
+                                            privacy.edit().putBoolean("authenticated_sender_names", enabled).apply()
+                                            showSenders = enabled
+                                        }
+                                    },
+                                    onLockReader = { if (canReview()) lock() },
                                     nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                         {
@@ -1906,11 +1915,26 @@ class GuardianInboxActivity : ComponentActivity() {
         }.getOrNull()?.takeIf { canReview() && whatsUpConcealmentLoaded }
     }
 
+    private suspend fun remoteMessageReviewBudget(expected: AssistantProviderChoice,
+        stillRunning: () -> Boolean): RemoteMessageReviewBudget? = withContext(Dispatchers.IO) {
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+        fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
+        if (!authorized()) return@withContext null
+        try {
+            val connection = remoteMessageConnection()?.takeIf { it.second == expected } ?: return@withContext null
+            fun current() = authorized() && remoteMessageConnection() == connection
+            if (!current()) return@withContext null
+            val (status, moneyOnly) = AutomaticMessageAnalysisClient().readStatus(connection.first, expected, ::current)
+            RemoteMessageReviewBudget(status, System.currentTimeMillis(), moneyOnly).takeIf { current() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+    }
+
     private suspend fun grantRemoteMessageScope(expected: AssistantProviderChoice, ids: Set<String>, allConversations: Boolean,
         stillRunning: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
-        if (!authorized() || ids.isEmpty()) return@withContext false
+        if (!authorized() || (ids.isEmpty() && !allConversations)) return@withContext false
         runCatching {
             val ctx = applicationContext
             val connection = remoteMessageConnection()?.takeIf { it.second == expected } ?: return@runCatching false

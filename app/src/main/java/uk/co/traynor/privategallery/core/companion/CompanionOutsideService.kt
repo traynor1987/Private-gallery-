@@ -154,7 +154,7 @@ class CompanionOutsideService : Service() {
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
             signalButton?.visibility=android.view.View.GONE
-            orbDrawable?.attention(false)
+            orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
             return
         }
         if(!CompanionIncomingSignal.current(signalLease))
@@ -165,11 +165,16 @@ class CompanionOutsideService : Service() {
         val expanded = chatPanel != null
         signalButton?.apply {
             visibility=if(if(expanded)incoming.visible() else incoming.warning) android.view.View.VISIBLE else android.view.View.GONE
-            text=if(expanded) incoming.label + (if(incoming.reviewable) " · Unlock to review" else "") else "Review possible concern"
+            text=if(expanded) incoming.label + (if(incoming.reviewable) " · Unlock to review" else "") else if(incoming==CompanionIncomingAnalysis.HARMFUL) "Review potentially harmful message" else "Review caution"
             contentDescription=text
             isEnabled=incoming.reviewable
+            setTextColor(when(incoming){
+                CompanionIncomingAnalysis.HARMFUL -> Color.rgb(255,104,104)
+                CompanionIncomingAnalysis.CAUTION -> Color.rgb(255,200,92)
+                else -> Color.WHITE
+            })
         }
-        orbDrawable?.attention(incoming.warning)
+        orbDrawable?.attention(incoming)
     }
 
     // Window coordinates are relative to the system-inset fitted area. Never let a drag
@@ -322,7 +327,7 @@ class CompanionOutsideService : Service() {
                     if(!opened)CompanionIncomingSignal.discardReview(token)
                 }else{
                     CompanionIncomingSignal.discardReview(token)
-                    signalButton?.visibility=android.view.View.GONE; orbDrawable?.attention(false)
+                    signalButton?.visibility=android.view.View.GONE; orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
                 }
             }
         }.apply{

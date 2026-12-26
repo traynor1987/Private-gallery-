@@ -83,6 +83,8 @@ internal class CompanionChatPanel(
     private fun render(state: CompanionChat.State) {
         output.removeAllViews()
         text(chat.providerTitle())
+        text(state.connectionStatus)
+        if (!state.checkingConnection && !state.busy && state.review == null) button("Check connection") { chat.checkConnection() }
         if (state.memorySaving) text("Checking encrypted chat memory…")
         if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.")
         if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
@@ -91,7 +93,7 @@ internal class CompanionChatPanel(
                 button("Remember future chats") { chat.enableMemory() }
                 if (state.memoryError) button("Delete saved launcher chat") { chat.disableMemory() }
             } else {
-                text("Remembering up to 8 exchanges on this device.")
+                text("Remembering up to 32 exchanges on this device.")
                 button("Turn off & delete memory") { chat.disableMemory() }
             }
             if (state.exchanges.isNotEmpty()) button("New chat") { chat.newChat() }
@@ -121,6 +123,9 @@ internal class CompanionChatPanel(
         }
         send.isEnabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null
         input.isEnabled = send.isEnabled
+        // The temporary overlay is a special-use FGS, not a microphone FGS.
+        // Do not request or use background audio; Home has a foreground on-device button.
+        text("On-device voice input is available from Nova Companion on Home. This floating session uses typed input.")
         // Review content remains scrollable in a bounded overlay.
         scroll.post { scroll.smoothScrollTo(0, output.height) }
     }
@@ -128,7 +133,9 @@ internal class CompanionChatPanel(
         chat.restoreRemembered(volatile)
     }
     fun retire(): List<uk.co.traynor.privategallery.intelligence.IntelligenceExchange> {
-        val exchanges = chat.current.value.exchanges
+        val current = chat.current.value
+        val exchanges = current.takeIf { chat.active() && it.memoryReady && !it.memorySaving && it.memoryId == null }
+            ?.exchanges.orEmpty()
         job.cancel(); input.text.clear(); output.removeAllViews(); chat.retire()
         return exchanges
     }

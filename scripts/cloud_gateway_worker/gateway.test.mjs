@@ -335,3 +335,48 @@ test("contextual message analysis is negotiated, bounded, and keeps prior messag
   assert.equal((await result.json()).message_analysis_context_max, 3);
   assert.equal(calls, 1);
 });
+
+test("budget-only historical analysis processes 60 different captures, preserves one uncertain reservation and refuses replay", async t => {
+  const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true",
+    APPROVED_REQUEST_LIMIT: "1", CYCLE_LIMIT_MICRO_USD: "99000000", MONTHLY_LIMIT_MICRO_USD: "99000000" });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_url, req) => {
+    calls++;
+    const body = JSON.parse(req.body);
+    const target = JSON.parse(body.input).target_message;
+    if (target === "Synthetic capture 17") throw Error("isolated fake transport failure");
+    const result = target === "Synthetic capture 3" ?
+      { assessment:"LOW_RISK", uncertainty:"LOW", patterns:[], intents:["EMPATHETIC"], summary:"Synthetic supportive communication." } :
+      { assessment:"LOW_RISK", uncertainty:"LOW", patterns:[], intents:["GREETING"], summary:"Synthetic routine greeting." };
+    return Response.json({ model:"gpt-6-luna", status:"completed", service_tier:"default",
+      usage:{input_tokens:24,output_tokens:10,total_tokens:34,input_tokens_details:{cached_tokens:0,cache_write_tokens:0},output_tokens_details:{reasoning_tokens:0}},
+      output:[{type:"message",role:"assistant",content:[{type:"output_text",text:JSON.stringify(result)}]}] });
+  });
+  for (let index = 1; index <= 60; index++) {
+    const request = { ...scoped(index), message: "Synthetic capture " + index, context: ["Earlier fictional context"] };
+    const result = await send(request, TOKEN, MESSAGE_ENDPOINT);
+    assert.equal(result.status, index === 17 ? 502 : 200);
+    if (index === 3) assert.deepEqual((await result.json()).analysis.intents, ["EMPATHETIC"]);
+    assert.equal((await send(request, TOKEN, MESSAGE_ENDPOINT)).status, 409);
+  }
+  const totals = database.prepare("SELECT outcome, COUNT(*) AS n FROM assistant_requests GROUP BY outcome").all();
+  assert.deepEqual(totals.map(x => [x.outcome,x.n]), [["completed",59],["uncertain",1]]);
+  assert.equal(calls, 60);
+  const current = await (await send(undefined,TOKEN,MESSAGE_STATUS)).json();
+  assert.equal(current.budget.configured_spending_limit_micro_usd, 99000000);
+  assert.equal(current.budget.approved_requests_remaining, null);
+  assert.equal(current.budget.paid_requests_halted, false);
+});
+
+test("empathy tag is negotiated without breaking previous Android clients", async t => {
+  const { send } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
+  const calls = upstream(t, { analysis: { assessment:"LOW_RISK", uncertainty:"LOW", patterns:[],
+    intents:["EMPATHETIC"], summary:"Synthetic supportive communication." }, settle: true });
+  const legacy = await send(scoped(1), TOKEN, MESSAGE_ENDPOINT);
+  assert.equal(legacy.status,200);
+  assert.deepEqual((await legacy.json()).analysis.intents,[]);
+  const current = await send({...scoped(2),context:[]}, TOKEN, MESSAGE_ENDPOINT);
+  assert.equal(current.status,200);
+  assert.deepEqual((await current.json()).analysis.intents,["EMPATHETIC"]);
+  assert.equal(calls(),2);
+});

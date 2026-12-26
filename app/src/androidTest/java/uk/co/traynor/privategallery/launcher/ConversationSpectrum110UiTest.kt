@@ -1,0 +1,48 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import org.junit.Rule
+import org.junit.Test
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+
+/** The spectrum updates from synthetic exact-result state, with no real message or paid call. */
+class ConversationSpectrum110UiTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun needleStatesExposeNoEvidenceEmpathyNeutralAndAccumulatedHarm() {
+        val unassessed = GuardianInboxRow("one", 0L, GuardianInboxSection.PENDING, 0L)
+        val rows = mutableStateOf(listOf(unassessed))
+        val cloud = mutableStateOf(emptyMap<String, ConversationMessageEvidence>())
+        compose.setContent { MaterialTheme { ConversationConcernMeter(rows.value, cloud.value) } }
+        for (name in listOf("Empathetic", "Neutral", "Harmful")) compose.onNodeWithText(name).assertIsDisplayed()
+        fun description(value: String) {
+            compose.onNodeWithTag("whats-up-conversation-spectrum").assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value))
+        }
+        description("Not analysed")
+        compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL)) }
+        description("Neutral analysed evidence, no concern points")
+        compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC)) }
+        description("Explicit empathetic evidence, no concern points")
+        compose.runOnIdle {
+            rows.value = rows.value + unassessed.copy(id = "two")
+            cloud.value = cloud.value + ("two" to concerningMessageEvidence(75))
+        }
+        description("75 accumulated concern points")
+        compose.onNodeWithTag("whats-up-conversation-points").assertIsDisplayed()
+        compose.runOnIdle {
+            rows.value = rows.value + (1..1700).map { unassessed.copy(id = "normal-$it") }
+            cloud.value = cloud.value + (1..1700).associate { "normal-$it" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL) }
+        }
+        description("75 accumulated concern points")
+    }
+}
