@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "status": "SEVEN_ORIGINAL_PASS_RECEIPTS_VALIDATED_NOT_CERTIFICATION",
+  "source": "f1f04ebbefd8f55f188da3b78431fcec9de6f2ce",
+  "tree": "d2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834",
+  "run_id": 51952860302,
+  "plan_sha256": "34dbd577ec01d3889893484cf8bcea84fb534d06ae58c5a876386b43369f9936",
+  "app_sha256": "cfdfd79b6407818da1991a9796812f78ea6b9f4b72be795b62a8a35d6049decb",
+  "instrumentation_sha256": "2e4b208d2c37b3896ff9dfa1702356efec25dcd964dfff4173aba123abcfc80e",
+  "toolchain_sha256": "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69",
+  "prepare_artifact": 17914533109,
+  "prepare_artifact_digest": "sha256:9701cb24636d01330134d793ddec4281cd6603f87f1b1bdacafdd13b15f32cf2",
+  "shards": [
+    {
+      "shard": 1,
+      "attempt": 1,
+      "job_id": 160636834788,
+      "artifact_id": 17915294937,
+      "artifact_digest": "sha256:fb51d14fe9be058e452f9d1ddf02d81f26187185f88d7dee817d0375070cde4f",
+      "android_cases": 281,
+      "expires_at": "2027-01-09T14:08:03Z"
+    },
+    {
+      "shard": 3,
+      "attempt": 2,
+      "job_id": 160654156901,
+      "artifact_id": 17918490812,
+      "artifact_digest": "sha256:9ecd58afe737e0048dffb53b536be03acf80ff841fbe4ffda35bb27e20ba00ae",
+      "android_cases": 191,
+      "expires_at": "2027-01-09T14:51:48Z"
+    },
+    {
+      "shard": 4,
+      "attempt": 1,
+      "job_id": 160636834767,
+      "artifact_id": 17916596171,
+      "artifact_digest": "sha256:26abef7bdecafa9387e371fbcdb7ff6334cd0d576d2a0b6c7cdbaaae9727e769",
+      "android_cases": 200,
+      "expires_at": "2027-01-09T14:12:21Z"
+    },
+    {
+      "shard": 5,
+      "attempt": 1,
+      "job_id": 160636834725,
+      "artifact_id": 17917315545,
+      "artifact_digest": "sha256:1f74a9989d02435ed0b4d7bc0cbcbf56740199ec425e0e68fc85f4461bd68910",
+      "android_cases": 234,
+      "expires_at": "2027-01-09T14:22:33Z"
+    },
+    {
+      "shard": 6,
+      "attempt": 1,
+      "job_id": 160636834795,
+      "artifact_id": 17915218779,
+      "artifact_digest": "sha256:b8afd324f037a3c60322b2f02d2bbc1385f05d48f7ded4c067682335e0c4d149",
+      "android_cases": 191,
+      "expires_at": "2027-01-09T13:56:44Z"
+    },
+    {
+      "shard": 7,
+      "attempt": 1,
+      "job_id": 160636834772,
+      "artifact_id": 17916725147,
+      "artifact_digest": "sha256:1f2eb436f7c2626026c4a08309f8381a5e4b997bb658b6a60709a50a1a7221ca",
+      "android_cases": 191,
+      "expires_at": "2027-01-09T14:08:51Z"
+    },
+    {
+      "shard": 8,
+      "attempt": 1,
+      "job_id": 160636834769,
+      "artifact_id": 17915778056,
+      "artifact_digest": "sha256:26dacc28ca9fee8c4c4163fb9a504d30120166cac8c9f5b16497f98a580228e9",
+      "android_cases": 243,
+      "expires_at": "2027-01-09T14:10:45Z"
+    }
+  ],
+  "missing_shards": [
+    2
+  ]
+}
