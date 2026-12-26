@@ -480,4 +480,39 @@ class WhatsUpConversationsTest {
         assertEquals("Sanitized preview", whatsUpConversationEntries(listOf(ready), true,
             mapOf(ready.id to "\nSanitized   preview\t")).single().preview)
     }
+    @Test fun verifiedReaderPreviewIsNarrowAndNeverOverridesProtection() {
+        val routine = row("routine", 1, GuardianInboxSection.READY, main).copy(
+            assessment = GuardianAssessment.UNCERTAIN, originalAssessment = GuardianAssessment.UNCERTAIN,
+            assessmentReason = GuardianAssessmentReason.INSUFFICIENT_CONTEXT,
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        assertFalse(routine.mayShowWhatsUpBody())
+        assertTrue(routine.mayShowVerifiedListPreview())
+        val verified = WhatsUpListPreview(WhatsUpPreviewState.BODY, "Synthetic normal message", verifiedNeutral = true)
+        fun entry(row: GuardianInboxRow, projection: WhatsUpListPreview) =
+            whatsUpConversationEntries(listOf(row), true, listPreviews = mapOf(row.id to projection)).single()
+        assertEquals("Synthetic normal message", entry(routine, verified).preview)
+        assertNull(entry(routine, verified.copy(verifiedNeutral = false)).preview)
+        assertEquals(WhatsUpPreviewState.UNASSESSED, entry(routine,
+            WhatsUpListPreview(WhatsUpPreviewState.UNASSESSED)).previewState)
+        for (blocked in listOf(
+            routine.copy(section = GuardianInboxSection.COOLING, remainingMillis = 5),
+            routine.copy(section = GuardianInboxSection.PROTECTED),
+            routine.copy(section = GuardianInboxSection.PENDING),
+            routine.copy(whatsUpHeld = true),
+            routine.copy(ownerLabel = GuardianAssessment.UPSETTING),
+            routine.copy(originalAssessment = GuardianAssessment.UPSETTING),
+            routine.copy(assessmentReason = GuardianAssessmentReason.CONCERNING_CUE),
+            routine.copy(patterns = setOf(NovaBrainPattern.THREAT)),
+            routine.copy(captureAccount = null), routine.copy(partialCapture = true))) {
+            assertFalse(blocked.mayShowVerifiedListPreview())
+            assertNull(entry(blocked, verified).preview)
+        }
+        val localSafe = routine.copy(assessment = GuardianAssessment.LOW_RISK, originalAssessment = GuardianAssessment.LOW_RISK)
+        assertNull(entry(localSafe, WhatsUpListPreview(WhatsUpPreviewState.CAUTION)).preview)
+        assertEquals(WhatsUpPreviewState.CAUTION, entry(localSafe,
+            WhatsUpListPreview(WhatsUpPreviewState.CAUTION)).previewState)
+        assertEquals(WhatsUpPreviewState.ANALYSING, entry(localSafe,
+            WhatsUpListPreview(WhatsUpPreviewState.ANALYSING)).previewState)
+    }
+
 }

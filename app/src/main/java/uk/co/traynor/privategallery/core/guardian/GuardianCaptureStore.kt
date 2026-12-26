@@ -1,5 +1,10 @@
 package uk.co.traynor.privategallery.core.guardian
 
+import uk.co.traynor.privategallery.launcher.WhatsUpConversationEntry
+import uk.co.traynor.privategallery.launcher.WhatsUpListPreview
+import uk.co.traynor.privategallery.launcher.WhatsUpPreviewState
+import uk.co.traynor.privategallery.launcher.mayShowVerifiedListPreview
+import uk.co.traynor.privategallery.launcher.listPreviewFallback
 import uk.co.traynor.privategallery.launcher.ConversationMessageEvidence
 import uk.co.traynor.privategallery.launcher.conversationEvidence
 
@@ -1521,7 +1526,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         messageAnalysisAdvisories(ids, days, now, stillAuthorized, aggregateOnly = false).orEmpty()
 
     private fun messageAnalysisAdvisories(ids: Set<String>, days: Int, now: GuardianInboxClock,
-        stillAuthorized: () -> Boolean, aggregateOnly: Boolean): Map<String, ScopedMessageAdvisory>? = synchronized(lock) {
+        stillAuthorized: () -> Boolean, aggregateOnly: Boolean, includeLegacy: Boolean = true): Map<String, ScopedMessageAdvisory>? = synchronized(lock) {
         if (ids.isEmpty() || ids.size > (if (aggregateOnly) MAX_CAPTURE_RECORDS else 256) || !stillAuthorized() ||
             !GuardianMessageAnalysisScheduler.allowed(context)) return@synchronized null
         val (_, choice) = GuardianMessageAnalysisScheduler.currentConnection(context) ?: return@synchronized null
@@ -1546,7 +1551,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 val legacy = stored.optJSONObject("cloud")
                 if (legacy?.optString("state") in setOf(GuardianCloudState.QUEUED.name, GuardianCloudState.SENDING.name,
                         GuardianCloudState.COMPLETE.name, GuardianCloudState.UNKNOWN.name)) {
-                    if (aggregateOnly && legacy?.optString("state") == GuardianCloudState.COMPLETE.name) {
+                    if (includeLegacy && aggregateOnly && legacy?.optString("state") == GuardianCloudState.COMPLETE.name) {
                         runCatching { CloudLesson.fromStored(legacy.getJSONObject("lesson")) }.getOrNull()?.let {
                             advisories[candidate.id] = ScopedMessageAdvisory(it, emptySet())
                         }
@@ -1685,6 +1690,74 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
         if (updated > 0) write(rows)
         updated
+    }
+
+    /** Authenticated list only. Do not reuse this projection for notifications,
+     * badges, Companion, training or AI input. Read bodies and evidence under one archive lock. */
+    fun whatsUpListPreviews(entries: List<WhatsUpConversationEntry>, days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): Map<String, WhatsUpListPreview> = synchronized(lock) {
+        if (!allowed()) return@synchronized emptyMap()
+        val concealment = whatsUpConcealedConversations()
+        val pause = GuardianWhatsUpPause.current(context)
+        val currentEntries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(whatsUpRows(days, now), false)
+        val requested = entries.associateBy { it.stableId }
+        val eligible = currentEntries.filter { entry ->
+            requested[entry.stableId]?.newestId == entry.newestId &&
+                entry.stableId !in concealment && concealment.values.none { ids -> ids.any(entry.sourceIds::contains) } &&
+                entry.messages.none { pause?.blocks(it) == true }
+        }
+        val ids = eligible.mapTo(hashSetOf()) { it.newestId }
+        val evidence = messageAnalysisAdvisories(ids, days, now, allowed, aggregateOnly = true, includeLegacy = false).orEmpty()
+        val stored = retainedRows(days, now.wall).associateBy { it.getString("id") }
+        val archive = messageAnalysisArchive()
+        val ledger = archive.decodeAnalysisLedger()
+        val choice = AssistantProviderSelection(context).choice()
+        val scope = ledger.scope
+        val output = buildMap {
+            for (entry in eligible) {
+                if (!allowed()) break
+                val row = entry.messages.last()
+                val record = stored[row.id] ?: continue
+                if (record.optBoolean("deleted") || record.has("hold") || row.whatsUpHeld) continue
+                val fallback = row.listPreviewFallback()
+                if (fallback in setOf(WhatsUpPreviewState.PROTECTED, WhatsUpPreviewState.COOLING)) continue
+                val result = evidence[row.id]?.concern()
+                val neutral = result == ConversationEvidenceKind.NEUTRAL || result == ConversationEvidenceKind.EMPATHETIC
+                val scoped = scope != null && scope.allows(choice, entry.stableId, now.wall) &&
+                    archive.analysisGrantManualRevision() == manualRevision(choice) &&
+                    incomingMessageWithinGrant(archive.analysisGrantWall(), row.arrivedAt, row.time)
+                val hasSaved = record.has("messageAnalysisV1") || record.has("portableMessageAnalysisV1")
+                val claimed = ledger.receipts.any { receipt -> row.id in receipt.sourceKeys ||
+                    row.whatsUpRepost?.let(receipt.sourceKeys::contains) == true }
+                val preview = when {
+                    result == ConversationEvidenceKind.HARMFUL -> WhatsUpListPreview(WhatsUpPreviewState.HARMFUL)
+                    result == ConversationEvidenceKind.CAUTION -> WhatsUpListPreview(WhatsUpPreviewState.CAUTION)
+                    result == ConversationEvidenceKind.INCONCLUSIVE || result == ConversationEvidenceKind.UNASSESSED ->
+                        WhatsUpListPreview(WhatsUpPreviewState.UNASSESSED)
+                    neutral && row.mayShowVerifiedListPreview() -> WhatsUpListPreview(WhatsUpPreviewState.BODY,
+                        record.getString("text").take(120).trimEnd(Char::isHighSurrogate), verifiedNeutral = true)
+                    hasSaved || claimed -> WhatsUpListPreview(WhatsUpPreviewState.UNASSESSED)
+                    scoped -> WhatsUpListPreview(if (GuardianMessageAnalysisScheduler.allowed(context) &&
+                        GuardianMessageAnalysisScheduler.currentConnection(context)?.second == choice &&
+                        eligibleLocalHistoryReview(row) &&
+                        GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts()) &&
+                        AutomaticMessageAnalysisPolicy.eligible(record.getString("text")) &&
+                        record.optJSONObject("cloud")?.optString("state") !in setOf(
+                            GuardianCloudState.QUEUED.name, GuardianCloudState.SENDING.name,
+                            GuardianCloudState.COMPLETE.name, GuardianCloudState.UNKNOWN.name))
+                        WhatsUpPreviewState.ANALYSING else WhatsUpPreviewState.UNASSESSED)
+                    row.mayShowWhatsUpBody() -> WhatsUpListPreview(WhatsUpPreviewState.BODY,
+                        record.getString("text").take(120).trimEnd(Char::isHighSurrogate))
+                    else -> WhatsUpListPreview(fallback)
+                }
+                put(row.id, preview)
+            }
+        }
+        output.takeIf { allowed() && whatsUpConcealedConversations() == concealment &&
+            GuardianWhatsUpPause.current(context) == pause && GuardianCapture.retention(context) == days &&
+            AssistantProviderSelection(context).choice() == choice &&
+            (evidence.isEmpty() || GuardianMessageAnalysisScheduler.allowed(context) &&
+                GuardianMessageAnalysisScheduler.currentConnection(context)?.second == choice) }.orEmpty()
     }
 
     /** Automatic display requires a current low-risk decision. Explicit review has its own flow. */

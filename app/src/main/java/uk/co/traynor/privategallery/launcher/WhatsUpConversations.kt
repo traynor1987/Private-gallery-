@@ -22,6 +22,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.guardianStablePersonId
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
+import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 
 internal data class WhatsUpConversationKey(
     val thread: GuardianConversationKey?,
@@ -29,6 +30,35 @@ internal data class WhatsUpConversationKey(
     val isolatedId: String? = null,
     val group: Boolean? = null,
 )
+
+/** Reader-only projection. Unlike a notification preview, it may use a verified
+ * AI result for an otherwise unflagged, low-context capture. Never a trust override. */
+internal enum class WhatsUpPreviewState(val label: String) {
+    BODY("Message preview"), ANALYSING("Analysing…"), UNASSESSED("Analysis not available"),
+    CAUTION("Potentially upsetting · review"), HARMFUL("Potentially harmful · review"),
+    PROTECTED("Protected message"), COOLING("Cooling down · protected"),
+    CONCEALED("Preview concealed"), UNAVAILABLE("Preview unavailable"),
+}
+internal data class WhatsUpListPreview(val state: WhatsUpPreviewState, val text: String? = null,
+    val verifiedNeutral: Boolean = false) {
+    override fun toString() = "WhatsUpListPreview(${state.name}, redacted)"
+}
+
+internal fun GuardianInboxRow.mayShowVerifiedListPreview(): Boolean =
+    mayShowWhatsUpBody() || (captureAccount != null && partialCapture == false &&
+        assessment == GuardianAssessment.UNCERTAIN && assessmentReason == GuardianAssessmentReason.INSUFFICIENT_CONTEXT &&
+        mayOpenInWhatsUpThread())
+
+internal fun GuardianInboxRow.listPreviewFallback(): WhatsUpPreviewState = when {
+    section == GuardianInboxSection.COOLING || remainingMillis > 0 -> WhatsUpPreviewState.COOLING
+    section == GuardianInboxSection.PROTECTED || whatsUpHeld ||
+        ownerLabel == GuardianAssessment.UPSETTING || originalAssessment == GuardianAssessment.UPSETTING ||
+        assessment == GuardianAssessment.UPSETTING || assessmentReason == GuardianAssessmentReason.CONCERNING_CUE ||
+        patterns.orEmpty().isNotEmpty() && !mayShowWhatsUpBody() -> WhatsUpPreviewState.PROTECTED
+    section == GuardianInboxSection.PENDING -> WhatsUpPreviewState.ANALYSING
+    mayShowWhatsUpBody() -> WhatsUpPreviewState.UNAVAILABLE
+    else -> WhatsUpPreviewState.UNASSESSED
+}
 
 internal data class WhatsUpConversationEntry(
     val key: WhatsUpConversationKey,
@@ -45,6 +75,7 @@ internal data class WhatsUpConversationEntry(
     val avatarInitials: String?,
     val avatarPhone: String?,
     val trustKeys: Set<GuardianTrustedContactKey>,
+    val previewState: WhatsUpPreviewState = if (preview != null) WhatsUpPreviewState.BODY else WhatsUpPreviewState.UNAVAILABLE,
 ) {
     val thread get() = key.thread
     val captureAccount get() = key.captureAccount
@@ -110,6 +141,7 @@ private val whatsUpSpaces = Regex("""\s+""")
 internal fun whatsUpConversationEntries(
     rows: List<GuardianInboxRow>, showSenders: Boolean,
     safePreviews: Map<String, String> = emptyMap(), readIds: Set<String> = emptySet(),
+    listPreviews: Map<String, WhatsUpListPreview> = emptyMap(),
 ): List<WhatsUpConversationEntry> {
     val unique = rows.distinctBy { it.id }
     val accountsByProfile = unique.filter { it.conversation?.app == GUARDIAN_WHATSAPP && it.captureAccount in whatsUpAccounts }
@@ -127,7 +159,7 @@ internal fun whatsUpConversationEntries(
             messengerConversations(captures)
         } else captures.groupBy { row -> aliases.key(row, scope.third) }
         conversations.map { (key, messages) ->
-            whatsUpEntry(key, messages, aliases, showSenders, safePreviews, readIds)
+            whatsUpEntry(key, messages, aliases, showSenders, safePreviews, readIds, listPreviews)
         }
     }.sortedWith(whatsUpEntryOrder)
 }
@@ -263,6 +295,7 @@ private val whatsUpSummaryCount = Regex("""(?i)\s+\(\s*[0-9]{1,6}\s+(?:new\s+)?m
 private fun whatsUpEntry(
     key: WhatsUpConversationKey, captures: List<GuardianInboxRow>, aliases: WhatsUpAliases,
     showSenders: Boolean, safePreviews: Map<String, String>, readIds: Set<String>,
+    listPreviews: Map<String, WhatsUpListPreview>,
 ): WhatsUpConversationEntry {
     val byRepost = captures.groupBy { message ->
         message.whatsUpRepost?.takeIf { key.group == false } ?: message.id
@@ -295,13 +328,22 @@ private fun whatsUpEntry(
         GuardianInboxSection.READY -> "Ready for review"
         GuardianInboxSection.HISTORY -> "Archived capture"
     }
+    val projected = listPreviews[newest.id]
+    val fallback = newest.listPreviewFallback()
+    val protected = fallback in setOf(WhatsUpPreviewState.PROTECTED, WhatsUpPreviewState.COOLING)
+    val text = (if (projected != null) projected.text?.takeIf {
+        projected.state == WhatsUpPreviewState.BODY && !protected &&
+            (newest.mayShowWhatsUpBody() || projected.verifiedNeutral && newest.mayShowVerifiedListPreview())
+    } else safePreviews[newest.id]?.takeIf { newest.mayShowWhatsUpBody() })
+        ?.replace(whatsUpSpaces, " ")?.trim()?.takeIf(String::isNotEmpty)
     return WhatsUpConversationEntry(
         key = key, messages = messages, sourceIds = captures.mapTo(linkedSetOf()) { it.id },
         newestId = newest.id, arrivedAt = newest.arrivedAt, messageAt = newest.time,
         title = name ?: if (key.group == true) "Captured group" else "Captured conversation",
         status = status, count = messages.size,
-        preview = safePreviews[newest.id]?.takeIf { newest.mayShowWhatsUpBody() }
-            ?.replace(whatsUpSpaces, " ")?.trim()?.takeIf(String::isNotEmpty),
+        preview = text,
+        previewState = if (text != null) WhatsUpPreviewState.BODY else if (protected) fallback
+            else projected?.state?.takeUnless { it == WhatsUpPreviewState.BODY } ?: fallback,
         unreadCount = messages.count { !it.whatsUpRead },
         avatarInitials = initials, avatarPhone = aliases.phone(key).takeIf { showSenders },
         trustKeys = aliases.trustKeys(key, captures),

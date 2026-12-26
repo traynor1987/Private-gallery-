@@ -38,7 +38,8 @@ import java.time.ZoneId
 class WhatsUpLauncherTest {
     private val compose = createEmptyComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
-        if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
+        if (method == "compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate" ||
+            method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
             method == "openingAConversationClearsOnlyItsLocalBadge" ||
             method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts" ||
             method == "bulkVisibilityAndOpeningPreference" ||
@@ -210,6 +211,57 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-overview-protected").assertIsDisplayed()
             compose.onNodeWithText(heldBody, substring = true).assertDoesNotExist()
             assertSecureInbox()
+        }
+    }
+
+    @Test fun compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate() = fixture {
+        val now = System.currentTimeMillis()
+        val normal = "Good morning."
+        val trustedBody = "Good evening!"
+        val hidden = "After everything I have done for you. Synthetic held fixture."
+        val concealedBody = "Thank you!"
+        val witness = GuardianWhatsUpIdentity(false, setOf("person-key:compact-trusted"))
+        val trustedRow = seed("shortcut:compact-trusted", "Trusted fixture", now - 1, trustedBody, now, witness = witness)
+        val ordinary = seed("shortcut:compact-ordinary", "Ordinary fixture", now - 2, normal, now)
+        val held = seed("shortcut:compact-held", "Protected fixture", now - 3, hidden, now)
+        val concealed = seed("shortcut:compact-concealed", "Concealed fixture", now - 4, concealedBody, now)
+        val uncertain = seed("shortcut:compact-uncertain", "Uncertain fixture", now - 5,
+            "I found the blue notebook.", now)
+        val entries = whatsUpConversationEntries(store.whatsUpRows(7, guardianInboxClock(context)), true)
+        val trust = entries.single { trustedRow.id in it.sourceIds }.trustKeys
+        val concealEntry = entries.single { concealed.id in it.sourceIds }
+        assertTrue(trust.isNotEmpty())
+        assertTrue(ordinary.mayShowWhatsUpBody())
+        assertTrue(trustedRow.mayShowWhatsUpBody())
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        assertEquals(GuardianAssessment.UNCERTAIN, uncertain.assessment)
+        assertFalse(uncertain.mayShowWhatsUpBody())
+        try {
+            store.setWhatsUpContactTrusted(trust, true)
+            store.setWhatsUpConversationConcealed(concealEntry.stableId, concealEntry.sourceIds, true)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                listOf(normal, trustedBody, hidden, concealedBody).forEach {
+                    compose.onNodeWithText(it).assertDoesNotExist()
+                }
+                unlock()
+                waitFor(normal)
+                waitFor(trustedBody)
+                compose.onAllNodesWithTag("whats-up-conversation-row", useUnmergedTree = true).assertCountEquals(5)
+                compose.onNodeWithTag("whats-up-trusted-shield", useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithContentDescription("Trusted contact", useUnmergedTree = true).assertIsDisplayed()
+                compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(5)
+                compose.onNodeWithText("Cooling down · protected").assertIsDisplayed()
+                compose.onNodeWithText("Preview concealed").assertIsDisplayed()
+                compose.onNodeWithText("Analysis not available").assertIsDisplayed()
+                listOf(hidden, concealedBody, "I found the blue notebook.", "Hidden message").forEach {
+                    compose.onNodeWithText(it).assertDoesNotExist()
+                }
+                assertSecureInbox()
+            }
+        } finally {
+            store.setWhatsUpContactTrusted(trust, false)
+            store.setWhatsUpConversationConcealed(concealEntry.stableId, concealEntry.sourceIds, false)
         }
     }
 

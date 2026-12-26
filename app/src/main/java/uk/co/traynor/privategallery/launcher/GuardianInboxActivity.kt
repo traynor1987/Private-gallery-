@@ -112,7 +112,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpPinRequested = false
     private var whatsUpSelected by mutableStateOf<WhatsUpConversationKey?>(null)
     private var whatsUpAnchor by mutableStateOf<String?>(null)
-    private var whatsUpPreviews by mutableStateOf(emptyMap<String, String>())
+    private var whatsUpPreviews by mutableStateOf(emptyMap<String, WhatsUpListPreview>())
     private var whatsUpReadIds by mutableStateOf(emptySet<String>())
     private var whatsUpBodies by mutableStateOf(emptyMap<String, String>())
     private var whatsUpVisible by mutableStateOf(emptySet<String>())
@@ -1422,8 +1422,8 @@ class GuardianInboxActivity : ComponentActivity() {
             }
         }
         val entries = remember(rows, showSenders, whatsUpPreviews, whatsUpReadIds, whatsUpConcealed, adaptivePause) {
-            whatsUpConversationEntries(rows.filterNot { adaptivePause?.blocks(it) == true }, showSenders, whatsUpPreviews, whatsUpReadIds).map { entry ->
-                if (whatsUpThreadConcealed(entry)) entry.copy(preview = null) else entry
+            whatsUpConversationEntries(rows.filterNot { adaptivePause?.blocks(it) == true }, showSenders, readIds = whatsUpReadIds, listPreviews = whatsUpPreviews).map { entry ->
+                if (whatsUpThreadConcealed(entry)) entry.copy(preview = null, previewState = WhatsUpPreviewState.CONCEALED) else entry
             }
         }
         val thread = entries.firstOrNull { it.key == whatsUpSelected }
@@ -2008,8 +2008,10 @@ class GuardianInboxActivity : ComponentActivity() {
                 val snapshot = store.whatsUpRows(days, now)
                 val pause = GuardianWhatsUpPause.current(applicationContext)
                 val entries = whatsUpConversationEntries(snapshot.filterNot { pause?.blocks(it) == true }, showSenders)
-                val latest = entries.mapTo(hashSetOf()) { it.newestId }
-                Triple(snapshot, entries, store.whatsUpSafeBodies(latest, days, now, maxLength = 120))
+                val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                Triple(snapshot, entries, store.whatsUpListPreviews(entries, days, now) {
+                    job?.isActive == true && canReview() && generation == whatsUpArchiveGeneration
+                })
             }
         }
         if (!canReview() || generation != whatsUpArchiveGeneration) return
