@@ -2,6 +2,7 @@
 from collections import defaultdict
 from pathlib import Path
 import sys
+import os
 
 from build99_tor_origin import PATHS as TOR_ORIGINS, REFUSALS
 from verify_novaos99_full_evidence import PACKAGE, discovered_cases, fixture_selectors, manifest_cases
@@ -18,6 +19,15 @@ FRESH = {
     f"{PACKAGE}.ui.AiEditorProfessionalTest#bothSourcesCanBeReplacedWithoutChangingExactPromptAndResultCanBeDiscarded",
     f"{PACKAGE}.ui.MediaExperience175Test#zoomedPanCannotChangePhotoAndFitSwipePreservesSnapshotOrder",
 }
+
+
+# The exact Build110 branch alone requires these new state-changing cases in
+# independent app-clear batches. Historical source lanes remain unchanged.
+if os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build110-certified-security-v1":
+    FRESH |= {
+        f"{PACKAGE}.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages",
+        f"{PACKAGE}.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder",
+    }
 
 
 def batches(inventory, dedicated_classes, dedicated_cases, fresh, limit=120):
@@ -52,3 +62,4 @@ if __name__ == "__main__":
     inventory = discovered_cases(Path(sys.argv[1]).read_text())
     for batch in batches(inventory, fixture_selectors(), manifest_cases(), FRESH):
         print(batch)
+
