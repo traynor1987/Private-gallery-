@@ -120,6 +120,26 @@ def original_attempt_jobs(run, attempts):
                 start = utc_timestamp(job.get("started_at"), f"{name} start")
                 previous_start = utc_timestamp(previous.get("started_at"), f"{name} previous start")
                 previous_end = utc_timestamp(previous.get("completed_at"), f"{name} previous completion")
+                # GitHub may re-materialize a never-executed, gated Build 101
+                # job with a fresh creation/start time and the original skipped
+                # completion time. These three legacy jobs cannot execute on
+                # the Build 109 branch and supply no certification evidence.
+                # Keep the original placeholder, never a synthetic execution.
+                legacy_skips = {
+                    "Build 101 prepared API 37 comparison",
+                    "Build 101 final-four API 37 reproduction",
+                    "Build 101 focused API 37 companion",
+                }
+                if (run["head_branch"] == BUILD109_BRANCH and name in legacy_skips
+                        and start > previous_start > previous_end
+                        and all(row.get("status") == "completed" and row.get("conclusion") == "skipped"
+                                and row.get("steps") == [] and row.get("created_at") == row.get("started_at")
+                                and all(key in row and row[key] is None for key in
+                                        ("runner_id", "runner_name", "runner_group_id", "runner_group_name"))
+                                for row in (previous, job))
+                        and all(job.get(key) == previous.get(key) for key in
+                                ("completed_at", "labels"))):
+                    continue
                 if start == previous_start:
                     require(previous["status"] == "completed" and previous_start <= previous_end
                             and all(job.get(key) == previous.get(key) for key in carried_fields),
@@ -198,3 +218,4 @@ def verify(plan_bytes, expected_plan, run, expected_workflow_id, expected_ref, a
                          "artifact_digest": artifact["digest"], "android_cases": len(cases)})
     return {"plan_sha256": plan_digest, **{key: plan[key] for key in BINDINGS},
             "shards": receipts, "jvm_cases": len(plan["jvm_cases"])}
+
