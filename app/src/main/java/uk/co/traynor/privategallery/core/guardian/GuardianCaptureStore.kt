@@ -6,6 +6,7 @@ import uk.co.traynor.privategallery.launcher.conversationEvidence
 import android.content.Context
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.launcher.ConversationEvidenceKind
 import uk.co.traynor.privategallery.launcher.concern
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy
 import android.os.SystemClock
@@ -1785,9 +1786,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             val advisory = messageAnalysisAdvisories(setOf(id), days, now, allowed)[id]
             if (advisory != null) {
                 when (advisory.concern()) {
-                    ScopedAdvisoryConcern.LOWER -> CompanionIncomingAnalysis.LOWER
-                    ScopedAdvisoryConcern.UNKNOWN -> CompanionIncomingAnalysis.INSUFFICIENT
-                    ScopedAdvisoryConcern.HIGH, ScopedAdvisoryConcern.CAUTION -> CompanionIncomingAnalysis.CONCERN
+                    ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL -> CompanionIncomingAnalysis.LOWER
+                    ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> CompanionIncomingAnalysis.INSUFFICIENT
+                    ConversationEvidenceKind.HARMFUL, ConversationEvidenceKind.CAUTION -> CompanionIncomingAnalysis.CONCERN
                 }
             } else {
                 val archive = messageAnalysisArchive()

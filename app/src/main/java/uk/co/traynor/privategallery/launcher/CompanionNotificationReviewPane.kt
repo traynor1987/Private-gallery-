@@ -189,9 +189,9 @@ internal fun CompanionNotificationReviewPane(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (status.warning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
                     if (advisory != null && saved && (status == null || when (advisory.concern()) {
-                            ScopedAdvisoryConcern.LOWER -> status == CompanionIncomingAnalysis.LOWER
-                            ScopedAdvisoryConcern.UNKNOWN -> status == CompanionIncomingAnalysis.INSUFFICIENT
-                            ScopedAdvisoryConcern.HIGH, ScopedAdvisoryConcern.CAUTION -> status == CompanionIncomingAnalysis.CONCERN
+                            ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL -> status == CompanionIncomingAnalysis.LOWER
+                            ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> status == CompanionIncomingAnalysis.INSUFFICIENT
+                            ConversationEvidenceKind.HARMFUL, ConversationEvidenceKind.CAUTION -> status == CompanionIncomingAnalysis.CONCERN
                         })) {
                         Card(Modifier.fillMaxWidth().testTag("companion-cloud-summary")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
