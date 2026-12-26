@@ -104,6 +104,28 @@ class WhatsUpConversationsTest {
         assertEquals(0, capturedLauncherUnreadCount(emptyList(), emptyMap()) { false })
     }
 
+    @Test fun launcherBadgeMatchesSharedUnreadFlagsAcrossRepostsAndReadTransitions() {
+        val person = main.copy(conversation = "person-key:badge")
+        val safe = row("safe", 1, GuardianInboxSection.READY, person).copy(
+            captureAccount = "MAIN_WHATSAPP", assessment = GuardianAssessment.LOW_RISK,
+            originalAssessment = GuardianAssessment.LOW_RISK, whatsUpRepost = "same-message")
+        val repost = safe.copy(id = "alias", arrivedAt = 3L,
+            conversation = main.copy(conversation = "shortcut:badge"),
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)))
+        val next = safe.copy(id = "next", time = 4L, arrivedAt = 4L, whatsUpRepost = null)
+        val rows = listOf(safe, repost, next)
+        assertEquals(2, whatsUpConversationEntries(rows, false).single().unreadCount)
+        assertEquals(2, capturedLauncherUnreadCount(rows, emptyMap()) { false })
+        // Either original's persisted read flag clears the duplicate in both reader and launcher.
+        val read = listOf(safe.copy(whatsUpRead = true), repost, next)
+        assertEquals(1, whatsUpConversationEntries(read, false).single().unreadCount)
+        assertEquals(1, capturedLauncherUnreadCount(read, emptyMap()) { false })
+        // The older source is not the surviving representative, but its pause/concealment must still win.
+        assertEquals(0, capturedLauncherUnreadCount(rows, emptyMap()) { it.id == safe.id })
+        assertEquals(0, capturedLauncherUnreadCount(rows, mapOf("old" to setOf(safe.id))) { false })
+        assertEquals(0, capturedLauncherUnreadCount(rows.map { it.copy(whatsUpRead = true) }, emptyMap()) { false })
+    }
+
     @Test fun keepsSeparateAndroidProfilesAndUngroupedCapturesSortedWithStatusOnly() {
         val entries = whatsUpConversationEntries(listOf(
             row("old", 1, GuardianInboxSection.READY, main),

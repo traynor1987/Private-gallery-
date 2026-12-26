@@ -308,3 +308,30 @@ test("unexpected tool usage halts automatic billing instead of releasing the bou
   assert.equal(row.reserved_micro_usd, 264000);
   assert.equal(calls(), 1);
 });
+
+test("contextual message analysis is negotiated, bounded, and keeps prior messages distinct from the target", async t => {
+  const {send, database} = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
+  const status = await (await send(undefined, TOKEN, MESSAGE_STATUS)).json();
+  assert.equal(status.message_analysis_context_max, 3);
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_url, req) => {
+    calls++;
+    const body = JSON.parse(req.body);
+    assert.deepEqual(JSON.parse(body.input), {
+      previous_messages: ["Earlier fictional request"],
+      target_message: "Fictional test question"
+    });
+    assert.match(body.instructions, /target message/i);
+    return Response.json({model:"gpt-6-luna", status:"completed", service_tier:"default",
+      usage:{input_tokens:24,output_tokens:10,total_tokens:34,input_tokens_details:{cached_tokens:0,cache_write_tokens:0},output_tokens_details:{reasoning_tokens:0}},
+      output:[{type:"message",role:"assistant",content:[{type:"output_text",text:JSON.stringify(advisory)}]}]});
+  });
+  for (const context of [["password abc"], ["https://example.test"], Array(4).fill("Fictional prior"), [123]]) {
+    assert.equal((await send({...scoped(1), context}, TOKEN, MESSAGE_ENDPOINT)).status, 400);
+  }
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM assistant_requests").get().n, 0);
+  const result = await send({...scoped(1), context:["Earlier fictional request"]}, TOKEN, MESSAGE_ENDPOINT);
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).message_analysis_context_max, 3);
+  assert.equal(calls, 1);
+});

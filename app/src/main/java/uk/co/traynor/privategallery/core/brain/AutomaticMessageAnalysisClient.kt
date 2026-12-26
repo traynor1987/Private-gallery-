@@ -21,6 +21,7 @@ internal data class AutomaticMessageAnalysisScope(
     val conversationIds: Set<String>,
     val maxRequests: Int,
     val maxReservationMicroUsd: Long,
+    val allConversations: Boolean = false,
 ) {
     init {
         require(UUID.fromString(id).toString() == id)
@@ -28,6 +29,7 @@ internal data class AutomaticMessageAnalysisScope(
         require(selectionRevision.isNotBlank() && connectionRevision.isNotBlank())
         require(expiresAtMillis > 0 && conversationIds.isNotEmpty() &&
             conversationIds.all { it.isNotBlank() && it.length <= 256 })
+        require(!allConversations || persistentBudgetOnly)
         require(persistentBudgetOnly || (maxRequests in 1..100_000 && maxReservationMicroUsd in 1L..100_000_000L && expiresAtMillis != Long.MAX_VALUE))
     }
     /** Existing finite grants stay finite; only explicit new consent creates this policy. */
@@ -37,14 +39,15 @@ internal data class AutomaticMessageAnalysisScope(
     fun allows(choice: AssistantProviderChoice, conversation: String, now: Long): Boolean =
         now >= 1L && now < expiresAtMillis && choice.provider == provider &&
             choice.selectionRevision == selectionRevision && choice.connectionRevision == connectionRevision &&
-            choice.manualAccess.allowsReview() && conversation in conversationIds
+            choice.manualAccess.allowsReview() && conversation.isNotBlank() && conversation.length <= 256 &&
+            (allConversations || conversation in conversationIds)
     override fun toString() = "AutomaticMessageAnalysisScope(redacted)"
 
     companion object {
         fun persistent(id: String, provider: AssistantProvider, selectionRevision: String,
-            connectionRevision: String, conversationIds: Set<String>) = AutomaticMessageAnalysisScope(
+            connectionRevision: String, conversationIds: Set<String>, allConversations: Boolean = false) = AutomaticMessageAnalysisScope(
             id, provider, selectionRevision, connectionRevision, Long.MAX_VALUE, conversationIds.toSet(),
-            Int.MAX_VALUE, Long.MAX_VALUE)
+            Int.MAX_VALUE, Long.MAX_VALUE, allConversations)
     }
 }
 
@@ -62,7 +65,7 @@ internal fun interface AutomaticMessageAnalysisTransport {
 }
 
 internal object AutomaticMessageAnalysisPolicy {
-    val intents = setOf("SHOPPING","REMINDER","PLANNING","SHARED_LINK","QUESTION","GREETING")
+    val intents = setOf("SHOPPING","REMINDER","PLANNING","SHARED_LINK","QUESTION","GREETING","EMPATHETIC")
     private val credentials = Regex(
         "\\b(password|passcode|pin|otp|verification code|security code|account number|bank details|passport|secret)\\b",
         RegexOption.IGNORE_CASE)
@@ -77,10 +80,14 @@ internal object AutomaticMessageAnalysisPolicy {
                 Character.UNASSIGNED.toInt(), Character.PRIVATE_USE.toInt(), Character.SURROGATE.toInt())
         }
     }
-    fun payload(scope: AutomaticMessageAnalysisScope, message: String, requestId: String): ByteArray {
+    fun payload(scope: AutomaticMessageAnalysisScope, message: String, requestId: String,
+        context: List<String> = emptyList(), supportsEmpathy: Boolean = false): ByteArray {
         require(eligible(message) && UUID.fromString(requestId).toString() == requestId)
-        return JSONObject().put("message", message).put("consent", true).put("request_id", requestId)
-            .put("scope_id", scope.id).put("protocol_version", 1).toString().toByteArray(Charsets.UTF_8)
+        require(context.size <= 3 && context.all(::eligible))
+        val payload = JSONObject().put("message", message).put("consent", true).put("request_id", requestId)
+            .put("scope_id", scope.id).put("protocol_version", 1)
+        if (context.isNotEmpty() || supportsEmpathy) payload.put("context", org.json.JSONArray(context))
+        return payload.toString().toByteArray(Charsets.UTF_8)
     }
     fun response(json: JSONObject, scope: AutomaticMessageAnalysisScope, requestId: String): AutomaticMessageAnalysisReply {
         require(json.get("message_analysis_protocol") == 1 && json.getString("source") == "message_prediction" &&
@@ -117,11 +124,12 @@ internal class AutomaticMessageAnalysisClient(
         requestId: String,
         permission: () -> Boolean,
         reserve: (Long) -> Boolean,
+        context: List<String> = emptyList(),
     ): AutomaticMessageAnalysisReply {
         fun permitted() = scope.allows(choice, conversationId, now()) && permission()
         if (!permitted() || !AutomaticMessageAnalysisPolicy.eligible(message))
             throw CloudTeacherException(CloudFailure.DISABLED)
-        val payload = AutomaticMessageAnalysisPolicy.payload(scope, message, requestId)
+        var payload = AutomaticMessageAnalysisPolicy.payload(scope, message, requestId, context)
         val claimed = AtomicBoolean()
         try {
             if (choice.provider == AssistantProvider.OPENAI_GATEWAY) {
@@ -133,9 +141,17 @@ internal class AutomaticMessageAnalysisClient(
             val status = execute(configuration, "/messages/status", configuration.token, null, false)
             val current = try { CloudTeacherStatus.parse(status) }
                 catch (_: Exception) { throw CloudTeacherException(CloudFailure.INVALID_STATUS) }
-            if (status.opt("message_analysis_protocol") != 1 || status.opt("message_analysis_enabled") != true ||
-                !(if (scope.persistentBudgetOnly) status.opt("message_analysis_budget_only") == true &&
-                    current.canAnalyzeMoneyOnly else current.canAnalyze)) throw CloudTeacherException(CloudFailure.DISABLED)
+            if (status.opt("message_analysis_protocol") != 1 || status.opt("message_analysis_enabled") != true)
+                throw CloudTeacherException(CloudFailure.DISABLED)
+            if (context.isNotEmpty() && status.opt("message_analysis_context_max") != 3)
+                throw CloudTeacherException(CloudFailure.CONTEXT_UNAVAILABLE)
+            if (status.opt("message_analysis_context_max") == 3) {
+                payload.fill(0)
+                payload = AutomaticMessageAnalysisPolicy.payload(scope, message, requestId, context, supportsEmpathy = true)
+            }
+            if (current.halted) throw CloudTeacherException(CloudFailure.PRICING_REVIEW)
+            if (!(if (scope.persistentBudgetOnly) status.opt("message_analysis_budget_only") == true &&
+                    current.canAnalyzeMoneyOnly else current.canAnalyze)) throw CloudTeacherException(CloudFailure.BUDGET)
             val bound = current.reservation ?: throw CloudTeacherException(CloudFailure.INVALID_STATUS)
             if (!scope.persistentBudgetOnly && bound > scope.maxReservationMicroUsd) throw CloudTeacherException(CloudFailure.BUDGET)
             if (!permitted()) throw CloudTeacherException(CloudFailure.DISABLED)
@@ -163,6 +179,7 @@ internal class AutomaticMessageAnalysisClient(
             val json = try { JSONObject(reply.body.decodeToString()) }
                 catch (_: Exception) { throw CloudTeacherException(if (paid) CloudFailure.INVALID_RESPONSE else CloudFailure.INVALID_STATUS) }
             if (reply.code != 200) throw CloudTeacherException(when {
+                json.optString("error") == "pricing_verification_required" -> CloudFailure.PRICING_REVIEW
                 reply.code in setOf(401,403) -> CloudFailure.AUTHENTICATION
                 reply.code == 409 -> CloudFailure.ALREADY_RESERVED
                 reply.code == 402 -> CloudFailure.BUDGET

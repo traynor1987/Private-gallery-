@@ -15,6 +15,7 @@ public final class CompanionIncomingSignalPolicy {
     public static final class Candidate {
         private final String sourceId;
         private final long started;
+        private boolean unavailable;
         private Candidate(String sourceId, long started) { this.sourceId = sourceId; this.started = started; }
         String sourceId() { return sourceId; }
     }
@@ -53,6 +54,15 @@ public final class CompanionIncomingSignalPolicy {
         if (!allowed) { close(lease); return null; }
         if (pending != null && !fresh(pending.started,now)) pending = null;
         return pending;
+    }
+    /** A pre-claim outage can amend only the currently retained exact marker. No
+     * queue, history, replay or new candidate is created by transport outcomes. */
+    public synchronized void markUnavailable(String exactSourceId, long now) {
+        if (pending != null && fresh(pending.started,now) && pending.sourceId.equals(exactSourceId))
+            pending.unavailable = true;
+    }
+    public synchronized boolean unavailable(Lease lease, Candidate expected, long now, boolean allowed) {
+        return expected != null && candidate(lease,now,allowed) == expected && expected.unavailable;
     }
     public synchronized boolean verify(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
         if (expected == null || candidate(lease,now,allowed) != expected) return false;

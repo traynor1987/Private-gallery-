@@ -53,11 +53,46 @@ public final class CompanionIncomingSignalPolicyTest {
         s.revoke();
         require(!s.verify(next,third,203,true,true));
     }
+    @org.junit.Test public void statusMustBeConfirmedBeforeConcernOrPreview() {
+        var a=CompanionIncomingAnalysis.class;
+        for(var status:a.getEnumConstants()) {
+            require(status.warning == (status == CompanionIncomingAnalysis.CONCERN));
+        }
+        require(!CompanionIncomingAnalysis.PENDING.reviewable);
+        require(!CompanionIncomingAnalysis.LOWER.warning);
+        require(!CompanionIncomingAnalysis.INSUFFICIENT.warning);
+        require(CompanionIncomingAnalysis.unsaved(true,true,true,false,false)==CompanionIncomingAnalysis.PENDING);
+        require(CompanionIncomingAnalysis.unsaved(false,true,false,false,false)==CompanionIncomingAnalysis.EXCLUDED);
+        require(CompanionIncomingAnalysis.unsaved(true,false,true,false,false)==CompanionIncomingAnalysis.UNAVAILABLE);
+        require(CompanionIncomingAnalysis.unsaved(true,true,false,true,false)==CompanionIncomingAnalysis.UNAVAILABLE);
+        require(CompanionIncomingAnalysis.unsaved(false,true,false,true,true)==CompanionIncomingAnalysis.UNAVAILABLE);
+        require(CompanionIncomingAnalysis.unsaved(true,true,true,true,true)==CompanionIncomingAnalysis.UNAVAILABLE);
+    }
+    @org.junit.Test public void outageIsExactAndCannotReviveAnOldMarker() {
+        var s=new CompanionIncomingSignalPolicy();
+        var lease=s.open(true);
+        require(s.offer(s.capture(10,true),"first",11,true,true,true));
+        var marker=s.candidate(lease,12,true);
+        s.markUnavailable("other",13);
+        require(!s.unavailable(lease,marker,14,true));
+        s.markUnavailable("first",15);
+        require(s.unavailable(lease,marker,16,true));
+        s.close(lease);
+        var next=s.open(true);
+        require(s.offer(s.capture(17,true),"second",18,true,true,true));
+        var newer=s.candidate(next,19,true);
+        s.markUnavailable("first",20);
+        require(!s.unavailable(next,newer,21,true));
+        s.markUnavailable("second",17+CompanionIncomingSignalPolicy.TTL_MS);
+        require(!s.unavailable(next,newer,17+CompanionIncomingSignalPolicy.TTL_MS,true));
+    }
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
         t.defaultDeniedAndNoReplayOutsideExactVisibleLease();
         t.onlyNewDurableEligibleSourceAndOneGenericMarker();
         t.expirySourceRevocationAndProtectionRetireMarker();
+        t.statusMustBeConfirmedBeforeConcernOrPreview();
+        t.outageIsExactAndCannotReviveAnOldMarker();
     }
 }

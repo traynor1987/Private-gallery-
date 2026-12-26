@@ -1,7 +1,12 @@
 package uk.co.traynor.privategallery.core.guardian
 
+import uk.co.traynor.privategallery.launcher.ConversationMessageEvidence
+import uk.co.traynor.privategallery.launcher.conversationEvidence
+
 import android.content.Context
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.launcher.concern
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy
 import android.os.SystemClock
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisLedger
@@ -984,7 +989,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 value.getString("id"), AssistantProvider.valueOf(value.getString("provider")),
                 value.getString("selectionRevision"), value.getString("connectionRevision"),
                 value.getLong("expiresAtMillis"), strings(value.getJSONArray("conversationIds")),
-                value.getInt("maxRequests"), value.getLong("maxReservationMicroUsd"))
+                value.getInt("maxRequests"), value.getLong("maxReservationMicroUsd"),
+                value.optBoolean("allConversations", false))
         }
         val receiptRows = if (version == 1) rows.drop(1) else
             GuardianAnalysisReceiptPaging.pages(rows[0]).flatMap { readAnalysisReceiptPage(it) }
@@ -1077,6 +1083,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .put("selectionRevision", it.selectionRevision).put("connectionRevision", it.connectionRevision)
                 .put("expiresAtMillis", it.expiresAtMillis).put("conversationIds", JSONArray(it.conversationIds.sorted()))
                 .put("maxRequests", it.maxRequests).put("maxReservationMicroUsd", it.maxReservationMicroUsd)
+                .put("allConversations", it.allConversations)
         }
         return listOf(JSONObject().put("version", 1).put("scope", scope ?: JSONObject.NULL)
             .put("grantedWall", if (scope != null) grantedWall else 0L)
@@ -1529,12 +1536,10 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     /** Aggregate-only projection. No summary or individual protected tag leaves the archive. */
     fun conversationMessageEvidence(ids: Set<String>, days: Int, now: GuardianInboxClock,
-        stillAuthorized: () -> Boolean): Map<String, Int> =
+        stillAuthorized: () -> Boolean): Map<String, ConversationMessageEvidence> =
         messageAnalysisAdvisories(ids, days, now, stillAuthorized, aggregateOnly = true)
-            .mapValues { (_, advisory) ->
-                if (advisory.lesson.assessment == "LOW_RISK" || advisory.lesson.patterns.isEmpty()) 0
-                else uk.co.traynor.privategallery.launcher.conversationConcernPoints(advisory.lesson.patterns)
-            }.takeIf { stillAuthorized() }.orEmpty()
+            .mapValues { (_, advisory) -> advisory.conversationEvidence() }
+            .takeIf { stillAuthorized() }.orEmpty()
 
     fun messageAnalysisBody(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
         conversationId: String, captureId: String, requestId: String, days: Int,
@@ -1549,6 +1554,35 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 it != null && it.scopeId == scope.id && it.requestId == requestId && it.sourceKeys == keys && !it.completed
             }) return@synchronized null
         stored.getString("text").takeIf { stillAuthorized() }
+    }
+
+    /** Short, earlier messages from the exact same authorised conversation, not another account.
+     * Null means the target or consent is no longer valid; empty means no eligible context exists.
+     * Every prior message is separately screened through the current capture/privacy source gate. */
+    fun messageAnalysisContext(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        conversationId: String, captureId: String, days: Int, now: GuardianInboxClock,
+        stillAuthorized: () -> Boolean, ownerHistoryProtected: Boolean = false): List<String>? = synchronized(lock) {
+        if (!stillAuthorized() || !scope.allows(choice, conversationId, now.wall)) return@synchronized null
+        val archive = messageAnalysisArchive()
+        if (archive.decodeAnalysisLedger().scope != scope || archive.analysisGrantManualRevision() != manualRevision(choice)) return@synchronized null
+        val (target, _) = messageAnalysisSource(conversationId, captureId, days, now,
+            ownerHistoryProtected = ownerHistoryProtected) ?: return@synchronized null
+        val time = target.getLong("messageAt")
+        val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(whatsUpRows(days, now), false)
+            .singleOrNull { it.stableId == conversationId } ?: return@synchronized null
+        val storedById = retainedRows(days, now.wall).associateBy { it.getString("id") }
+        val contacts = monitoredContacts()
+        val priorMessages = entry.messages.asSequence()
+            .filter { it.id != captureId && it.time < time && it.time >= time - 1_800_000L &&
+                eligibleLocalHistoryReview(it) &&
+                GuardianCapture.automaticReminderSourceAllowed(context, it, contacts) }
+            .sortedByDescending { it.time }
+            .mapNotNull { prior ->
+                val row = storedById[prior.id] ?: return@mapNotNull null
+                if (row.optBoolean("deleted") || row.has("hold")) return@mapNotNull null
+                row.getString("text").takeIf(AutomaticMessageAnalysisPolicy::eligible)
+            }.take(3).toList().asReversed()
+        priorMessages.takeIf { stillAuthorized() && archive.decodeAnalysisLedger().scope == scope && archive.analysisGrantManualRevision() == manualRevision(choice) }
     }
 
     /** Persist a no-retry receipt before the transport can write any message bytes. */
@@ -1734,6 +1768,60 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     fun companionNotificationReviewRows(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): List<GuardianInboxRow> =
         synchronized(lock) { companionNotificationCandidates(days, now, allowed).map { it.first } }
+
+    /** Read-only, exact selected-source projection. No capture text, sender, receipt ID,
+     * scope ID or provider credential leaves this store; the floating UI never invents
+     * a concern from a missing or not-yet-verified result. */
+    fun companionIncomingAnalysis(
+        id: String, days: Int, now: GuardianInboxClock, incomingUnreadOnly: Boolean = false,
+        allowed: () -> Boolean,
+    ): CompanionIncomingAnalysis? = synchronized(lock) {
+        if (!allowed()) return@synchronized null
+        fun matches(row: GuardianInboxRow) = row.id == id &&
+            (!incomingUnreadOnly || (!row.reviewed && !row.whatsUpRead))
+        val (row, stored) = companionNotificationCandidates(days, now, allowed)
+            .singleOrNull { matches(it.first) } ?: return@synchronized null
+        val result = runCatching {
+            val advisory = messageAnalysisAdvisories(setOf(id), days, now, allowed)[id]
+            if (advisory != null) {
+                when (advisory.concern()) {
+                    ScopedAdvisoryConcern.LOWER -> CompanionIncomingAnalysis.LOWER
+                    ScopedAdvisoryConcern.UNKNOWN -> CompanionIncomingAnalysis.INSUFFICIENT
+                    ScopedAdvisoryConcern.HIGH, ScopedAdvisoryConcern.CAUTION -> CompanionIncomingAnalysis.CONCERN
+                }
+            } else {
+                val archive = messageAnalysisArchive()
+                val ledger = archive.decodeAnalysisLedger()
+                val choice = AssistantProviderSelection(context).choice()
+                val keys = setOf(row.id) + listOfNotNull(row.whatsUpRepost)
+                val claimed = ledger.receipts.any { receipt -> receipt.sourceKeys.any(keys::contains) }
+                val savedButUnverified = stored.has("messageAnalysisV1") || stored.has("portableMessageAnalysisV1")
+                val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(whatsUpRows(days, now), false)
+                    .singleOrNull { thread -> thread.messages.any { it.id == id } }
+                val grant = ledger.scope
+                val scopeIncludesSource = entry != null && grant != null &&
+                    grant.allows(choice, entry.stableId, now.wall) &&
+                    archive.analysisGrantManualRevision() == manualRevision(choice) &&
+                    incomingMessageWithinGrant(archive.analysisGrantWall(), row.arrivedAt, row.time)
+                val schedulerAllowed = GuardianMessageAnalysisScheduler.allowed(context)
+                val eligible = scopeIncludesSource && entry != null &&
+                    (!schedulerAllowed || messageAnalysisSource(entry.stableId, id, days, now) != null)
+                CompanionIncomingAnalysis.unsaved(
+                    eligible,
+                    eligible && schedulerAllowed && GuardianMessageAnalysisScheduler.currentConnection(context)?.second == choice,
+                    entry != null && archive.deferredIncomingMessages().any {
+                        it.captureId == id && it.conversationId == entry.stableId && it.retentionDays == days
+                    },
+                    claimed,
+                    savedButUnverified,
+                )
+            }
+        }.getOrDefault(CompanionIncomingAnalysis.UNAVAILABLE)
+        result.takeIf {
+            allowed() && GuardianCapture.retention(context) == days &&
+                companionNotificationCandidates(days, now, allowed).any { matches(it.first) }
+        }
+    }
 
     fun companionNotificationReviewSuggestion(
         id: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,

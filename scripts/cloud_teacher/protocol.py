@@ -52,7 +52,7 @@ def parse_lesson(text):
     return {**value,'summary':value['summary'].strip()}
 
 
-MESSAGE_INTENTS = ('SHOPPING', 'REMINDER', 'PLANNING', 'SHARED_LINK', 'QUESTION', 'GREETING')
+MESSAGE_INTENTS = ('SHOPPING', 'REMINDER', 'PLANNING', 'SHARED_LINK', 'QUESTION', 'GREETING', 'EMPATHETIC')
 MESSAGE_SCHEMA = {
     **LESSON_SCHEMA,
     'properties': {**LESSON_SCHEMA['properties'],

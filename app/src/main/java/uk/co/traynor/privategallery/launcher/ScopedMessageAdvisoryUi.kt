@@ -1,6 +1,11 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -13,15 +18,18 @@ import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 
 /** Display-only classification. It cannot make a previously protected capture readable,
  * and no model prediction is treated as a verified safety label or owner decision. */
-internal enum class ScopedAdvisoryConcern { LOWER, CAUTION, HIGH, UNKNOWN }
+internal fun ScopedMessageAdvisory.concern(): ConversationEvidenceKind = conversationEvidence().kind
 
-internal fun ScopedMessageAdvisory.concern(): ScopedAdvisoryConcern = when {
-    // Uncertainty alone is not evidence of hostility. Keep it visually neutral.
-    lesson.uncertainty == "HIGH" && patternTags().isEmpty() -> ScopedAdvisoryConcern.UNKNOWN
-    lesson.assessment == "LOW_RISK" -> ScopedAdvisoryConcern.LOWER
-    lesson.assessment == "UPSETTING" && patternTags().isNotEmpty() -> ScopedAdvisoryConcern.HIGH
-    patternTags().isNotEmpty() -> ScopedAdvisoryConcern.CAUTION
-    else -> ScopedAdvisoryConcern.UNKNOWN
+@Composable
+internal fun conversationEvidenceColor(kind: ConversationEvidenceKind): Color {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < .35f
+    return when (kind) {
+        ConversationEvidenceKind.EMPATHETIC -> if (dark) Color(0xFF89EFC0) else Color(0xFF086647)
+        ConversationEvidenceKind.CAUTION -> if (dark) Color(0xFFFFBB75) else Color(0xFF975000)
+        ConversationEvidenceKind.HARMFUL -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
+        else -> colors.onSurfaceVariant
+    }
 }
 
 internal fun ScopedMessageAdvisory.intentTags(): List<String> = intents.sorted().mapNotNull {
@@ -100,22 +108,15 @@ internal fun ScopedMessageAdvisoryCard(advisory: ScopedMessageAdvisory, showSumm
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().testTag("nova-message-advisory"),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(when (concern) {
-            ScopedAdvisoryConcern.HIGH -> "Nova AI · Potentially upsetting"
-            ScopedAdvisoryConcern.CAUTION -> "Nova AI · Caution"
-            ScopedAdvisoryConcern.LOWER -> "Nova AI · Lower concern"
-            ScopedAdvisoryConcern.UNKNOWN -> "Nova AI · Insufficient evidence"
-        }, style = MaterialTheme.typography.labelMedium, color = when (concern) {
-            ScopedAdvisoryConcern.HIGH -> colors.error
-            ScopedAdvisoryConcern.CAUTION -> colors.tertiary
-            ScopedAdvisoryConcern.LOWER -> colors.primary
-            ScopedAdvisoryConcern.UNKNOWN -> colors.onSurfaceVariant
-        })
+        val evidenceColor = conversationEvidenceColor(concern)
+        Text("Nova AI · ${concern.label}", Modifier.clip(RoundedCornerShape(6.dp))
+            .background(evidenceColor.copy(alpha = .12f)).padding(horizontal = 5.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelMedium, color = evidenceColor)
         if (advisory.restored) Text("Restored saved AI analysis · no new request",
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         val patterns = advisory.patternTags()
         if (patterns.isNotEmpty()) Text(patterns.joinToString(" · "),
-            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            style = MaterialTheme.typography.labelSmall, color = evidenceColor)
         val intents = advisory.intentTags()
         if (intents.isNotEmpty()) Text(intents.joinToString(" · "),
             style = MaterialTheme.typography.labelSmall, color = colors.primary)

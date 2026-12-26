@@ -425,6 +425,38 @@ class LauncherHomeLibraryPager73UiTest {
         compose.runOnIdle { assertEquals(apps[3].component, launched) }
     }
 
+    @Test fun coverLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe() = verifyHomeLibrarySwipeGeometry(false)
+
+    @Test fun foldLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe() = verifyHomeLibrarySwipeGeometry(true)
+
+    private fun verifyHomeLibrarySwipeGeometry(wide: Boolean) {
+        state = state.copy(
+            cover = state.cover.copy(dock = listOf(items[3])),
+            inner = state.inner.copy(dock = listOf(items[3])),
+            appearance = state.appearance.copy(studio = state.appearance.studio.copy(motion = LauncherMotion.REDUCED)),
+        )
+        showLauncher()
+        repeat(if (wide) 1 else 2) { pager.performTouchInput { swipeLeft() } }
+        val tile = homeApp(2)
+        val gestureArea = compose.onNodeWithTag("launcher-home-gestures")
+        val pagerBefore = settledBounds(pager)
+        val tileBefore = settledBounds(tile)
+        val gestureBefore = settledBounds(gestureArea)
+        // This area spans the grid width, so it remains measurable even while the first tile slides off-screen.
+        pager.performTouchInput { down(center); moveTo(center - Offset(width * .35f, 0f), 100) }
+        val during = gestureArea.fetchSemanticsNode().boundsInRoot
+        assertEquals(pagerBefore.height, pager.fetchSemanticsNode().boundsInRoot.height)
+        assertEquals(gestureBefore.top, during.top)
+        assertEquals(gestureBefore.height, during.height)
+        pager.performTouchInput { moveBy(Offset(-width * .4f, 0f), 100); up() }
+        library.assertIsDisplayed()
+        compose.onNodeWithTag("launcher-shared-dock").assertIsNotDisplayed()
+        assertEquals(pagerBefore.height, pager.fetchSemanticsNode().boundsInRoot.height)
+        library.performTouchInput { swipeRight() }
+        assertEquals(tileBefore.top, tile.fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(tileBefore.height, tile.fetchSemanticsNode().boundsInRoot.height)
+    }
+
     @Test fun coverDrawerReturnRevealsDockOverMultipleFrames() {
         state = state.copy(cover = state.cover.copy(dock = listOf(items[3])))
         showLauncher()

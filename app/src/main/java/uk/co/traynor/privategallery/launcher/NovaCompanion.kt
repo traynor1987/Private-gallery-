@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
 import uk.co.traynor.privategallery.core.companion.CompanionIncomingSignalPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -216,28 +217,32 @@ internal fun NovaCompanion(
     val signalPrefs = remember(context) { context.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE) }
     var optedIn by remember(context) { mutableStateOf(CompanionIncomingSignal.optedIn(context)) }
     var lease by remember { mutableStateOf<CompanionIncomingSignalPolicy.Lease?>(null) }
-    var signal by remember { mutableStateOf(false) }
+    var signal by remember { mutableStateOf(CompanionIncomingAnalysis.NONE) }
     fun visibleSignalSurface() = attached && optedIn && window.isWindowFocused && liveSignalReview != null && liveSignalSurface()
-    DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = false } }
+    DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = CompanionIncomingAnalysis.NONE } }
     LaunchedEffect(context, optedIn, window.isWindowFocused) {
         try {
             while (attached) {
                 if (!visibleSignalSurface() || !CompanionIncomingSignal.allowed(context)) {
-                    CompanionIncomingSignal.close(lease); lease = null; signal = false
+                    CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE
                 } else {
                     if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
                     signal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
                 }
                 delay(500)
             }
-        } finally { CompanionIncomingSignal.close(lease); lease = null; signal = false }
+        } finally { CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE }
     }
-    val signalShown = signal && CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
+    val incoming = signal.takeIf {
+        CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
+    } ?: CompanionIncomingAnalysis.NONE
+    val signalShown = incoming.visible()
+    val signalWarning = incoming.warning
     fun reviewSignal() {
         val expected = lease
         signalScope.launch {
             val token = CompanionIncomingSignal.reviewToken(context, expected, ::visibleSignalSurface)
-            signal = false
+            signal = CompanionIncomingAnalysis.NONE
             if (token != null) {
                 val launched = visibleSignalSurface() && runCatching { liveSignalReview?.invoke(token) == true }.getOrDefault(false)
                 if (launched) collapse() else CompanionIncomingSignal.discardReview(token)
@@ -252,31 +257,39 @@ internal fun NovaCompanion(
                 .onGloballyPositioned { onPanelPositioned(it) }) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(44.dp), attention = signalShown)
+                        NovaCompanionCharacter(Modifier.size(44.dp), attention = signalWarning)
                         Spacer(Modifier.size(8.dp))
                         Text("Nova Companion", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = ::minimize) { Text("Close") }
                     }
                     // A live permitted marker is the first thing to review, not another entry in a shortcut grid.
                     // Until the authenticated review opens, never expose source identity, content or counts.
+                    // The chat remains the primary interface. Incoming processing is
+                    // a separate generic status until an authenticated exact-source review.
+                    Text("How can I help?", style = MaterialTheme.typography.titleMedium)
                     if (signalShown) {
-                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer,
+                        Surface(color = if (signalWarning) MaterialTheme.colorScheme.tertiaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
                             shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth().testTag("nova-companion-attention")) {
+                            modifier = Modifier.fillMaxWidth().testTag(if (signalWarning)
+                                "nova-companion-attention" else "nova-companion-incoming-status")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Something to review", style = MaterialTheme.typography.titleMedium)
-                                Text("A new eligible captured notification arrived. Unlock to review that exact message and Nova’s saved analysis.",
-                                    style = MaterialTheme.typography.bodyMedium)
-                                Button(onClick = ::reviewSignal, modifier = Modifier.fillMaxWidth()) {
+                                Text(incoming.label, style = MaterialTheme.typography.titleSmall)
+                                Text(when (incoming) {
+                                    CompanionIncomingAnalysis.PENDING -> "Waiting for the existing approved analysis. No preview or warning is available yet."
+                                    CompanionIncomingAnalysis.CONCERN -> "Nova found possible concern in a saved AI prediction. Unlock to review; Guardian protection is unchanged."
+                                    CompanionIncomingAnalysis.LOWER -> "No concern warning from the saved prediction. Unlock if you want to review the message."
+                                    CompanionIncomingAnalysis.INSUFFICIENT -> "The saved prediction does not establish a concern. Unlock if you want to review."
+                                    CompanionIncomingAnalysis.EXCLUDED -> "No automatic AI result for this notification. You can choose local review."
+                                    else -> "No verified AI result is available. You can choose local review."
+                                }, style = MaterialTheme.typography.bodyMedium)
+                                if (incoming.reviewable) Button(onClick = ::reviewSignal, modifier = Modifier.fillMaxWidth()) {
                                     Text("Review captured notification")
                                 }
                             }
                         }
-                    } else {
-                        Text("How can I help?", style = MaterialTheme.typography.titleMedium)
-                        // A clear status here refers only to the ephemeral marker, not the entire archive.
-                        if (optedIn && liveSignalReview != null && visibleSignalSurface() && CompanionIncomingSignal.allowed(context))
-                            Text("No incoming attention marker right now.", style = MaterialTheme.typography.bodySmall)
+                    } else if (optedIn && liveSignalReview != null && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)) {
+                        Text("No incoming attention marker right now.", style = MaterialTheme.typography.bodySmall)
                     }
                     fun navigate(destination: CompanionPolicy.Destination) {
                         if (attached && canNavigate(destination) && onDestination(destination)) collapse()
@@ -335,7 +348,7 @@ internal fun NovaCompanion(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Incoming attention", style = MaterialTheme.typography.labelMedium)
-                                Text("Off by default. Reveals only that a new eligible captured notification arrived while Nova is visible; never its content, source or count.",
+                                Text("Off by default. Shows the analysis status of a new eligible notification while Nova is visible; never its content, source or count.",
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(checked = optedIn, enabled = attached && liveSignalSurface(),
@@ -343,7 +356,7 @@ internal fun NovaCompanion(
                                     if (attached && liveSignalSurface() &&
                                         runCatching { signalPrefs.edit().putBoolean(CompanionIncomingSignal.PREF,enabled).commit() }.getOrDefault(false)) {
                                         optedIn = enabled
-                                        if (!enabled) { CompanionIncomingSignal.revoke(); signal = false }
+                                        if (!enabled) { CompanionIncomingSignal.revoke(); signal = CompanionIncomingAnalysis.NONE }
                                     }
                                 }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
                         }
@@ -366,7 +379,7 @@ internal fun NovaCompanion(
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
-                    contentDescription = if (expanded) "Close Nova Companion" else if (signalShown) "Open Nova Companion, attention needed" else "Open Nova Companion"
+                    contentDescription = if (expanded) "Close Nova Companion" else if (signalWarning) "Open Nova Companion, possible concern" else "Open Nova Companion"
                     if (onMoveSide != null) customActions = listOf(
                         CustomAccessibilityAction("Move Companion to other side") {
                             val move = latestMoveSide
@@ -379,7 +392,7 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            NovaCompanionCharacter(Modifier.size(48.dp), attention = signalShown)
+            NovaCompanionCharacter(Modifier.size(48.dp), attention = signalWarning)
         }
     }
 }

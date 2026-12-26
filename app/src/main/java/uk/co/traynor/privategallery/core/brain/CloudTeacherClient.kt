@@ -19,6 +19,7 @@ internal enum class CloudFailure(val userMessage: String, val mayHaveCharged: Bo
     OFFLINE("Server unavailable · local protection continues", false),
     UNKNOWN_OUTCOME("The paid outcome is uncertain. Its reservation remains held; retrying the same request cannot charge again", true),
     INVALID_RESPONSE("The backend response could not be verified. Local protection continues; the request may have been charged", true),
+    CONTEXT_UNAVAILABLE("The selected provider has not enabled contextual analysis · no request sent", false),
     INVALID_STATUS("Authenticated backend status could not be verified · no analysis request was sent", false),
     GATEWAY_IDENTITY("This endpoint did not identify itself as the independent Nova OpenAI Worker. Check its HTTPS address.", false),
     PRICING_REVIEW("Paid requests are halted pending server budget or pricing review", true),

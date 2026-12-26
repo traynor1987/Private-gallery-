@@ -18,6 +18,7 @@ import java.util.Date
 import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisScope
 import uk.co.traynor.privategallery.core.guardian.ScopedMessageDispatchOutcome
+import uk.co.traynor.privategallery.core.guardian.ScopedMessageDispatchResult
 import uk.co.traynor.privategallery.core.guardian.LocalHistoryReviewBatch
 import uk.co.traynor.privategallery.core.guardian.eligibleLocalHistoryReview
 import uk.co.traynor.privategallery.core.guardian.eligibleOwnerLocalHistoryReview
@@ -94,6 +95,7 @@ internal fun WhatsUpHistoryReviewWizard(
         status = null
         jobScope.launch {
             try {
+                var consecutiveUnconfirmed = 0
                 while (queue.isNotEmpty() && run.get() && latestCanReview()) {
                     val ids = queue.take(32).toSet()
                     val result = latestBatch(ids, ownerExpanded) { run.get() && latestCanReview() }
@@ -215,9 +217,9 @@ internal fun WhatsUpHistoryReviewWizard(
 
 
 /** Freeze effective consent to the exact provider and conversations/captures reviewed. */
-internal data class RemoteGrantSelection(val choice: AssistantProviderChoice, val conversations: Set<String>) {
-    fun matches(current: AssistantProviderChoice?, targets: Set<String>): Boolean =
-        current == choice && targets == conversations && targets.isNotEmpty()
+internal data class RemoteGrantSelection(val choice: AssistantProviderChoice, val conversations: Set<String>, val all: Boolean = false) {
+    fun matches(current: AssistantProviderChoice?, targets: Set<String>, allSelected: Boolean = false): Boolean =
+        current == choice && targets == conversations && targets.isNotEmpty() && all == allSelected
 }
 
 internal data class RemoteHistorySelection(val scopeId: String, val captures: List<String>, val includesProtected: Boolean = false) {
@@ -235,9 +237,9 @@ internal data class RemoteMessageReviewStatus(
 
 internal data class RemoteMessageReviewActions(
     val status: suspend () -> RemoteMessageReviewStatus?,
-    val grant: suspend (AssistantProviderChoice, Set<String>, () -> Boolean) -> Boolean,
+    val grant: suspend (AssistantProviderChoice, Set<String>, Boolean, () -> Boolean) -> Boolean,
     val revoke: suspend () -> Boolean,
-    val review: suspend (AutomaticMessageAnalysisScope, String, Boolean, () -> Boolean) -> ScopedMessageDispatchOutcome,
+    val review: suspend (AutomaticMessageAnalysisScope, String, Boolean, () -> Boolean) -> ScopedMessageDispatchResult,
     val plan: suspend (AutomaticMessageAnalysisScope, Set<String>, Boolean, Boolean, () -> Boolean) -> HistoryReviewPlan?,
 )
 
@@ -281,7 +283,7 @@ private fun WhatsUpCloudReviewWizard(
     } }
     val grantTargets = selectedEntries.mapTo(linkedSetOf()) { it.stableId }
     val historyTargets = plan?.pending.orEmpty()
-    val grantConfirmed = grantConsent?.matches(choice, grantTargets) == true
+    val grantConfirmed = grantConsent?.matches(choice, grantTargets, targeted == LocalHistoryScope.ALL) == true
     val historyConfirmed = historyConsent?.includesProtected == includeProtected &&
         historyConsent?.matches(activeScope?.id, historyTargets, queue) == true
 
@@ -335,19 +337,22 @@ private fun WhatsUpCloudReviewWizard(
         notice = null
         coroutine.launch {
             try {
+                var consecutiveUnconfirmed = 0
                 while (queue.isNotEmpty() && lease.get() && latestCanReview()) {
                     // Each request is separately rechecked, claimed once, and persisted.
-                    val outcome = latestRemote.review(scope, queue.first(), historyConsent?.includesProtected == true) { lease.get() && latestCanReview() }
+                    val result = latestRemote.review(scope, queue.first(), historyConsent?.includesProtected == true) { lease.get() && latestCanReview() }
+                    val outcome = result.outcome
                     when (outcome) {
                         ScopedMessageDispatchOutcome.SAVED -> saved++
                         ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> skipped++
                         ScopedMessageDispatchOutcome.UNAVAILABLE -> unavailable = 1
                         ScopedMessageDispatchOutcome.UNCONFIRMED -> unconfirmed++
                     }
-                    if (outcome != ScopedMessageDispatchOutcome.UNAVAILABLE) { queue = queue.drop(1); unavailable = 0 }
-                    if (outcome == ScopedMessageDispatchOutcome.UNAVAILABLE ||
-                        outcome == ScopedMessageDispatchOutcome.UNCONFIRMED) {
-                        notice = "Review paused. Check provider or remaining configured spending before continuing. Unconfirmed reservations are never retried automatically."
+                    val decision = historyDispatchDecision(outcome, consecutiveUnconfirmed, result.pauseForProvider)
+                    consecutiveUnconfirmed = decision.consecutiveUnconfirmed
+                    if (decision.advance) { queue = queue.drop(1); unavailable = 0 }
+                    if (decision.pause) {
+                        notice = (result.explanation ?: "Review paused. Check your provider and configured spending.") + " Claimed captures will not be charged again."
                         break
                     }
                 }
@@ -362,7 +367,7 @@ private fun WhatsUpCloudReviewWizard(
     Column(Modifier.fillMaxSize().padding(16.dp).testTag("whats-up-cloud-review"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Cloud message intelligence", style = MaterialTheme.typography.titleLarge,
+            Text("Message Intelligence", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f))
             TextButton(onClick = { run?.set(false); onBack() }) { Text("Back") }
         }
@@ -372,6 +377,7 @@ private fun WhatsUpCloudReviewWizard(
                 Text(when {
                     !loaded -> "Checking saved consent…"
                     current == null -> "Consent is unavailable. Unlock and reopen to check."
+                    activeScope?.allConversations == true -> "Automatic analysis on for all eligible current and future conversations until consent or access changes."
                     activeScope?.persistentBudgetOnly == true -> "Automatic consent saved for ${activeScope.conversationIds.size} conversations until you revoke it or provider/capture access changes."
                     activeScope != null -> "Older limited consent expires ${DateFormat.getDateTimeInstance().format(Date(activeScope.expiresAtMillis))}. Replace consent to use your configured spending cap only."
                     current?.scope != null -> "Inactive: provider/capture access changed or older limited consent expired."
@@ -439,20 +445,21 @@ private fun WhatsUpCloudReviewWizard(
                 Text("${grantTargets.size} selected conversations", Modifier.testTag("whats-up-cloud-target-count"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(grantConfirmed, enabled = !busy, onCheckedChange = { checked ->
-                        grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet()) }
+                        grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet(), targeted == LocalHistoryScope.ALL) }
                     },
                         modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
-                    Text("I allow the selected provider to receive eligible future captures until I revoke consent, subject to the configured spending cap.")
+                    Text(if (targeted == LocalHistoryScope.ALL) "I allow eligible captures from all authorised current and future conversations to be analysed by my selected provider within my spending cap, until I revoke consent." else "I allow eligible future captures in the selected conversations until I revoke consent, subject to the configured spending cap.")
                 }
                 Button(enabled = !busy && canReview() && grantConfirmed && current?.configured == true && grantTargets.isNotEmpty(),
                     onClick = {
                         val expected = choice ?: return@Button
                         val ids = grantTargets.toSet()
+                        val all = targeted == LocalHistoryScope.ALL
                         val lease = AtomicBoolean(true)
                         updating = true
                         coroutine.launch {
                             try {
-                                notice = if (latestRemote.grant(expected, ids) { lease.get() && latestCanReview() })
+                                notice = if (latestRemote.grant(expected, ids, all) { lease.get() && latestCanReview() })
                                     "Cloud scope saved. Eligible new captures may now be submitted."
                                 else "Consent could not be saved; provider or access may have changed."
                                 grantConsent = null
@@ -495,7 +502,7 @@ private fun WhatsUpCloudReviewWizard(
                 else Button(enabled = !busy && canReview() && activeScope != null && historyConfirmed &&
                     (queue.isNotEmpty() || historyTargets.isNotEmpty()), onClick = ::startHistory,
                     modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-history-start")) {
-                    Text(if (queue.isNotEmpty()) "Resume historical cloud review" else "Start historical cloud review")
+                    Text(if (queue.isNotEmpty()) "Resume analysis" else if (targeted == LocalHistoryScope.ALL) "Analyse all messages" else "Analyse selected messages")
                 }
                 if (total > 0) {
                     // A temporarily unavailable capture stays in the queue; retrying it must not advance progress.
@@ -510,3 +517,14 @@ private fun WhatsUpCloudReviewWizard(
     }
 }
 
+
+internal data class HistoryDispatchDecision(val advance: Boolean, val pause: Boolean, val consecutiveUnconfirmed: Int)
+internal fun historyDispatchDecision(outcome: ScopedMessageDispatchOutcome, consecutiveUnconfirmed: Int, pauseForProvider: Boolean): HistoryDispatchDecision {
+    val next = when (outcome) {
+        ScopedMessageDispatchOutcome.SAVED -> 0
+        ScopedMessageDispatchOutcome.UNCONFIRMED -> consecutiveUnconfirmed + 1
+        else -> consecutiveUnconfirmed
+    }
+    return HistoryDispatchDecision(outcome != ScopedMessageDispatchOutcome.UNAVAILABLE,
+        outcome == ScopedMessageDispatchOutcome.UNAVAILABLE || pauseForProvider || next >= 2, next)
+}

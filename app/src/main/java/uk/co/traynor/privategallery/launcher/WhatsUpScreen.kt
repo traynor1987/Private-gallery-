@@ -132,7 +132,7 @@ internal fun WhatsUpScreen(
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
     remoteMessageReview: RemoteMessageReviewActions? = null,
-    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, Int>)? = null,
+    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>)? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -844,7 +844,7 @@ private fun WhatsUpThread(
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)?,
-    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, Int>)?,
+    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -919,7 +919,7 @@ private fun WhatsUpThread(
     val liveEvidenceIds by rememberUpdatedState(evidenceIds)
     val liveEvidenceLoader by rememberUpdatedState(loadConversationEvidence)
     val evidenceRevision by uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore.archiveChanges.collectAsState()
-    var cloudEvidence by remember(thread.key, evidenceIds, evidenceRevision) { mutableStateOf(emptyMap<String, Int>()) }
+    var cloudEvidence by remember(thread.key, evidenceIds, evidenceRevision) { mutableStateOf(emptyMap<String, ConversationMessageEvidence>()) }
     LaunchedEffect(thread.key, evidenceIds, evidenceRevision, advisoryForeground, advisoryRenderAllowed, loadConversationEvidence != null) {
         cloudEvidence = emptyMap()
         fun allowed() = advisoryAllowed() && liveEvidenceIds == evidenceIds
@@ -1156,71 +1156,52 @@ private fun WhatsUpThread(
     }
 }
 
-private enum class GuardianConcern108 { LOWER, CAUTION, HIGH, UNKNOWN }
-
-private fun guardianConcern108(row: GuardianInboxRow): GuardianConcern108 = when {
-    row.ownerLabel == GuardianAssessment.UPSETTING -> GuardianConcern108.HIGH
-    row.ownerLabel == GuardianAssessment.LOW_RISK -> GuardianConcern108.LOWER
-    row.mayShowWhatsUpBody() && row.localHistoryAssessment == GuardianAssessment.LOW_RISK -> GuardianConcern108.LOWER
-    row.mayShowWhatsUpBody() && row.localHistoryAssessment == GuardianAssessment.UPSETTING &&
-        row.localHistoryConcernPoints > 0 -> GuardianConcern108.HIGH
-    row.mayShowWhatsUpBody() && row.localHistoryReviewSaved -> GuardianConcern108.UNKNOWN
-    row.assessment == GuardianAssessment.UPSETTING && row.assessmentReason == GuardianAssessmentReason.CONCERNING_CUE &&
-        !row.patterns.isNullOrEmpty() -> GuardianConcern108.HIGH
-    row.assessment == GuardianAssessment.LOW_RISK -> GuardianConcern108.LOWER
-    else -> GuardianConcern108.UNKNOWN
-}
-
-/** A distribution of available, local Guardian assessments, not a diagnosis or a relationship score. */
+/** Compact evidence meter. Neither neutral nor unassessed counts can shrink the concern bar. */
 @Composable
-private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, Int>) {
-    val counts = remember(messages) { messages.groupingBy(::guardianConcern108).eachCount() }
-    val lower = counts[GuardianConcern108.LOWER] ?: 0
-    val caution = counts[GuardianConcern108.CAUTION] ?: 0
-    val high = counts[GuardianConcern108.HIGH] ?: 0
-    val unknown = counts[GuardianConcern108.UNKNOWN] ?: 0
+private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>) {
     val totals = remember(messages, cloudEvidence) {
         conversationEvidenceTotals(messages, cloudEvidence, System.currentTimeMillis())
     }
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val caution = conversationEvidenceColor(ConversationEvidenceKind.CAUTION)
+    val harmful = conversationEvidenceColor(ConversationEvidenceKind.HARMFUL)
+    val scale = maxOf(100L, totals.all.points).toFloat()
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-        .testTag("whats-up-conversation-meter")) {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded },
-            verticalAlignment = Alignment.CenterVertically) {
+        .testTag("whats-up-conversation-meter"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
             Spacer(Modifier.width(6.dp))
             Text("Conversation intelligence", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Text("${totals.all.points} concern pts", style = MaterialTheme.typography.labelMedium,
+                color = when { totals.harmfulPoints > 0 -> harmful; totals.cautionPoints > 0 -> caution; else -> colors.onSurfaceVariant },
+                modifier = Modifier.testTag("whats-up-conversation-points"))
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
         }
-        Text("${totals.all.points} concern points · ${totals.all.concerning} concerning messages", style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.testTag("whats-up-conversation-points"))
-        if (messages.isEmpty() || lower + caution + high == 0) {
-            Text("Insufficient assessment evidence", style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant)
-        } else {
-            Row(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
-                horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                listOf(lower to Color(0xFF39A86B), caution to Color(0xFFE7AE36),
-                    high to Color(0xFFE34B58), unknown to colors.outlineVariant).forEach { (count, color) ->
-                    if (count > 0) Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(color))
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Lower concern", style = MaterialTheme.typography.labelSmall)
-                Text("Higher concern", style = MaterialTheme.typography.labelSmall)
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(colors.outlineVariant)) {
+            Row(Modifier.fillMaxWidth().fillMaxHeight()) {
+                if (totals.cautionPoints > 0) Box(Modifier.weight(totals.cautionPoints / scale).fillMaxHeight().background(caution))
+                if (totals.harmfulPoints > 0) Box(Modifier.weight(totals.harmfulPoints / scale).fillMaxHeight().background(harmful))
+                val remaining = (1f - totals.all.points / scale).coerceAtLeast(0f)
+                if (remaining > 0f) Spacer(Modifier.weight(remaining))
             }
         }
-        Text("${totals.cloudReviewed} of ${totals.retained} retained messages have eligible saved AI evidence",
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${totals.count(ConversationEvidenceKind.EMPATHETIC)} empathetic", color = conversationEvidenceColor(ConversationEvidenceKind.EMPATHETIC), style = MaterialTheme.typography.labelSmall)
+            Text("${totals.count(ConversationEvidenceKind.NEUTRAL)} neutral", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Text("${totals.count(ConversationEvidenceKind.CAUTION)} concern", color = caution, style = MaterialTheme.typography.labelSmall)
+            Text("${totals.count(ConversationEvidenceKind.HARMFUL)} harmful", color = harmful, style = MaterialTheme.typography.labelSmall)
+        }
+        Text("${totals.reviewed}/${totals.retained} analysed · ${totals.count(ConversationEvidenceKind.UNASSESSED)} not analysed · ${totals.cloudReviewed} AI",
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
             modifier = Modifier.testTag("whats-up-cloud-meter"))
         if (expanded) {
             Text("Last 7 days: ${totals.last7.points} points · ${totals.last7.concerning} concerning messages")
             Text("Previous 7 days: ${totals.previous7.points} points · ${totals.previous7.concerning} concerning messages")
             Text("Last 30 days: ${totals.last30.points} points · ${totals.last30.concerning} concerning messages")
-            Text("$lower lower concern · $caution caution · $high evidence-backed local concern · $unknown locally unassessed. " +
-                "Normal and unassessed messages add zero. Saved AI evidence replaces provisional local cues once per capture; owner labels take precedence. Protected bodies remain hidden. Points are not a diagnosis.",
+            Text("${totals.count(ConversationEvidenceKind.INCONCLUSIVE)} analysed but inconclusive. Empathetic, neutral and inconclusive messages add no concern points. " +
+                "The bar fills at 100 concern points; more points remain counted. It does not scale with ordinary messages. Owner decisions take precedence. Predictions may be wrong, protected bodies remain hidden, and points are not a diagnosis or a relationship score.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
@@ -1259,7 +1240,7 @@ private fun MessageBubble(
     val hidden = body == null && !loading
     val name = if (hidden) "Hidden message" else "Viewed on this device"
     val currentSelection by rememberUpdatedState(onSelectForNova)
-    val concern = guardianConcern108(row)
+    val localConcern = localConversationEvidence(row).kind
     val visibleAdvisory = advisory.takeIf { showNovaTag && body != null && revealed == null &&
         canShowSafe && eligibleLocalHistoryReview(row) }
     val base = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
@@ -1267,19 +1248,10 @@ private fun MessageBubble(
     // messages. Owner labels and actual protection remain independent and unchanged.
     val protected = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
         row.section == GuardianInboxSection.PROTECTED
-    val displayConcern = if (!protected && row.ownerLabel == null && visibleAdvisory != null)
-        when (visibleAdvisory.concern()) {
-            ScopedAdvisoryConcern.HIGH -> GuardianConcern108.HIGH
-            ScopedAdvisoryConcern.CAUTION -> GuardianConcern108.CAUTION
-            ScopedAdvisoryConcern.LOWER -> GuardianConcern108.LOWER
-            ScopedAdvisoryConcern.UNKNOWN -> GuardianConcern108.UNKNOWN
-        } else concern
-    val tint = when {
-        protected -> null
-        displayConcern == GuardianConcern108.HIGH -> Color(0xFFE34B58)
-        displayConcern == GuardianConcern108.CAUTION -> Color(0xFFE7AE36)
-        else -> null
-    }.takeIf { showNovaTag }
+    val displayConcern = conversationMessageEvidence(row, visibleAdvisory?.conversationEvidence()).kind
+    val tint = if (protected || !showNovaTag || displayConcern in setOf(ConversationEvidenceKind.NEUTRAL,
+            ConversationEvidenceKind.UNASSESSED, ConversationEvidenceKind.INCONCLUSIVE)) null
+        else conversationEvidenceColor(displayConcern)
     val bubbleColor = if (tint == null) base else lerp(base, tint, .12f)
     var tagExpanded by remember(row.id, displayConcern, showNovaTag) { mutableStateOf(false) }
     Surface(
@@ -1365,32 +1337,25 @@ private fun MessageBubble(
                     Text("View")
                 }
             }
-            // These tags use existing local Guardian metadata only. No message text is
+            // Guardian tags are separate from the saved Nova advisory above. No message text is
             // inferred, no cloud request is made, and no visibility gate is changed.
             if (showNovaTag) {
                 val warning = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
                     row.assessment == GuardianAssessment.UPSETTING || row.ownerLabel == GuardianAssessment.UPSETTING ||
                     row.originalAssessment == GuardianAssessment.UPSETTING || row.section == GuardianInboxSection.PROTECTED
-                val lowRisk = displayConcern == GuardianConcern108.LOWER
                 val label = when {
                     protected -> "Guardian · Protected"
-                    displayConcern == GuardianConcern108.HIGH -> "Guardian · Warning"
-                    lowRisk -> "Guardian · Low risk"
-                    displayConcern == GuardianConcern108.UNKNOWN -> "Guardian · Not enough evidence"
-                    else -> "Guardian · Caution"
+                    row.ownerLabel == GuardianAssessment.UPSETTING -> "Guardian · Owner marked upsetting"
+                    row.ownerLabel == GuardianAssessment.LOW_RISK -> "Guardian · Owner marked low risk"
+                    else -> "Guardian · ${localConcern.label}"
                 }
-                val dark = bubbleColor.luminance() < .35f
-                val tagColor = when {
-                    protected || displayConcern == GuardianConcern108.UNKNOWN -> colors.onSurfaceVariant
-                    displayConcern == GuardianConcern108.HIGH -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
-                    lowRisk -> if (dark) Color(0xFF89EFC0) else Color(0xFF086647)
-                    else -> if (dark) Color(0xFFFFD58A) else Color(0xFF795300)
-                }
+                val tagColor = if (protected) colors.onSurfaceVariant else conversationEvidenceColor(localConcern)
                 Row(Modifier.testTag("whats-up-nova-tag-${row.id}")
-                    .clickable { tagExpanded = !tagExpanded },
+                    .clip(RoundedCornerShape(6.dp)).background(tagColor.copy(alpha = .10f))
+                    .clickable { tagExpanded = !tagExpanded }.padding(horizontal = 5.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Outlined.Shield, if (lowRisk) label else null, Modifier.size(13.dp), tint = tagColor)
-                    if (!lowRisk || tagExpanded) Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
+                    Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = tagColor)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
                 }
                 val reason = when (row.assessmentReason) {
                     GuardianAssessmentReason.ROUTINE -> GuardianTagEvidencePolicy.Reason.ROUTINE

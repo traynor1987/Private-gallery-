@@ -33,6 +33,25 @@ class LauncherUnreadBadge107UiTest {
     private val other = LauncherApp("example.other/.Main", "example.other", "Other")
     private val apps = listOf(messages, other).associateBy(LauncherApp::component)
 
+    @Test fun capturedBadgeDefaultsOnButPreservesAnExplicitOwnerOptOut() {
+        val context = compose.activity.applicationContext
+        val preferences = context.getSharedPreferences("nova_launcher_unread_display", android.content.Context.MODE_PRIVATE)
+        val key = "captured-safe-unread-home"
+        val previous = if (preferences.contains(key)) preferences.getBoolean(key, false) else null
+        try {
+            preferences.edit().remove(key).commit()
+            assertEquals(true, LauncherCapturedUnreadBadgePreference.enabled(context))
+            LauncherCapturedUnreadBadgePreference.set(context, false)
+            assertEquals(false, LauncherCapturedUnreadBadgePreference.enabled(context))
+            // Simulate a subsequent read of the saved setting (no in-memory migration that re-enables it).
+            assertEquals(false, preferences.getBoolean(key, true))
+            assertEquals(false, LauncherCapturedUnreadBadgePreference.enabled(context))
+        } finally {
+            if (previous == null) preferences.edit().remove(key).commit()
+            else preferences.edit().putBoolean(key, previous).commit()
+        }
+    }
+
     @Test fun coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch() = verifyTileAndDock()
 
     @Test fun innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch() = verifyTileAndDock()

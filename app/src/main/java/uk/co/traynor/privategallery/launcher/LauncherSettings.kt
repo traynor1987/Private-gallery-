@@ -209,13 +209,13 @@ internal fun LauncherSettings(
                                 LauncherToggle("Unread carrier badge (What’s Up)", badge) {
                                     LauncherUnreadBadgePreference.set(context, it)
                                 }
-                                Text("Shows local unread SMS/MMS Inbox items when Nova already holds Android’s SMS role and read permission. No messages are marked read.",
+                                Text("Shows local unread SMS/MMS Inbox items when the captured badge is off and Nova already holds Android’s SMS role and read permission. No messages are marked read.",
                                     style = MaterialTheme.typography.bodySmall)
                                 val capturedBadge = LauncherCapturedUnreadBadgePreference.observe(context)
                                 LauncherToggle("Captured safe unread badge (What’s Up)", capturedBadge) {
                                     LauncherCapturedUnreadBadgePreference.set(context, it)
                                 }
-                                Text("Counts eligible unread messages captured by Nova on the unlocked launcher, including App Library. Does not read remote unread receipts or expose concealed messages. This mode replaces the carrier badge count to avoid duplicates.",
+                                Text("Shows eligible, locally captured unread messages on Home, dock, folders and App Library. On by default; turn it off here. Protected, pending, ambiguous, paused and concealed messages remain inside the authenticated reader. This replaces the carrier badge to avoid duplicates; it is not a remote unread receipt.",
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             LauncherToggle("Show Home clock and date", state.homeOptions.showHeading) { shown ->

@@ -1734,6 +1734,15 @@ class GuardianInboxActivity : ComponentActivity() {
                     }.isSuccess
                 }
             },
+            loadAnalysisStatus = { id, stillSelected ->
+                withContext(Dispatchers.IO) {
+                    val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                    fun authorized() = job?.isActive == true && current() && stillSelected()
+                    runCatching { GuardianCaptureStore(applicationContext).companionIncomingAnalysis(
+                        id, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext), allowed = ::authorized)
+                    }.getOrNull().takeIf { authorized() }
+                }
+            },
             loadAdvisories = { ids, stillSelected ->
                 withContext(Dispatchers.IO) {
                     val job = kotlinx.coroutines.currentCoroutineContext()[Job]
@@ -1897,7 +1906,7 @@ class GuardianInboxActivity : ComponentActivity() {
         }.getOrNull()?.takeIf { canReview() && whatsUpConcealmentLoaded }
     }
 
-    private suspend fun grantRemoteMessageScope(expected: AssistantProviderChoice, ids: Set<String>,
+    private suspend fun grantRemoteMessageScope(expected: AssistantProviderChoice, ids: Set<String>, allConversations: Boolean,
         stillRunning: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
@@ -1914,7 +1923,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 .mapTo(hashSetOf()) { it.stableId }
             if (!current.containsAll(ids)) return@runCatching false
             val granted = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), expected.provider,
-                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids)
+                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids, allConversations)
             store.grantMessageAnalysisScope(granted, now.wall) {
                 authorized() && remoteMessageConnection() == connection &&
                     GuardianWhatsUpPause.current(ctx) == pause && store.whatsUpConcealedConversations() == concealed
@@ -1943,20 +1952,20 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     private suspend fun reviewRemoteMessage(scope: AutomaticMessageAnalysisScope, id: String, includeProtected: Boolean,
-        stillRunning: () -> Boolean): ScopedMessageDispatchOutcome = withContext(Dispatchers.IO) {
+        stillRunning: () -> Boolean): ScopedMessageDispatchResult = withContext(Dispatchers.IO) {
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
-        if (!authorized()) return@withContext ScopedMessageDispatchOutcome.UNAVAILABLE
+        if (!authorized()) return@withContext ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.UNAVAILABLE)
         runCatching {
             val ctx = applicationContext
             val store = GuardianCaptureStore(ctx)
-            val choice = remoteMessageConnection()?.second ?: return@runCatching ScopedMessageDispatchOutcome.UNAVAILABLE
+            val choice = remoteMessageConnection()?.second ?: return@runCatching ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.UNAVAILABLE)
             val days = GuardianCapture.retention(ctx)
             val candidate = store.messageAnalysisCandidates(scope, choice, setOf(id), days, guardianInboxClock(ctx),
-                ::authorized, incomingOnly = false, ownerHistoryProtected = includeProtected).singleOrNull() ?: return@runCatching ScopedMessageDispatchOutcome.NOT_ELIGIBLE
-            GuardianMessageAnalysisDispatcher(store).dispatch(scope, candidate.conversationId, candidate.captureId, days,
+                ::authorized, incomingOnly = false, ownerHistoryProtected = includeProtected).singleOrNull() ?: return@runCatching ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.NOT_ELIGIBLE)
+            GuardianMessageAnalysisDispatcher(store).dispatchDetailed(scope, candidate.conversationId, candidate.captureId, days,
                 clock = { guardianInboxClock(ctx) }, ownerAuthorized = ::authorized, currentConnection = ::remoteMessageConnection, ownerHistoryProtected = includeProtected)
-        }.getOrDefault(ScopedMessageDispatchOutcome.UNAVAILABLE)
+        }.getOrDefault(ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.UNAVAILABLE))
     }
 
     private suspend fun updateWhatsUp() {

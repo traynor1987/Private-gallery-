@@ -80,12 +80,12 @@ internal class LauncherCarrierUnread(private val context: Context) {
     )
 }
 
-/** Independent opt-in for the local, captured archive; not a remote unread receipt. */
+/** Device-local safe archive display; absent preference is enabled, explicit opt-out is retained. */
 internal object LauncherCapturedUnreadBadgePreference {
     private const val KEY = "captured-safe-unread-home"
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("nova_launcher_unread_display", Context.MODE_PRIVATE)
-    fun enabled(context: Context) = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+    fun enabled(context: Context) = runCatching { prefs(context).getBoolean(KEY, true) }.getOrDefault(false)
     fun set(context: Context, enabled: Boolean) {
         if (!enabled || capturedBadgeDisplayAllowed(context))
             prefs(context).edit().putBoolean(KEY, enabled).apply()
@@ -127,22 +127,31 @@ internal class LauncherCapturedUnread(private val context: Context) {
         if (!allowed()) return@runCatching null
         val store = GuardianCaptureStore(app)
         val now = guardianInboxClock(app)
+        val revision = GuardianCaptureStore.archiveChanges.value
         val rows = store.whatsUpRows(GuardianCapture.retention(app), now)
         val concealed = store.whatsUpConcealedConversations()
         val pause = GuardianWhatsUpPause.current(app)
         val count = capturedLauncherUnreadCount(rows, concealed) { pause?.blocks(it) == true }
-        count.takeIf { allowed() }
+        // Do not publish a snapshot if archive/read/concealment or pause authority changed during the read.
+        count.takeIf { GuardianWhatsUpPause.current(app) == pause &&
+            store.whatsUpConcealedConversations() == concealed &&
+            revision == GuardianCaptureStore.archiveChanges.value && allowed() }
     }.getOrNull()
 }
 
 internal fun capturedLauncherUnreadCount(
     rows: List<GuardianInboxRow>, concealed: Map<String, Set<String>>,
     blocked: (GuardianInboxRow) -> Boolean,
-): Int = whatsUpConversationEntries(rows, showSenders = false)
-    .filterNot { entry -> entry.isConcealed(concealed) || entry.messages.any(blocked) }
-    .sumOf { entry -> entry.messages.count {
-        !it.whatsUpRead && it.captureAccount != null && it.mayShowWhatsUpBody()
-    } }
+): Int {
+    // Use the very same deduplicated entries/read flags as the authenticated reader.
+    // A paused source record must not be counted indirectly through a repost representative.
+    val blockedIds = rows.asSequence().filter(blocked).mapTo(hashSetOf()) { it.id }
+    return whatsUpConversationEntries(rows, showSenders = false)
+        .filterNot { entry -> entry.isConcealed(concealed) || entry.sourceIds.any(blockedIds::contains) }
+        .sumOf { entry -> entry.messages.count {
+            !it.whatsUpRead && it.captureAccount != null && it.mayShowWhatsUpBody()
+        } }
+}
 
 internal val LocalLauncherUnreadCounts = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
@@ -156,10 +165,10 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
     val active = ordinaryHome && (captured || optedIn) && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val reader = remember(context) { LauncherCarrierUnread(context) }
     val capturedReader = remember(context) { LauncherCapturedUnread(context) }
-    var count by remember(context, active, captured) { mutableStateOf<Int?>(null) }
-    var changed by remember(context, active, captured) { mutableIntStateOf(0) }
+    var count by remember(context, active, optedIn, captured) { mutableStateOf<Int?>(null) }
+    var changed by remember(context, active, optedIn, captured) { mutableIntStateOf(0) }
 
-    DisposableEffect(active, context, captured) {
+    DisposableEffect(active, context, optedIn, captured) {
         if (!active) onDispose { }
         else {
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -199,19 +208,19 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
             }
         }
     }
-    LaunchedEffect(active, captured) {
+    LaunchedEffect(active, optedIn, captured) {
         if (active && captured) GuardianCaptureStore.archiveChanges.collectLatest {
             count = null
             changed++
         }
     }
-    LaunchedEffect(active, captured) {
+    LaunchedEffect(active, optedIn, captured) {
         if (active && captured) GuardianWhatsUpPause.state.collectLatest {
             count = null
             changed++
         }
     }
-    LaunchedEffect(active, changed, reader, capturedReader, captured) {
+    LaunchedEffect(active, changed, reader, capturedReader, optedIn, captured) {
         if (!active) return@LaunchedEffect
         while (isActive) {
             val epoch = changed
@@ -221,7 +230,7 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
             delay(5_000L)
         }
     }
-    return if (active && (!captured || capturedReader.allowed())) count?.takeIf { it > 0 }?.let {
+    return if (active && (if (captured) capturedReader.allowed() else reader.allowed())) count?.takeIf { it > 0 }?.let {
         mapOf(LauncherBuiltIn.WHATS_UP.app(context.packageName).component to it)
     } ?: emptyMap() else emptyMap()
 }

@@ -154,4 +154,42 @@ class AutomaticMessageAnalysisClientTest {
             }
         }
     }
+
+    @Test fun explicitAllConversationGrantDoesNotWidenOldGrantsOrIgnoreProvider() {
+        val old = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+            choice.provider, "selected", "connected", setOf("synthetic-conversation"))
+        assertFalse(old.allows(choice, "new-conversation", 99L))
+        val fresh = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+            choice.provider, "selected", "connected", setOf("synthetic-conversation"), allConversations = true)
+        assertTrue(fresh.allows(choice, "new-conversation", 99L))
+        assertFalse(fresh.allows(choice.copy(connectionRevision = "new"), "new-conversation", 99L))
+        assertFalse(fresh.allows(choice, "", 99L))
+    }
+
+    @Test fun contextNegotiatesBeforeClaimAndRejectsSensitiveContext() {
+        for (supported in listOf(true, false)) {
+            var posts = 0
+            val client = AutomaticMessageAnalysisClient(AutomaticMessageAnalysisTransport { endpoint, _, payload, beforeBody ->
+                when (endpoint.path) {
+                    "/health" -> health()
+                    "/messages/status" -> body(ready().apply { if (supported) put("message_analysis_context_max", 3) })
+                    else -> {
+                        beforeBody()
+                        posts++
+                        val json = JSONObject(requireNotNull(payload).decodeToString())
+                        assertEquals("Hello", json.getString("message"))
+                        assertEquals("Earlier fictional text", json.getJSONArray("context").getString(0))
+                        body(response())
+                    }
+                }
+            }, now = { 99L })
+            val use = { client.analyze(config, choice, scope, "synthetic-conversation", "Hello", requestId,
+                { true }, { true }, context = listOf("Earlier fictional text")) }
+            if (supported) use() else assertThrows(CloudTeacherException::class.java) { use() }
+            assertEquals(if (supported) 1 else 0, posts)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AutomaticMessageAnalysisPolicy.payload(scope, "Hello", requestId, listOf("OTP 1234"))
+        }
+    }
 }

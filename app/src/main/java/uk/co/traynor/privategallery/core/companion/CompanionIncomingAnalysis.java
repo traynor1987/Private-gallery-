@@ -1,0 +1,38 @@
+package uk.co.traynor.privategallery.core.companion;
+
+/** Generic, source-free status for the currently verified volatile incoming event.
+ * Only an actual saved advisory with concern evidence may produce an attention warning.
+ * NONE is deliberately distinct from a completed lower-concern analysis.
+ */
+public enum CompanionIncomingAnalysis {
+    NONE("No current incoming message", false, false),
+    PENDING("AI analysis pending", false, false),
+    EXCLUDED("Not included in automatic AI analysis", false, true),
+    UNAVAILABLE("AI analysis unavailable or unconfirmed", false, true),
+    LOWER("AI analysis saved · lower concern", false, true),
+    INSUFFICIENT("AI analysis saved · insufficient evidence", false, true),
+    CONCERN("AI analysis saved · possible concern", true, true);
+
+    public final String label;
+    public final boolean warning;
+    public final boolean reviewable;
+
+    CompanionIncomingAnalysis(String label, boolean warning, boolean reviewable) {
+        this.label = label;
+        this.warning = warning;
+        this.reviewable = reviewable;
+    }
+
+    public boolean visible() { return this != NONE; }
+
+    /** A completed receipt is not a saved advisory. A submission still in the
+     * exact deferred queue may be pending; an unconfirmed retired claim is not. */
+    public static CompanionIncomingAnalysis unsaved(boolean eligible, boolean connectionAvailable,
+            boolean deferred, boolean claimed, boolean previouslySaved) {
+        if (previouslySaved) return UNAVAILABLE;
+        if (!eligible) return claimed ? UNAVAILABLE : EXCLUDED;
+        if (!connectionAvailable) return UNAVAILABLE;
+        if (deferred) return PENDING;
+        return UNAVAILABLE;
+    }
+}

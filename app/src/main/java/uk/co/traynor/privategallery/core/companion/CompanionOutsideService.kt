@@ -159,9 +159,17 @@ class CompanionOutsideService : Service() {
         }
         if(!CompanionIncomingSignal.current(signalLease))
             signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
-        val shown=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
-        signalButton?.visibility=if(shown)android.view.View.VISIBLE else android.view.View.GONE
-        orbDrawable?.attention(shown)
+        val incoming=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
+        // Collapsed overlay warns only for verified concern. Pending and other
+        // neutral states remain visible in the open chat panel without alerting.
+        val expanded = chatPanel != null
+        signalButton?.apply {
+            visibility=if(if(expanded)incoming.visible() else incoming.warning) android.view.View.VISIBLE else android.view.View.GONE
+            text=if(expanded) incoming.label + (if(incoming.reviewable) " · Unlock to review" else "") else "Review possible concern"
+            contentDescription=text
+            isEnabled=incoming.reviewable
+        }
+        orbDrawable?.attention(incoming.warning)
     }
 
     // Window coordinates are relative to the system-inset fitted area. Never let a drag

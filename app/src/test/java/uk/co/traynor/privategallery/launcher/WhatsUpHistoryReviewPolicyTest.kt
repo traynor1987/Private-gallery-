@@ -52,4 +52,23 @@ class WhatsUpHistoryReviewPolicyTest {
         assertEquals(1, plan.counts[HistoryCaptureStatus.CLAIMED])
         assertEquals(5, plan.counts.values.sum())
     }
+
+    @Test fun isolatedUnconfirmedDoesNotStopEntireHistoryAndNeverRequeuesClaim() {
+        val first = historyDispatchDecision(ScopedMessageDispatchOutcome.UNCONFIRMED, 0, false)
+        assertTrue(first.advance)
+        assertFalse(first.pause)
+        val second = historyDispatchDecision(ScopedMessageDispatchOutcome.SAVED, first.consecutiveUnconfirmed, false)
+        assertTrue(second.advance)
+        assertFalse(second.pause)
+        assertEquals(0, second.consecutiveUnconfirmed)
+        val repeated = historyDispatchDecision(ScopedMessageDispatchOutcome.UNCONFIRMED, first.consecutiveUnconfirmed, false)
+        assertTrue(repeated.advance)
+        assertTrue(repeated.pause)
+        val unavailable = historyDispatchDecision(ScopedMessageDispatchOutcome.UNAVAILABLE, 0, false)
+        assertFalse(unavailable.advance)
+        assertTrue(unavailable.pause)
+        val halted = historyDispatchDecision(ScopedMessageDispatchOutcome.UNCONFIRMED, 0, true)
+        assertTrue(halted.advance)
+        assertTrue(halted.pause)
+    }
 }
