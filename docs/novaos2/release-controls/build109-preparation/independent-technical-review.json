@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "kind": "build109-independent-ai-technical-audit",
+  "performed_read_only": true,
+  "completed_at": "2026-12-26T18:32:59Z",
+  "verdict": "PASS",
+  "blocking_findings": [],
+  "checks": {
+    "owner_authorization": "PASS",
+    "artifact_provenance": "PASS",
+    "signer_custody": "PASS",
+    "replay_prevention": "PASS",
+    "populated_rehearsal": "PASS",
+    "installer_and_downgrade": "PASS",
+    "cleanup_and_receipt_only": "PASS"
+  },
+  "findings": [
+    "Read-only independent review of the exact 16 changed paths in controls commit a43c2caf857de3cd8f1a7fc072a8521d326d0f21 (tree 3c41c9712011febf1d7f0b69e57fae1f802bf793, sole parent b226c197beb21103f4538d04ca79c92495f0256e) verified local reviewed bytes match each hosted Git blob SHA. All earlier policy and common release control dependencies remain unchanged. Active workflow matches the reviewed template byte-for-byte. Ten protected-rehearsal host tests independently passed.",
+    "Live product PR 146, ID 6067420323, is open and not draft, exact candidate e2033c381704b33d1c08d35113c12cc265153087 and baseline main f25a8e9a15163867b45134a164e7acf183bd1108. Public Build 108 v2.6.5 release and all three asset IDs, sizes, digests match the pinned baseline.",
+    "Both owner-controlled unsigned preparation runs independently authenticated against original frozen candidate, exact wrapper parents and trees, artifact bytes and member hashes, successful upload witnesses and cleanup. Independent preparation record SHA-256 a86018560a006d360079df13ec863c60bceddf3573efac5259694b6317321187 confirms unsigned app contains no signer and fixture is the expected compiled instrumentation. All twelve app provenance file hashes verified against the exact hosted wrapper.",
+    "Original eight-shard aggregate retains failed historical status. Seven original passing artifacts confirmed live, unexpired, correct digests and origin run; independent combined review plus distinct shard 2 recovery bind 1668 Android and 1241 JVM test cases and explicitly remain review/rehearsal evidence, not production certification or publication authority. Preparation and original wrapper parents are the exact product.",
+    "Live release-controls branch remains protected, with active update ruleset 29206715 authorizing only user 16270479 and history ruleset 29206490 allowing no bypass and forbidding deletion and non-fast-forward updates. Exact ruleset conditions, revision timestamps and bypass actors match the previously authenticated settings snapshot. Authenticated historical custody record is carried verbatim from prior technical audit blob 21a8efdbf8af9fc1724d5a823c9c70ad2efb3bc6, observed 2026-12-25T00:49:11Z. No fresh secret-name or environment-shadow observation is asserted; connector lacks those settings endpoints. Signer-custody PASS covers unchanged reviewed custody policy and verified live rulesets on that basis, with live hosted environment branch-policy checks still mandatory at preflight, marker admission and pre-key recheck. The pre-existing repository-secret isolation residual risk remains under issue 118, with no changed custody claim.",
+    "Exact owner marker-only commit, owner actor/sender/triggerer, first attempt, live protected ref, single-push history, source/tree/intent/audit binding and replay prevention remain enforced. The marker-free preflight must pass before any later explicit authenticated owner approval. No production signing or publication is authorized by this audit.",
+    "Populated seed, updater, post-upgrade and restart phases remain governed by original-key verification, exact signed payload equality to approved unsigned bytes, authentic Build108 baseline, installer success and downgrade rejection checks. Original signer secret access, certificate hash, environment and receipt-only cleanup unchanged. Local Android test execution has not occurred in this technical review; successful protected rehearsal is not claimed.",
+    "Only receipt.json can be uploaded by the protected job; original key, signed binaries and emulator files are disposed by the existing cleanup path. No write-permission or release publication path is introduced. These are readiness findings pending live marker-free preflight and separate explicit owner activation."
+  ],
+  "main_base": "f25a8e9a15163867b45134a164e7acf183bd1108",
+  "activation_policy_sha256": "f4c1db2d0e3c1e649fbdd9c3905a8b2362a70c762b024655bf550f02a7f191a8",
+  "out_of_band_custody": {
+    "verified_at": "2026-12-25T00:49:11Z",
+    "repository_id": 1374324372,
+    "branch": "release-controls/novaos-build101",
+    "active_rulesets": {
+      "updates": {
+        "id": 29206715,
+        "updated_at": "2026-12-10T15:55:02.081+00:00"
+      },
+      "history": {
+        "id": 29206490,
+        "updated_at": "2026-12-10T15:52:17.335+00:00"
+      }
+    },
+    "update_bypass_actors": [
+      {
+        "actor_id": 16270479,
+        "actor_type": "User",
+        "bypass_mode": "always"
+      }
+    ],
+    "history_bypass_actors": [],
+    "settings_snapshot_sha256": "80b83bf6b11a5b893e127087a277fb5f0d6d56c609aa5122ca3c60743140e209",
+    "signer_custody_model": "existing-repository-secrets-with-owner-accepted-residual-risk",
+    "isolation_follow_up_issue": 118,
+    "repository_signer_secret_names": [
+      "PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64",
+      "PRIVATE_GALLERY_SIGNING_KEY_ALIAS",
+      "PRIVATE_GALLERY_SIGNING_KEY_PASSWORD",
+      "PRIVATE_GALLERY_SIGNING_STORE_PASSWORD"
+    ],
+    "environment_shadowing_secret_names": []
+  },
+  "pull_request": 146,
+  "pull_request_id": 6067420323,
+  "source": "e2033c381704b33d1c08d35113c12cc265153087",
+  "tree": "b92c9226be118fd1a5c0f87f43b4820934f7d712",
+  "controls": "a43c2caf857de3cd8f1a7fc072a8521d326d0f21",
+  "controls_tree": "3c41c9712011febf1d7f0b69e57fae1f802bf793",
+  "security_evidence_sha256": "3554cbdf0101c3ab749d8e8fba203a8f93bd9581ef54d0c489d80cf7fefce14e"
+}
