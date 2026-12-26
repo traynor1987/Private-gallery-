@@ -1,0 +1,114 @@
+name: NovaOS 109 protected shard 2 recovery (review only)
+on:
+  push:
+    branches: [review/novaos109-shard2-recovery-v1]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos109-shard2-recovery-v1
+  cancel-in-progress: false
+jobs:
+  shard:
+    name: Recover Android 17 security shard 2 only
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.actor_id == '16270479' && github.event.created && !github.event.deleted &&
+          !github.event.forced && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos109-shard2-recovery-v1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      NOVAOS_SECURITY_SHARD: '2'
+      NOVAOS99_ORIGIN_RECEIPTS: 'true'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f1f04ebbefd8f55f188da3b78431fcec9de6f2ce
+          path: frozen
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Apply independently reviewed recovery-only control overlays
+        working-directory: frozen
+        run: python3 -B ../scripts/novaos109_recovery_guard.py apply
+      - name: Authenticate original shared inputs and seven original shard receipts
+        working-directory: frozen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B ../scripts/novaos109_recovery_inputs.py prepare
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-Linux-X64-ba82b180ad6170e2af1a16d1514df8971a7bc058293c89cf4a38efd41550c7c0
+      - name: Prepare same pinned Android 17 toolchain
+        working-directory: frozen
+        timeout-minutes: 38
+        run: |
+          set -euo pipefail
+          bash scripts/verify_novaos_security_context.sh shard
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Start disposable security fixtures
+        id: fixtures
+        working-directory: frozen
+        timeout-minutes: 32
+        run: bash scripts/run_novaos_security_shard.sh fixture_tools
+      - name: Run original complete Android security shard 2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: cd frozen && bash scripts/run_novaos_security_shard.sh run_shard
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        working-directory: frozen
+        run: bash scripts/run_novaos_security_shard.sh remove_fixtures
+      - name: Verify complete recovered shard results
+        working-directory: frozen
+        run: python3 -B scripts/novaos_security_shard_runtime.py retain-shard
+      - name: Verify all original case reports with recovered shard (review only)
+        working-directory: frozen
+        run: python3 -B ../scripts/novaos109_recovery_inputs.py review
+      - name: Retain recovery-only evidence for independent admission
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos109-shard2-recovery-v1-review-only
+          path: |
+            frozen/app/build/security-shard-evidence/
+            frozen/app/build/novaos109-recovery-review/recovery-review.json
+            frozen/app/build/novaos109-recovery-admission.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed recovery diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos109-shard2-recovery-v1-failure-only
+          path: |
+            frozen/app/build/full99/
+            frozen/app/build/hidden-space/routes/
+            frozen/app/build/hidden-vpn1762/
+            frozen/app/build/acceptance-diagnostics/
+          retention-days: 7
+          if-no-files-found: ignore

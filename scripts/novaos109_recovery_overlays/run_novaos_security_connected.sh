@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Keep AGP's instrumentation, logcat and additional-output collection. Exclude
+# APK producers and attest the exact files actually selected by the task.
+set -euo pipefail
+v11=refs/heads/review/novaos-build109-certified-security-v3
+preflight=false
+if [[ "${1:-}" == --verify-task-graph ]]; then
+    [[ "${GITHUB_REF:-}" == "$v11" && "${GITHUB_JOB:-}" == prepare && "$#" == 1 ]]
+    bash scripts/verify_novaos_security_context.sh prepare
+    preflight=true
+    set -- connectedDebugAndroidTest --dry-run --console=plain
+else
+    case "${GITHUB_JOB:-}" in
+        recipient_probe) bash scripts/verify_novaos_security_context.sh shard ;;
+        shard|final_four|focused_comparison) bash scripts/verify_novaos_security_context.sh "$GITHUB_JOB" ;;
+        *) exit 1 ;;
+    esac
+fi
+out=app/build/full99
+sha256sum --check "$out/debug-inputs.sha256"
+args=(-x :app:packageDebug -x :app:packageDebugAndroidTest)
+if [[ "${GITHUB_REF:-}" == "$v11" || "${GITHUB_REF:-}" == refs/heads/review/novaos109-shard2-recovery-v1 ]]; then
+    # AGP 9.3.3 still introduces compile tasks through non-APK providers.
+    # Keep manifest/resource inputs available; only remove code producers.
+    # The prepare job already compiled, linted and discovered these exact APKs.
+    args+=(-x :app:compileDebugKotlin -x :app:compileDebugAndroidTestKotlin
+           -x :app:compileDebugJavaWithJavac -x :app:compileDebugAndroidTestJavaWithJavac
+           -x :app:bundleDebugClassesToCompileJar
+           -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+           -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
+           --init-script scripts/novaos107_connected_graph.gradle)
+    # Only the authenticated disposable shard lane may exercise real reminder
+    # scheduler effects in its dedicated instrumented fixture. No production flag.
+    if [[ "$preflight" == false && "${GITHUB_JOB:-}" == shard ]]; then
+        args+=(-Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true)
+    fi
+fi
+status=0
+./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
+    --init-script .github/scripts/novaos_security_connected.gradle \
+    "${args[@]}" --no-configuration-cache -Pkotlin.incremental=false "$@" || status=$?
+sha256sum --check "$out/debug-inputs.sha256"
+if [[ "$preflight" == true && "$status" == 0 ]]; then
+    echo "Prepared APK recipient task graph verified (dry run only)"
+fi
+exit "$status"

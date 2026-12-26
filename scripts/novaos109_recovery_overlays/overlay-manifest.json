@@ -1,0 +1,34 @@
+{
+  "scripts/ci_emulator_storage.py": {
+    "original_sha256": "0b3bebdf97696caa88be3f4a691b95200e9f81217d33cec5f00e47a84ee993a0",
+    "overlay_sha256": "e57a398eacaf5ee585028c2dc5f34ee23677d8923aadd66683d66c61ba400461"
+  },
+  "scripts/ci_onion_probe.py": {
+    "original_sha256": "8e95f2d52d14c68c95de4af5a7f417fedcae00d6c6b43e7644de9646252c06ee",
+    "overlay_sha256": "2a6cec0a095f28208dd2fcfd0f2c484a8fe5ea2cab723c66edb07f932c9c8fdb"
+  },
+  "scripts/novaos_security_shard_evidence.py": {
+    "original_sha256": "19f21bcb240652bcb7e1ea3bbc4e509995bbc06eae8269fa25189a951e331274",
+    "overlay_sha256": "81f242d01392b7840eb12b43b9188732ce3aab54f3f80b8c3115a5d0f3bcce13"
+  },
+  "scripts/novaos_security_shard_runtime.py": {
+    "original_sha256": "ce66b73416a4e4d9c9d41a78cee82be146931fe40e647a7a9629469d1fd70d71",
+    "overlay_sha256": "ee3dc0816a5a847bd1b0e5acb9a106c415e9e4c68220cbdfc9ab0e9794b22bef"
+  },
+  "scripts/run_hidden_space_routes.sh": {
+    "original_sha256": "2475dd40b65b0390488a4b16bffab46f5812f5d4f6b070b52c9ac68e92223567",
+    "overlay_sha256": "d2cee08576dc4398623c145abcbf06c28e46836fe0d972bbaaad0f63838aecef"
+  },
+  "scripts/run_novaos_security_connected.sh": {
+    "original_sha256": "226e174062736f435b6090b9ee43f0f90917d11ffc8cc558bdfc70085ac0d48a",
+    "overlay_sha256": "05fc7597c258cdceab8820801b0f8270d5f474ee53b924db8b13b2a25e5e3d78"
+  },
+  "scripts/verify_novaos_fixture_context.sh": {
+    "original_sha256": "2f0693481964c2018c79282eab86986b9ea81e05e632045513684e74a8423362",
+    "overlay_sha256": "a75388558d02bcc38fc6c22a0231b45aa45d26fac0cae4fe5a76e9d99e7da5fd"
+  },
+  "scripts/verify_novaos_security_context.sh": {
+    "original_sha256": "7269197f01bdff811071d554efe28c1f2cbc24c022f1ff16b34f7b8505d6349b",
+    "overlay_sha256": "156541c0c44b51ccb762a41068abf9adb610717527d45858f6d03eb16cfc9cd5"
+  }
+}
