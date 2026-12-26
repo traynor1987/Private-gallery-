@@ -1,0 +1,113 @@
+name: NovaOS 109 exact APK Tor origin diagnostic (not certification)
+on:
+  push:
+    branches: [diagnostic/novaos109-tor-exact-apk-v1]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  tor_origin:
+    if: github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos109-tor-exact-apk-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f1f04ebbefd8f55f188da3b78431fcec9de6f2ce
+          path: frozen
+          persist-credentials: false
+      - name: Authenticate originally prepared exact debug APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C frozen rev-parse HEAD^{tree})" = d2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17914533109 > "$RUNNER_TEMP/nova109-artifact.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17914533109/zip > "$RUNNER_TEMP/nova109-inputs.zip"
+          python3 - <<'PY'
+          import hashlib, json, os, shutil, zipfile
+          from pathlib import Path
+          base = Path(os.environ['RUNNER_TEMP'])
+          meta = json.loads((base/'nova109-artifact.json').read_text())
+          digest = '9701cb24636d01330134d793ddec4281cd6603f87f1b1bdacafdd13b15f32cf2'
+          source = 'f1f04ebbefd8f55f188da3b78431fcec9de6f2ce'
+          tree = 'd2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834'
+          archive = base/'nova109-inputs.zip'
+          assert meta['id'] == 17914533109 and meta['name'] == 'novaos-security-inputs-attempt-1'
+          assert meta['expired'] is False and meta['digest'] == 'sha256:'+digest
+          assert meta['workflow_run']['id'] == 51952860302 and meta['workflow_run']['head_sha'] == source
+          assert meta['workflow_run']['repository_id'] == 1374324372
+          assert archive.stat().st_size == meta['size_in_bytes'] == 126600308
+          with archive.open('rb') as inp:
+              assert hashlib.file_digest(inp, 'sha256').hexdigest() == digest
+          dest = base/'nova109-exact'
+          dest.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              assert len(z.namelist()) == len(set(z.namelist()))
+              receipt=json.loads(z.read('receipt.json'))
+              plan=json.loads(z.read('plan.json'))
+              assert receipt['decision']=='PASS' and receipt['attempt']==1
+              for item in (receipt,plan):
+                  assert item['source']==source and item['tree']==tree and int(item['run_id'])==51952860302
+              for path,key in [('app/build/outputs/apk/debug/app-debug.apk','app_sha256'),
+                               ('app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','instrumentation_sha256')]:
+                  output=dest/Path(path).name
+                  with z.open(path) as inp, output.open('xb') as target:
+                      shutil.copyfileobj(inp,target)
+                  with output.open('rb') as inp:
+                      got=hashlib.file_digest(inp,'sha256').hexdigest()
+                  assert got==receipt['files'][path]==receipt[key]==plan[key]
+          print('Authenticated exact already-prepared Build 109 debug APK pair; diagnostic only.')
+          PY
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare Android 17 and controlled Tor origin
+        id: fixtures
+        working-directory: frozen
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tor tcpdump python3-venv
+          python3 -m venv "$RUNNER_TEMP/nova109-diagnostic-python"
+          "$RUNNER_TEMP/nova109-diagnostic-python/bin/python" -m pip install --disable-pip-version-check cryptography==50.0.2
+          echo "$RUNNER_TEMP/nova109-diagnostic-python/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/nova109-diagnostic-python/bin:$PATH"
+          python3 scripts/ci_onion_probe.py --evidence179
+      - name: Observe exact APK Tor lifetime and remote closure
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: nova109-tor-origin-diagnostic
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos109_tor_origin_diagnostic.sh
+      - name: Remove disposable onion processes
+        if: always() && steps.fixtures.outcome != 'skipped'
+        working-directory: frozen
+        run: python3 scripts/ci_onion_probe.py --stop
+      - name: Retain diagnostic-only observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos109-tor-origin-diagnostic-only
+          path: |
+            diagnostics/
+            frozen/app/build/acceptance-diagnostics/onion-fixture/
+          retention-days: 7
+          if-no-files-found: error
