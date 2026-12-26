@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1347,6 +1348,9 @@ private fun WhatsUpThread(
     }
 }
 
+/** The actual animated drawing position, absent when the needle is not drawn. */
+internal val ConversationNeedlePosition = SemanticsPropertyKey<Float>("ConversationNeedlePosition")
+
 /** Compact evidence meter. Neither neutral nor unassessed counts can shrink the concern bar. */
 @Composable
 internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>, remoteEvidenceChecked: Boolean = true) {
@@ -1375,9 +1379,6 @@ internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvi
             Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
             Spacer(Modifier.width(6.dp))
             Text("Conversation health", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text("${totals.all.points} concern pts", style = MaterialTheme.typography.labelMedium,
-                color = when { totals.harmfulPoints > 0 -> harmful; totals.cautionPoints > 0 -> caution; else -> colors.onSurfaceVariant },
-                modifier = Modifier.testTag("whats-up-conversation-points"))
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
         }
@@ -1391,15 +1392,27 @@ internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvi
             position < .5f -> "Supportive communication"
             else -> "Neutral communication"
         }
-        Text(headline, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-            color = when {
-                totals.harmfulPoints > 0 || totals.all.points >= 100 -> harmful
-                totals.all.points > 0 -> caution
-                position != null && position < .5f -> empathy
-                else -> colors.onSurface
-            })
+        // Keep the score outside the clickable header so it remains independently
+        // visible and accessible. The headline can wrap on narrow Fold cover screens.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(headline, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = when {
+                    totals.harmfulPoints > 0 || totals.all.points >= 100 -> harmful
+                    totals.all.points > 0 -> caution
+                    position != null && position < .5f -> empathy
+                    else -> colors.onSurface
+                })
+            Text("${totals.all.points} concern pts", style = MaterialTheme.typography.labelMedium,
+                color = when { totals.harmfulPoints > 0 -> harmful; totals.cautionPoints > 0 -> caution; else -> colors.onSurfaceVariant },
+                modifier = Modifier.testTag("whats-up-conversation-points"))
+        }
         Canvas(Modifier.fillMaxWidth().height(26.dp).testTag("whats-up-conversation-spectrum")
-            .semantics { contentDescription = "Conversation evidence spectrum: Empathetic, Neutral, Harmful"; stateDescription = spectrumState }) {
+            .semantics {
+                contentDescription = "Conversation evidence spectrum: Empathetic, Neutral, Harmful"
+                stateDescription = spectrumState
+                if (position != null) this[ConversationNeedlePosition] = needle.coerceIn(0f, 1f)
+            }) {
             val margin = 9.dp.toPx()
             val left = margin
             val right = (size.width - margin).coerceAtLeast(left)
