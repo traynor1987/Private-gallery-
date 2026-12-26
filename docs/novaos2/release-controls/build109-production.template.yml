@@ -1,0 +1,233 @@
+name: NovaOS Build 109 production release
+on:
+  push:
+    branches: [release-controls/novaos-build101]
+    paths:
+      - .github/workflows/novaos-release-approval.yml
+      - .novaos-build109-production-approval
+permissions: {}
+concurrency:
+  group: novaos-build109-owner-production
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONOPTIMIZE: '0'
+jobs:
+  preflight:
+    name: Identify approval or verify live Build 109 controls
+    if: >-
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      owner_marker_present: ${{ steps.route.outputs.owner_marker_present }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Require reviewed release interfaces
+        run: |
+          test -s scripts/novaos_build109_production.py
+          test -s docs/build85/verify_live_build109.py
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build109_production.py'
+      - name: Determine whether the exact Git tree contains an owner marker
+        id: route
+        run: |
+          markers=$(git ls-tree --name-only HEAD -- .novaos-build109-production-approval)
+          if [[ -n "$markers" ]]; then
+            printf 'owner_marker_present=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'owner_marker_present=false\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify the deployed controls and reused evidence
+        if: steps.route.outputs.owner_marker_present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build109_production.py preflight
+  authenticate_owner:
+    name: Authenticate the exact owner approval commit
+    needs: preflight
+    if: >-
+      needs.preflight.outputs.owner_marker_present == 'true' &&
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
+      github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+      github.triggering_actor == 'traynor1987' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      stage: ${{ steps.verify.outputs.stage }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate owner, independent audit and tested source
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          root="$RUNNER_TEMP/novaos109-authentication"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build109_production.py authorize "$root"
+          python3 -B - "$root/intake.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1]) as source:
+              stage = json.load(source)["stage"]
+          if stage != "production-release":
+              raise SystemExit("Expected Build 109 production authorization")
+          print("stage=" + stage)
+          PY
+  protected_upgrade:
+    name: Build 109 byte-identical original-key signing
+    needs: authenticate_owner
+    if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.authenticate_owner.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: novaos-build100-original-key-rehearsal
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      production_artifact: ${{ steps.upload.outputs.artifact-id }}
+      production_sha256: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate production approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          root="$RUNNER_TEMP/novaos109-signing"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build109_production.py authorize "$root"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Retrieve the exact unsigned application
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build109_production.py collect "$RUNNER_TEMP/novaos109-signing"
+      - name: Recheck approval and unsigned bytes
+        id: authorize
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/novaos_build109_production.py recheck "$RUNNER_TEMP/novaos109-signing"
+          printf 'authorized=true\n' >> "$GITHUB_OUTPUT"
+      - name: Sign with the original production certificate
+        if: steps.authorize.outputs.authorized == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_PASSWORD }}
+        run: |
+          : "${KEYSTORE_BASE64:?Missing original signer}" "${STORE_PASSWORD:?Missing signer password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASSWORD:?Missing key password}"
+          root="$RUNNER_TEMP/novaos109-signing"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          umask 077
+          signer=$(mktemp -d "$root/key.XXXXXXXX")
+          trap 'rm -rf -- "$signer"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$signer/original.jks"
+          unset KEYSTORE_BASE64
+          keytool -exportcert -keystore "$signer/original.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" -file "$signer/cert.der" >/dev/null
+          test "$(sha256sum "$signer/cert.der" | cut -d ' ' -f 1)" = 94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17
+          "$tools/apksigner" sign --ks "$signer/original.jks" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true \
+            --v3-signing-enabled true --v4-signing-enabled false --out "$root/candidate.apk" "$root/app-unsigned.apk"
+          chmod 0400 "$root/candidate.apk"
+      - name: Stage byte-identical verified production inputs
+        run: python3 -B scripts/novaos_build109_production.py stage "$RUNNER_TEMP/novaos109-signing"
+      - name: Retain only verified production inputs
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build109-verified-production
+          path: ${{ runner.temp }}/novaos109-signing/publication/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove all local signing inputs
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/novaos109-signing"
+          test ! -e "$RUNNER_TEMP/novaos109-signing"
+  publish:
+    name: Publish Build 109 and verify the live updater
+    needs: [protected_upgrade, authenticate_owner]
+    if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.protected_upgrade.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: novaos-production-publication
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Obtain the existing scoped release application token
+        if: vars.NOVAOS_RELEASE_APP_ID != ''
+        id: release_app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.NOVAOS_RELEASE_APP_ID }}
+          private-key: ${{ secrets.NOVAOS_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Recheck approval, signed upgrade, archive and exact updater bytes and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_TAG_TOKEN: ${{ steps.release_app.outputs.token }}
+          BUILD109_ARTIFACT: ${{ needs.protected_upgrade.outputs.production_artifact }}
+          BUILD109_ARTIFACT_SHA256: ${{ needs.protected_upgrade.outputs.production_sha256 }}
+        run: |
+          umask 077
+          root="$RUNNER_TEMP/novaos109-publication"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build109_production.py publish "$root" --artifact "$BUILD109_ARTIFACT" --artifact-sha256 "$BUILD109_ARTIFACT_SHA256"
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify the authentic Build 108 updater against the live stable feed
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build109.py --candidate "$RUNNER_TEMP/novaos109-publication/candidate.json" --output "$RUNNER_TEMP/novaos109-live"
+      - name: Retain live updater evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build109-live-updater-evidence
+          path: ${{ runner.temp }}/novaos109-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove public verification inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos109-publication" "$RUNNER_TEMP/novaos109-live" "$RUNNER_TEMP/authentic-build108.apk"
+
+
