@@ -481,7 +481,7 @@ private fun WhatsUpCloudReviewWizard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(includeProtected, enabled = !busy && queue.isEmpty(), onCheckedChange = {
                         includeProtected = it; historyConsent = null; plan = null
-                    })
+                    }, modifier = Modifier.testTag("whats-up-cloud-protected-history-consent"))
                     Text("Separately allow the selected provider to analyse otherwise hidden captures that are not held, cooling, concealed, paused, incomplete or sensitive. This does not reveal, release or change protection.")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

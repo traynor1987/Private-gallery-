@@ -5,6 +5,9 @@ import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -21,8 +24,8 @@ class AiEditorFlowTest {
             return try { PhotoRenderer.encode(bitmap) } finally { bitmap.recycle() }
         }
         val source = image(Color.BLUE)
-        var requests = 0
-        var copies = 0
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val copies = java.util.concurrent.atomic.AtomicInteger()
         val provider = object : AiImageEditProvider {
             override val id = "test-only"
             override val displayName = "Test provider"
@@ -31,24 +34,38 @@ class AiEditorFlowTest {
                 assertEquals("Make it red", request.parameters.prompt)
                 val sent = PhotoRenderer.render(request.image, PhotoEdit(), false)
                 assertEquals(64, sent.width); assertEquals(Color.BLUE, sent.getPixel(0,0)); sent.recycle()
-                requests++
+                requests.incrementAndGet()
                 return image(Color.RED)
             }
         }
         compose.setContent { PrivateGalleryTheme { PhotoEditor("selected", { _, done -> done(Result.success(source.copyOf())) }, onCancel = {}, onSave = { _, _, _ -> fail("Remote result entered local save route") }, onSaveRemote = { output, cancelled, done ->
             assertFalse(cancelled()); val bitmap = PhotoRenderer.render(output, PhotoEdit(), false)
-            assertEquals(Color.RED, bitmap.getPixel(0,0)); bitmap.recycle(); copies++; done(Result.success(Unit))
+            assertEquals(Color.RED, bitmap.getPixel(0,0)); bitmap.recycle(); copies.incrementAndGet(); done(Result.success(Unit))
         }, provider = provider) } }
         compose.onNodeWithText("AI Edit").performClick()
-        compose.onNodeWithText("Describe your change").performScrollTo().performTextInput("Make it red")
-        compose.onNodeWithText("Generate").performScrollTo().performClick()
-        compose.onNodeWithText("Remote AI processing").assertIsDisplayed()
-        assertEquals(0, requests)
-        compose.onNodeWithText("Continue").performClick()
+        compose.onNodeWithText("Describe your change").performScrollTo().performClick().performTextInput("Make it red")
+        val window = compose.activity.window
+        val decor = window.decorView
+        compose.runOnUiThread {
+            WindowInsetsControllerCompat(window, decor).show(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitUntil(10000) {
+            ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        val generate = compose.onNodeWithText("Generate")
+        generate.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        val disclosure = compose.onNodeWithText("Remote AI processing")
+        compose.waitUntil(10000) { runCatching { disclosure.assertIsDisplayed() }.isSuccess }
+        disclosure.assertIsDisplayed()
+        assertEquals(0, requests.get()); assertEquals(0, copies.get())
+        compose.onNodeWithText("AI editing sends the selected image and your edit instructions to Test provider for processing.")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Continue").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Preview your AI edit before saving.").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(1, requests); assertEquals(0, copies)
-        compose.onNodeWithText("Save copy").performClick()
-        compose.waitUntil(10000) { copies == 1 }
+        compose.waitUntil(10000) { runCatching { compose.onNodeWithTag("ai-result-preview").assertIsDisplayed() }.isSuccess }
+        assertEquals(1, requests.get()); assertEquals(0, copies.get())
+        compose.onNodeWithText("Save copy").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10000) { copies.get() == 1 }
         source.fill(0); consent.clear()
     }
 

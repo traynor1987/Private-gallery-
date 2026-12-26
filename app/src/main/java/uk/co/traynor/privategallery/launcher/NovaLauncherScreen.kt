@@ -1320,7 +1320,14 @@ internal fun LauncherHome(
                     beyondViewportPageCount = 1,
                 ) { page ->
                     if (page == intelligenceIndex) {
-                        Box(Modifier.fillMaxSize().then(if (atIntelligence) Modifier else Modifier.clearAndSetSemantics {})) {
+                        // The incoming Intelligence shell contains only static briefing text.
+                        // Expose its accessibility semantics when actually onscreen, not when
+                        // merely retained by beyondViewportPageCount. Private/actionable content
+                        // still requires the existing settled-page gate below.
+                        val previewVisible by remember(pager, page) {
+                            derivedStateOf { pager.layoutInfo.visiblePagesInfo.any { it.index == page } }
+                        }
+                        Box(Modifier.fillMaxSize().then(if (atIntelligence || previewVisible) Modifier else Modifier.clearAndSetSemantics {})) {
                             intelligencePage?.invoke(atIntelligence)
                         }
                         return@HorizontalPager

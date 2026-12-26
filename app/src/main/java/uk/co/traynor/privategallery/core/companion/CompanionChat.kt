@@ -19,6 +19,15 @@ import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import org.json.JSONObject
 
+/** The same live device, Sanctuary and driving gates apply to active and minimized dialogue.
+ * This reads only the existing authority settings, never a conversation or assistant credential. */
+internal fun companionChatAuthority(context: Context): Boolean = runCatching {
+    intelligencePrivateAllowed(context) &&
+        LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
+        WorkingState.decode(NovaSystemConfig(context.applicationContext, "working-mode")
+            .read()?.let { JSONObject(it) }).active?.driving != true
+}.getOrDefault(false)
+
 /** Owner-entered dialogue only. Explicitly opted-in launcher history is separate from Primary. This controller cannot read app/notification
  * content or task records. Every cloud send uses the current provider's existing
  * manual restriction, exact payload approval and authenticated request budget. */
@@ -49,10 +58,7 @@ internal class CompanionChat(
     @Volatile private var attached = true
 
     fun active() = attached && runCatching {
-        allowed() && intelligencePrivateAllowed(context) &&
-            LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
-            WorkingState.decode(NovaSystemConfig(context.applicationContext, "working-mode")
-                .read()?.let { JSONObject(it) }).active?.driving != true
+        allowed() && companionChatAuthority(context)
     }.getOrDefault(false)
     fun providerTitle() = runCatching { providers.current().title }.getOrDefault("Provider unavailable")
     /** Called only after the live panel is attached. No memory is read from a minimized orb. */
