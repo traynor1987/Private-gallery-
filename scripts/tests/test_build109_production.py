@@ -10,6 +10,7 @@ class ReleaseTests(TestCase):
     def test_distinct_production_and_rehearsal(self):
         self.assertNotEqual(production.MARKER, ".novaos-build109-rehearsal-approval")
         self.assertEqual(production.REHEARSED_SIGNED, "045017e097ddcadab327cf1094a25f62f25ce6ccf3a374faea3c090fb55493e5")
+        self.assertRegex(production.REHEARSAL.sha256, r"^[0-9a-f]{64}$")
         self.assertNotEqual(production.REHEARSED_SIGNED, production.APP_SHA256)
         self.assertEqual(production.MERGE, "147b9047f8ef54baa5580028cdefcda7f9871c36")
     def test_mismatched_signed_bytes_never_stage(self):
