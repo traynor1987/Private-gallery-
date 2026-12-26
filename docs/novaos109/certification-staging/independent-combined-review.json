@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "decision": "INDEPENDENT_COMBINED_EVIDENCE_PASS_NOT_PRODUCTION_RELEASE",
+  "source": "f1f04ebbefd8f55f188da3b78431fcec9de6f2ce",
+  "tree": "d2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834",
+  "origin_run_id": 51952860302,
+  "origin_run_conclusion": "failure",
+  "origin_aggregate_conclusion": "failure",
+  "original_index_commit": "7804febb29cc72f62b0196af9f1bf548ac880ff2",
+  "original_index_byte_identical_to_pinned_commit": true,
+  "original_prepare_artifact_id": 17914533109,
+  "original_prepare_artifact_digest": "sha256:9701cb24636d01330134d793ddec4281cd6603f87f1b1bdacafdd13b15f32cf2",
+  "original_shards": [
+    {
+      "shard": 1,
+      "attempt": 1,
+      "job_id": 160636834788,
+      "artifact_id": 17915294937,
+      "artifact_digest": "sha256:fb51d14fe9be058e452f9d1ddf02d81f26187185f88d7dee817d0375070cde4f",
+      "android_cases": 281,
+      "expires_at": "2027-01-09T14:08:03Z"
+    },
+    {
+      "shard": 3,
+      "attempt": 2,
+      "job_id": 160654156901,
+      "artifact_id": 17918490812,
+      "artifact_digest": "sha256:9ecd58afe737e0048dffb53b536be03acf80ff841fbe4ffda35bb27e20ba00ae",
+      "android_cases": 191,
+      "expires_at": "2027-01-09T14:51:48Z"
+    },
+    {
+      "shard": 4,
+      "attempt": 1,
+      "job_id": 160636834767,
+      "artifact_id": 17916596171,
+      "artifact_digest": "sha256:26abef7bdecafa9387e371fbcdb7ff6334cd0d576d2a0b6c7cdbaaae9727e769",
+      "android_cases": 200,
+      "expires_at": "2027-01-09T14:12:21Z"
+    },
+    {
+      "shard": 5,
+      "attempt": 1,
+      "job_id": 160636834725,
+      "artifact_id": 17917315545,
+      "artifact_digest": "sha256:1f74a9989d02435ed0b4d7bc0cbcbf56740199ec425e0e68fc85f4461bd68910",
+      "android_cases": 234,
+      "expires_at": "2027-01-09T14:22:33Z"
+    },
+    {
+      "shard": 6,
+      "attempt": 1,
+      "job_id": 160636834795,
+      "artifact_id": 17915218779,
+      "artifact_digest": "sha256:b8afd324f037a3c60322b2f02d2bbc1385f05d48f7ded4c067682335e0c4d149",
+      "android_cases": 191,
+      "expires_at": "2027-01-09T13:56:44Z"
+    },
+    {
+      "shard": 7,
+      "attempt": 1,
+      "job_id": 160636834772,
+      "artifact_id": 17916725147,
+      "artifact_digest": "sha256:1f2eb436f7c2626026c4a08309f8381a5e4b997bb658b6a60709a50a1a7221ca",
+      "android_cases": 191,
+      "expires_at": "2027-01-09T14:08:51Z"
+    },
+    {
+      "shard": 8,
+      "attempt": 1,
+      "job_id": 160636834769,
+      "artifact_id": 17915778056,
+      "artifact_digest": "sha256:26dacc28ca9fee8c4c4163fb9a504d30120166cac8c9f5b16497f98a580228e9",
+      "android_cases": 243,
+      "expires_at": "2027-01-09T14:10:45Z"
+    }
+  ],
+  "origin_plan_sha256": "34dbd577ec01d3889893484cf8bcea84fb534d06ae58c5a876386b43369f9936",
+  "app_sha256": "cfdfd79b6407818da1991a9796812f78ea6b9f4b72be795b62a8a35d6049decb",
+  "instrumentation_sha256": "2e4b208d2c37b3896ff9dfa1702356efec25dcd964dfff4173aba123abcfc80e",
+  "toolchain_sha256": "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69",
+  "recovery": {
+    "controller_sha": "9b8f464baa26db472ae7161cb2e8276f2cace5f7",
+    "run_id": 51979150531,
+    "job_id": 160711379926,
+    "conclusion": "success",
+    "artifact_id": 17925159543,
+    "artifact_digest": "sha256:8e9ef804b976fcc9c30fcd310ffb7e2cc3016459e2460b47f6fcdfa06f73c8a9",
+    "artifact_receipt_files": 319,
+    "android_cases": 137,
+    "separate_identity": true
+  },
+  "checks": {
+    "live_run_and_artifact_metadata": true,
+    "original_attempt_history_reconstruction": true,
+    "exact_all_original_artifact_bytes_and_manifest": true,
+    "recovery_artifact_bytes_and_manifest": true,
+    "exact_recovery_storage_provenance": true,
+    "exact_debug_and_instrumentation_apk_hashes": true,
+    "all_eight_unchanged_shard_report_verifiers": true,
+    "exact_case_sets_and_no_overlap": true,
+    "jvm_xml_exact_plan_case_set": true,
+    "independent_full_proof_matches_hosted_review": true,
+    "source_full_verifier_git_blob_match_ignoring_only_extra_local_trailing_LF": true,
+    "tor_lock_close_ms": 278,
+    "tor_abrupt_loss_close_ms": 487,
+    "vpn_packet_evidence": true
+  },
+  "independent_full_receipt": {
+    "source_sha": "f1f04ebbefd8f55f188da3b78431fcec9de6f2ce",
+    "source_tree": "d2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834",
+    "version_code": 100,
+    "api_level": 37,
+    "decision": "PASS",
+    "tor_origin_completed_gets": {
+      "uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess": 7,
+      "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies": 1
+    },
+    "tor_refusal_cases": [
+      "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens",
+      "uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen"
+    ],
+    "tor_aar_sha256": "baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2",
+    "arm64_libtor_sha256": "fd8e57b5fcb76a7c0a9271e93047fef2684072c79aaf3ac03bd1a96507d2a14f",
+    "arm64_runtime_receipt_sha256": "ced674a42254ba15fc6ffb301b06005ad0f779f767912b7985426e04c6f32c07",
+    "tor_provenance_sha256": "c9f19d4e9c4f26bdf7495812dd60899610c50891d0340969aa296dc59d3a1643",
+    "android_cases": 1668,
+    "broad_cases": 1500,
+    "jvm_cases": 1241,
+    "debug_apk_sha256": "cfdfd79b6407818da1991a9796812f78ea6b9f4b72be795b62a8a35d6049decb",
+    "backup_restart_boundaries": 8,
+    "owned_route_cases": 153,
+    "guardian_checkpoints": 2,
+    "version_name": "2.1.0",
+    "whats_up_cases": [
+      "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverCloudDisconnectedLeavesOfflineCommandsAvailable",
+      "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverEnteringSanctuaryClearsChatAndDismissesCloudConsent",
+      "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence",
+      "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverSanctuaryPausesPrivateAndCloudQuestions",
+      "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerShowsBriefingAndChatAndUsesLocalNavigation",
+      "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected",
+      "uk.co.traynor.privategallery.launcher.GuardianInbox77UiTest#inboxNotificationOpensFullScreenConversationAfterDeviceAuthentication",
+      "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText"
+    ],
+    "debug_apk_version_code": 71,
+    "debug_apk_version_name": "1.7.38.7-TEST-ONLY"
+  },
+  "limitations": [
+    "No normal green original aggregate: original workflow remains historically failed; recovered job separate review-only execution.",
+    "GitHub live metadata wrapper exposes latest-attempt synthetic job IDs only; full attempt inventory was the previously authenticated local history plus current artifact metadata.",
+    "Compose seed file digests validated by authentic prepare receipt; standalone compose seed semantic verification not rerun locally due an unavailable helper import. Hosted recovery preparation performed that verification successfully.",
+    "No production signing, publishing, device-upgrade rehearsal or actual device acceptance performed in this review."
+  ]
+}
