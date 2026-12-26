@@ -139,7 +139,7 @@ internal fun WhatsUpScreen(
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
     remoteMessageReview: RemoteMessageReviewActions? = null,
-    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>)? = null,
+    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>?)? = null,
     onShowSendersChanged: ((Boolean) -> Unit)? = null,
     onLockReader: (() -> Unit)? = null,
 ) {
@@ -1027,7 +1027,7 @@ private fun WhatsUpThread(
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)?,
-    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>)?,
+    loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>?)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -1102,13 +1102,13 @@ private fun WhatsUpThread(
     val liveEvidenceIds by rememberUpdatedState(evidenceIds)
     val liveEvidenceLoader by rememberUpdatedState(loadConversationEvidence)
     val evidenceRevision by uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore.archiveChanges.collectAsState()
-    var cloudEvidence by remember(thread.key, evidenceIds, evidenceRevision) { mutableStateOf(emptyMap<String, ConversationMessageEvidence>()) }
+    var cloudEvidence by remember(thread.key, evidenceIds, evidenceRevision) { mutableStateOf<Map<String, ConversationMessageEvidence>?>(null) }
     LaunchedEffect(thread.key, evidenceIds, evidenceRevision, advisoryForeground, advisoryRenderAllowed, loadConversationEvidence != null) {
-        cloudEvidence = emptyMap()
+        cloudEvidence = null
         fun allowed() = advisoryAllowed() && liveEvidenceIds == evidenceIds
         if (advisoryForeground && advisoryRenderAllowed && allowed()) {
-            val result = liveEvidenceLoader?.invoke(evidenceIds, ::allowed).orEmpty()
-            if (allowed()) cloudEvidence = result.filterKeys { it in evidenceIds }
+            val result = liveEvidenceLoader?.invoke(evidenceIds, ::allowed)
+            if (allowed()) cloudEvidence = result?.filterKeys { it in evidenceIds }
         }
     }
     val sessionNow = nova.enabled && !concealed && canUseNova() &&
@@ -1232,7 +1232,10 @@ private fun WhatsUpThread(
                 }
             }
         }
-        if (!concealed) ConversationConcernMeter(thread.messages, if (advisoryForeground && advisoryRenderAllowed) cloudEvidence else emptyMap())
+        if (!concealed) {
+            val verified = cloudEvidence.takeIf { advisoryForeground && advisoryRenderAllowed }
+            ConversationConcernMeter(thread.messages, verified.orEmpty(), remoteEvidenceChecked = verified != null)
+        }
         if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = autoReminders, onClick = {
@@ -1341,7 +1344,7 @@ private fun WhatsUpThread(
 
 /** Compact evidence meter. Neither neutral nor unassessed counts can shrink the concern bar. */
 @Composable
-internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>) {
+internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>, remoteEvidenceChecked: Boolean = true) {
     val totals = remember(messages, cloudEvidence) {
         conversationEvidenceTotals(messages, cloudEvidence, System.currentTimeMillis())
     }
@@ -1350,9 +1353,10 @@ internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvi
     val caution = conversationEvidenceColor(ConversationEvidenceKind.CAUTION)
     val harmful = conversationEvidenceColor(ConversationEvidenceKind.HARMFUL)
     val empathy = conversationEvidenceColor(ConversationEvidenceKind.EMPATHETIC)
-    val position = conversationSpectrumPosition(totals)
+    val position = conversationSpectrumPosition(totals).takeIf { remoteEvidenceChecked || totals.all.points > 0 }
     val needle by animateFloatAsState(position ?: .5f, label = "Conversation spectrum needle")
     val spectrumState = when {
+        !remoteEvidenceChecked -> "AI evidence unavailable or checking · local evidence only"
         position == null && totals.reviewed == 0 -> "Not analysed"
         position == null -> "Inconclusive analysis"
         totals.all.points > 0 -> "${totals.all.points} accumulated concern points"
@@ -1373,8 +1377,10 @@ internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvi
                 if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
         }
         val headline = when {
+            !remoteEvidenceChecked -> "AI assessment not verified"
             position == null -> spectrumState
-            totals.harmfulPoints > 0 || totals.all.points >= 100 -> "Harmful communication cues"
+            totals.harmfulPoints > 0 -> "Harmful communication cues"
+            totals.all.points >= 100 -> "Accumulated concern cues"
             totals.all.points > 0 -> "Potentially upsetting communication"
             position < .5f -> "Supportive communication"
             else -> "Neutral communication"
@@ -1421,6 +1427,7 @@ internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvi
         Text("${totals.count(ConversationEvidenceKind.EMPATHETIC)} empathetic · ${totals.count(ConversationEvidenceKind.NEUTRAL)} neutral · " +
             "${totals.count(ConversationEvidenceKind.CAUTION)} concern · ${totals.count(ConversationEvidenceKind.HARMFUL)} potential harm",
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        if (!remoteEvidenceChecked) Text(spectrumState, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         Text("${totals.reviewed}/${totals.retained} analysed · ${totals.count(ConversationEvidenceKind.UNASSESSED)} not analysed · ${totals.count(ConversationEvidenceKind.INCONCLUSIVE)} inconclusive",
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
             modifier = Modifier.testTag("whats-up-cloud-meter"))

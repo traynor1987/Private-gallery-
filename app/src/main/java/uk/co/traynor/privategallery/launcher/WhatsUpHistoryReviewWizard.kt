@@ -564,7 +564,7 @@ private fun WhatsUpCloudReviewWizard(
                 Text("Provider: ${choice?.provider?.title ?: "Unavailable"}")
                 choice?.let { Text("Data recipients: ${it.provider.dataRecipients}.") }
                 if (current?.configured != true) Text("Cloud consent needs a configured remote provider with permission to review, an authenticated private reader, and active capture access. Remote submission is unavailable in test edition.")
-                Text("Automatic analysis covers eligible future captures in the approved scope. History requires separate consent. Protected, concealed, paused and sensitive messages are excluded.")
+                Text("Automatic analysis covers eligible future captures in the approved scope, with up to three eligible messages captured after consent as context. History requires separate consent. Protected, concealed, paused and sensitive messages are excluded.")
                 var details by remember { mutableStateOf(false) }
                 TextButton(onClick = { details = !details }) { Text(if (details) "Hide consent details" else "How consent and spending work") }
                 if (details) {
@@ -665,7 +665,7 @@ private fun WhatsUpCloudReviewWizard(
                         historyConsent = activeScope?.takeIf { checked }?.let { RemoteHistorySelection(it.id, historyTargets.toList(), includeProtected) }
                     },
                         modifier = Modifier.testTag("whats-up-cloud-history-consent"))
-                    Text("I also allow the exact eligible previous captures shown above to be submitted, subject to the configured monetary budget. Saved and claimed sources are not charged again.")
+                    Text("I allow the exact eligible previous captures shown above to be assessed within my spending cap. Up to three authorised earlier messages in the same conversation may be used as context, including already reviewed messages. Saved and claimed captures are not separately charged again.")
                 }
                 if (running) OutlinedButton(onClick = { run?.set(false) }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
                 else Button(enabled = !busy && canReview() && activeScope != null && historyConfirmed &&

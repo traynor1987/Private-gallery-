@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
@@ -39,11 +40,13 @@ internal fun CompanionNotificationReviewPane(
     openConversation: (suspend (GuardianInboxRow, () -> Boolean) -> Boolean)? = null,
     claimAttention: (() -> String?)? = null,
     loadAnalysisStatus: (suspend (String, () -> Boolean) -> CompanionIncomingAnalysis?)? = null,
+    openScheduled: ((CompanionReminderDraft, () -> Boolean) -> Boolean)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentLoad by rememberUpdatedState(load)
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(open)
+    val currentSchedule by rememberUpdatedState(openScheduled)
     val currentOpenConversation by rememberUpdatedState(openConversation)
     val currentClaim by rememberUpdatedState(claimAttention)
     val currentStatus by rememberUpdatedState(loadAnalysisStatus)
@@ -245,7 +248,7 @@ internal fun CompanionNotificationReviewPane(
                 }
                 if (pending) Text("Waiting for the approved automatic analysis. No preview or warning has been produced.",
                     style = MaterialTheme.typography.bodySmall)
-                else CompanionReminderReview(
+                else if (openScheduled == null) CompanionReminderReview(
                     canReview = ::reviewAllowed,
                     initialExplicitReview = reviewNow,
                     prepare = { currentPrepare(row, ::reviewAllowed) },
@@ -255,6 +258,53 @@ internal fun CompanionNotificationReviewPane(
                             currentOpen(fresh, ::reviewAllowed)
                     },
                 )
+                else {
+                    // A selected, authorised notification can propose an editable draft, but
+                    // the exact local source is rechecked again before opening the secure save receipt.
+                    var proposal by remember(row.id) { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
+                    var checkingProposal by remember(row.id) { mutableStateOf(false) }
+                    var dismissProposal by remember(row.id) { mutableStateOf(false) }
+                    var scheduleFailed by remember(row.id) { mutableStateOf(false) }
+                    val contextualOffer = saved && advisory?.intents?.any { it in setOf("SHOPPING", "REMINDER") } == true
+                    suspend fun prepareProposal() {
+                        if (!reviewAllowed()) return
+                        checkingProposal = true
+                        try { proposal = currentPrepare(row, ::reviewAllowed).takeIf { reviewAllowed() } }
+                        catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) { proposal = null }
+                        finally { checkingProposal = false }
+                    }
+                    LaunchedEffect(contextualOffer, reviewNow, row.id) {
+                        if ((contextualOffer || reviewNow) && !dismissProposal && proposal == null) prepareProposal()
+                    }
+                    val offer = proposal
+                    if (offer != null && !dismissProposal && reviewAllowed()) {
+                        val draft = remember(offer.excerpt()) { CompanionReminderDraft.fromSelectedSuggestion(offer) }
+                        CompanionScheduleForm(draft, canConfirm = { reviewAllowed() && !checkingProposal },
+                            onConfirm = { confirmed ->
+                                if (!reviewAllowed() || checkingProposal) false
+                                else {
+                                    checkingProposal = true
+                                    scheduleFailed = false
+                                    scope.launch {
+                                        try {
+                                            val fresh = currentPrepare(row, ::reviewAllowed)
+                                            scheduleFailed = !reviewAllowed() || fresh?.excerpt() != offer.excerpt() ||
+                                                currentSchedule?.invoke(confirmed, ::reviewAllowed) != true
+                                        } catch (cancel: CancellationException) { throw cancel }
+                                        catch (_: Exception) { scheduleFailed = true }
+                                        finally { checkingProposal = false }
+                                    }
+                                    true
+                                }
+                            }, cancel = { dismissProposal = true; proposal = null })
+                    } else if (!dismissProposal && (contextualOffer || reviewNow)) {
+                        Text(if (checkingProposal) "Checking the selected reminder request…" else "No confirmed reminder details available for this message.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (scheduleFailed) Text("The exact reminder source changed or secure confirmation was unavailable. Nothing was saved.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = ::retireSelection) { Text("Choose another notification") }
                 }
             }

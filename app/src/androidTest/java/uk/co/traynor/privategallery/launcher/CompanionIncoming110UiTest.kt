@@ -68,10 +68,25 @@ class CompanionIncoming110UiTest {
         compose.onNodeWithText("Synthetic sender", substring = true).assertDoesNotExist()
 
         compose.runOnIdle { status.value = CompanionIncomingAnalysis.LOWER }
-        waitFor("Nova AI · Lower concern")
-        compose.onNodeWithText("Nova AI · Lower concern").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Nova AI · Caution").assertDoesNotExist()
-        compose.onNodeWithText("Nova AI · Potentially upsetting").assertDoesNotExist()
+        waitFor("Nova AI · Neutral")
+        compose.onNodeWithText("Nova AI · Neutral").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Nova AI · Possible concern").assertDoesNotExist()
+        compose.onNodeWithText("Nova AI · Potentially harmful").assertDoesNotExist()
+
+        compose.runOnIdle {
+            result.value = ScopedMessageAdvisory(CloudLesson("UPSETTING", listOf("GUILT"), "LOW", "Synthetic pressure.", null), emptySet())
+            status.value = CompanionIncomingAnalysis.CAUTION
+        }
+        waitFor(CompanionIncomingAnalysis.CAUTION.label)
+        waitFor("Nova AI · Possible concern")
+        compose.onNodeWithText("Nova AI · Potentially harmful").assertDoesNotExist()
+        compose.runOnIdle {
+            result.value = ScopedMessageAdvisory(CloudLesson("UPSETTING", listOf("THREAT"), "LOW", "Synthetic threat.", null), emptySet())
+            status.value = CompanionIncomingAnalysis.HARMFUL
+        }
+        waitFor(CompanionIncomingAnalysis.HARMFUL.label)
+        waitFor("Nova AI · Potentially harmful")
+        compose.onNodeWithText("Nova AI · Possible concern").assertDoesNotExist()
 
         compose.runOnIdle { status.value = CompanionIncomingAnalysis.UNAVAILABLE }
         waitFor(CompanionIncomingAnalysis.UNAVAILABLE.label)

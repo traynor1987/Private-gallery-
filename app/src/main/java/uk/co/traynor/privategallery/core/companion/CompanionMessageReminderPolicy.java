@@ -44,6 +44,10 @@ public final class CompanionMessageReminderPolicy {
         "^(?:(?:could|can|would) you(?: please)? |please |remember to |remind me to )"
             + "(" + ACTION + ") ([\\p{L}\\p{M}\\p{N} ’'\\-]{1,160})[?.!]?$",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern DATED_REQUEST = Pattern.compile(
+        "^(?:(?:could|can|would) you(?: please)? |please |remember to |remind me to )"
+            + "(" + ACTION + ") ([\\p{L}\\p{M}\\p{N} ’'\\-]{1,120} (?:today|tomorrow) at (?:[01][0-9]|2[0-3]):[0-5][0-9])[?.!]?$",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern MULTI_OR_NEGATED = Pattern.compile(
         "(?:\\b(?:and then|or else|then|unless|don't|do not|never|not)\\b|https?|www|\\band " + ACTION + " )",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -92,7 +96,10 @@ public final class CompanionMessageReminderPolicy {
         String message = raw.trim();
         if (MULTI_OR_NEGATED.matcher(message).find()) return Optional.empty();
         var matcher = REQUEST.matcher(message);
-        if (!matcher.matches()) return Optional.empty();
+        if (!matcher.matches()) {
+            matcher = DATED_REQUEST.matcher(message);
+            if (!matcher.matches()) return Optional.empty();
+        }
         String object = matcher.group(2).stripTrailing();
         // A verb followed only by punctuation or whitespace is not a useful draft.
         if (object.codePoints().noneMatch(Character::isLetterOrDigit)) return Optional.empty();

@@ -73,6 +73,7 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
+import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
@@ -1569,15 +1570,15 @@ class GuardianInboxActivity : ComponentActivity() {
                                     },
                                     loadConversationEvidence = { ids, stillSelected ->
                                         val current = thread
-                                        if (current == null || ids.isEmpty() || !current.sourceIds.containsAll(ids)) emptyMap()
+                                        if (current == null || ids.isEmpty() || !current.sourceIds.containsAll(ids)) null
                                         else withContext(Dispatchers.IO) {
                                             val job = kotlinx.coroutines.currentCoroutineContext()[Job]
                                             fun authorized() = job?.isActive == true && stillSelected() &&
                                                 companionReminderAuthority() && canUseWhatsUpNova(current, withExcerpts = true)
-                                            if (!authorized()) emptyMap() else runCatching {
+                                            if (!authorized()) null else runCatching {
                                                 GuardianCaptureStore(applicationContext).conversationMessageEvidence(
                                                     ids, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext), ::authorized)
-                                            }.getOrDefault(emptyMap()).takeIf { authorized() }.orEmpty()
+                                            }.getOrNull().takeIf { authorized() }
                                         }
                                     },
                                     remoteMessageReview = RemoteMessageReviewActions(
@@ -1772,6 +1773,10 @@ class GuardianInboxActivity : ComponentActivity() {
             open = { suggestion, stillSelected ->
                 current() && stillSelected() &&
                     openApprovedCompanionReminder(this, suggestion) { current() && stillSelected() }
+            },
+            openScheduled = { draft, stillSelected ->
+                current() && stillSelected() &&
+                    openCompanionScheduledReminder(this, draft) { current() && stillSelected() }
             },
         )
     }
@@ -1988,7 +1993,7 @@ class GuardianInboxActivity : ComponentActivity() {
             val candidate = store.messageAnalysisCandidates(scope, choice, setOf(id), days, guardianInboxClock(ctx),
                 ::authorized, incomingOnly = false, ownerHistoryProtected = includeProtected).singleOrNull() ?: return@runCatching ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.NOT_ELIGIBLE)
             GuardianMessageAnalysisDispatcher(store).dispatchDetailed(scope, candidate.conversationId, candidate.captureId, days,
-                clock = { guardianInboxClock(ctx) }, ownerAuthorized = ::authorized, currentConnection = ::remoteMessageConnection, ownerHistoryProtected = includeProtected)
+                clock = { guardianInboxClock(ctx) }, ownerAuthorized = ::authorized, currentConnection = ::remoteMessageConnection, ownerHistoryProtected = includeProtected, automaticFutureOnly = false)
         }.getOrDefault(ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.UNAVAILABLE))
     }
 

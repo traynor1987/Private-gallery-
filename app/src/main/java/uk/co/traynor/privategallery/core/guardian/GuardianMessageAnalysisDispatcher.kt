@@ -28,7 +28,8 @@ internal class GuardianMessageAnalysisDispatcher(
         ownerAuthorized: () -> Boolean,
         currentConnection: () -> Pair<NovaBrainConfiguration, AssistantProviderChoice>?,
         ownerHistoryProtected: Boolean = false,
-    ): ScopedMessageDispatchOutcome = dispatchDetailed(scope, conversationId, captureId, days, clock, ownerAuthorized, currentConnection, ownerHistoryProtected).outcome
+        automaticFutureOnly: Boolean = true,
+    ): ScopedMessageDispatchOutcome = dispatchDetailed(scope, conversationId, captureId, days, clock, ownerAuthorized, currentConnection, ownerHistoryProtected, automaticFutureOnly).outcome
 
 
     fun dispatchDetailed(
@@ -40,6 +41,7 @@ internal class GuardianMessageAnalysisDispatcher(
         ownerAuthorized: () -> Boolean,
         currentConnection: () -> Pair<NovaBrainConfiguration, AssistantProviderChoice>?,
         ownerHistoryProtected: Boolean = false,
+        automaticFutureOnly: Boolean = true,
     ): ScopedMessageDispatchResult {
         var attemptedReservation = false
         return try {
@@ -49,10 +51,10 @@ internal class GuardianMessageAnalysisDispatcher(
             val requestId = UUID.randomUUID().toString()
             val message = store.messageAnalysisBody(scope, choice, conversationId, captureId,
                 requestId, days, clock(), ::authorized, ownerHistoryProtected) ?: return ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.NOT_ELIGIBLE)
-            val previous = store.messageAnalysisContext(scope, choice, conversationId, captureId, days, clock(), ::authorized, ownerHistoryProtected) ?: return ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.NOT_ELIGIBLE)
+            val previous = store.messageAnalysisContext(scope, choice, conversationId, captureId, days, clock(), ::authorized, ownerHistoryProtected, automaticFutureOnly) ?: return ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.NOT_ELIGIBLE)
             fun permitted() = store.messageAnalysisBody(scope, choice, conversationId, captureId,
                 requestId, days, clock(), ::authorized, ownerHistoryProtected) == message &&
-                store.messageAnalysisContext(scope, choice, conversationId, captureId, days, clock(), ::authorized, ownerHistoryProtected) == previous
+                store.messageAnalysisContext(scope, choice, conversationId, captureId, days, clock(), ::authorized, ownerHistoryProtected, automaticFutureOnly) == previous
             val reply = client.analyze(configuration, choice, scope, conversationId, message, requestId,
                 permission = ::permitted, reserve = { amount ->
                     // If the archive write itself throws, its durable outcome may be unknown.

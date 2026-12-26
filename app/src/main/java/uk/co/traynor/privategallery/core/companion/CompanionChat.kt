@@ -40,7 +40,7 @@ internal class CompanionChat(
     data class State(
         val exchanges: List<IntelligenceExchange> = emptyList(),
         val review: Review? = null,
-        val reminder: CompanionMessageReminderPolicy.Suggestion? = null,
+        val reminder: CompanionReminderDraft? = null,
         val busy: Boolean = false,
         val memoryReady: Boolean = false,
         val memorySaving: Boolean = false,
@@ -150,10 +150,14 @@ internal class CompanionChat(
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
         state.value = state.value.copy(reminder = null)
-        val reminder = CompanionMessageReminderPolicy.suggestFloatingOwnerInput(active(), true) { text }.orElse(null)
+        val reminder = CompanionReminderDraft.fromOwnerText(text)
         if (reminder != null) {
-            append(IntelligenceExchange(text, "I found a possible reminder: ${reminder.excerpt()}. Want to choose when it is due?"))
+            append(IntelligenceExchange(text, "I can remind you to ${reminder.title}. Review the date and time below before confirming."))
             state.value = state.value.copy(reminder = reminder)
+            return
+        }
+        if (text.startsWith("remind me to ", ignoreCase = true)) {
+            append(IntelligenceExchange(text, "Please give me one clear reminder, optionally with today or tomorrow at HH:MM. Nothing was saved."))
             return
         }
         // Treat an ordinary greeting as conversation, not a request to open a workspace.
@@ -246,6 +250,10 @@ internal class CompanionChat(
         operation?.cancel()
         operation = null
         state.value = state.value.copy(busy = false)
+    }
+    fun newReminder() {
+        if (active() && state.value.memoryReady && !state.value.busy && !state.value.memorySaving && state.value.review == null)
+            state.value = state.value.copy(reminder = CompanionReminderDraft("", null, null))
     }
     fun clearReminder() { state.value = state.value.copy(reminder = null) }
     fun retire() {

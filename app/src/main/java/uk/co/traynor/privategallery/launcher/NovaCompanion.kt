@@ -71,7 +71,8 @@ import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionChat
 import uk.co.traynor.privategallery.core.companion.CompanionVoiceInput
 import uk.co.traynor.privategallery.core.companion.companionChatAuthority
-import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
+import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 
@@ -487,16 +488,17 @@ private fun FloatingCompanionConversation(
         Text("You: ${exchange.question}", style = MaterialTheme.typography.bodySmall)
         Text("Nova: ${exchange.answer}", style = MaterialTheme.typography.bodyMedium)
     }
-    state.reminder?.let { suggestion ->
-        OutlinedButton(onClick = {
-            if (chat.active() && openApprovedCompanionReminder(context, suggestion) {
-                chat.active() && chat.current.value.reminder === suggestion
-            }) {
-                chat.clearReminder()
-                onTransferred()
+    if (state.reminder == null) TextButton(enabled = canEnter(), onClick = chat::newReminder,
+        modifier = Modifier.testTag("companion-create-reminder")) { Text("Create reminder here") }
+    state.reminder?.let { draft ->
+        CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
+            chat.current.value.reminder === draft }, onConfirm = { exact ->
+            val opened = openCompanionScheduledReminder(context, exact) {
+                chat.active() && !chat.current.value.memorySaving && chat.current.value.reminder === draft
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Review & save reminder") }
-        TextButton(onClick = chat::clearReminder) { Text("Dismiss reminder") }
+            if (opened) { chat.clearReminder(); onTransferred() }
+            opened
+        }, cancel = chat::clearReminder)
     }
     state.review?.let { review ->
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
@@ -533,3 +535,42 @@ private fun FloatingCompanionConversation(
     }, modifier = Modifier.fillMaxWidth().testTag("companion-chat-send")) { Text("Ask Nova") }
 }
 
+
+
+/** Owner can edit the exact reminder inside Companion before authorizing a real
+ * Primary task. No source body, date inference on save, or authority in this form. */
+@Composable
+internal fun CompanionScheduleForm(
+    draft: CompanionReminderDraft,
+    canConfirm: () -> Boolean,
+    onConfirm: (CompanionReminderDraft) -> Boolean,
+    cancel: () -> Unit,
+) {
+    androidx.compose.runtime.key(draft) {
+        var title by remember { mutableStateOf(draft.title) }
+        var date by remember { mutableStateOf(draft.date?.toString().orEmpty()) }
+        var time by remember { mutableStateOf(draft.time?.toString().orEmpty()) }
+        var failure by remember { mutableStateOf(false) }
+        val exact = CompanionReminderDraft.confirmed(title, date, time)
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().testTag("companion-schedule-form")) {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Confirm reminder", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(title, { if (canConfirm()) title = it.take(200) }, label = { Text("Title") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("companion-reminder-title"))
+                OutlinedTextField(date, { if (canConfirm()) date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("companion-reminder-date"))
+                OutlinedTextField(time, { if (canConfirm()) time = it.take(5) }, label = { Text("Time (HH:MM)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("companion-reminder-time"))
+                Text("Nothing saved yet. Confirm these exact details, then unlock Primary to create the reminder.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (exact == null) Text("Choose an unambiguous future date and time.", style = MaterialTheme.typography.bodySmall)
+                if (failure) Text("Could not open secure confirmation. Nothing was saved.", style = MaterialTheme.typography.bodySmall)
+                Button(enabled = exact != null && canConfirm(), onClick = {
+                    val fresh = CompanionReminderDraft.confirmed(title, date, time)
+                    if (fresh != null && canConfirm()) failure = !onConfirm(fresh)
+                }, modifier = Modifier.fillMaxWidth().testTag("companion-confirm-reminder")) { Text("Confirm & unlock to save") }
+                TextButton(onClick = cancel) { Text("Cancel reminder") }
+            }
+        }
+    }
+}

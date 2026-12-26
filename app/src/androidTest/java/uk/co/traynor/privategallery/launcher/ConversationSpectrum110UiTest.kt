@@ -22,12 +22,16 @@ class ConversationSpectrum110UiTest {
         val unassessed = GuardianInboxRow("one", 0L, GuardianInboxSection.PENDING, 0L)
         val rows = mutableStateOf(listOf(unassessed))
         val cloud = mutableStateOf(emptyMap<String, ConversationMessageEvidence>())
-        compose.setContent { MaterialTheme { ConversationConcernMeter(rows.value, cloud.value) } }
+        val checked = mutableStateOf(false)
+        compose.setContent { MaterialTheme { ConversationConcernMeter(rows.value, if (checked.value) cloud.value else emptyMap(), checked.value) } }
         for (name in listOf("Empathetic", "Neutral", "Harmful")) compose.onNodeWithText(name).assertIsDisplayed()
         fun description(value: String) {
             compose.onNodeWithTag("whats-up-conversation-spectrum").assertIsDisplayed()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value))
         }
+        description("AI evidence unavailable or checking · local evidence only")
+        compose.onNodeWithText("AI assessment not verified").assertIsDisplayed()
+        compose.runOnIdle { checked.value = true }
         description("Not analysed")
         compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL)) }
         description("Neutral analysed evidence, no concern points")
@@ -43,6 +47,10 @@ class ConversationSpectrum110UiTest {
             rows.value = rows.value + (1..1700).map { unassessed.copy(id = "normal-$it") }
             cloud.value = cloud.value + (1..1700).associate { "normal-$it" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL) }
         }
+        description("75 accumulated concern points")
+        compose.runOnIdle { checked.value = false }
+        description("AI evidence unavailable or checking · local evidence only")
+        compose.runOnIdle { checked.value = true }
         description("75 accumulated concern points")
     }
 }
