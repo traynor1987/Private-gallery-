@@ -1,12 +1,12 @@
-name: NovaOS 109 protected shard 2 recovery (review only)
+name: NovaOS 109 protected shard 2 recovery V2 (review only)
 on:
   push:
-    branches: [review/novaos109-shard2-recovery-v1]
+    branches: [review/novaos109-shard2-recovery-v2]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: novaos109-shard2-recovery-v1
+  group: novaos109-shard2-recovery-v2
   cancel-in-progress: false
 jobs:
   shard:
@@ -15,13 +15,14 @@ jobs:
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
           github.actor_id == '16270479' && github.event.created && !github.event.deleted &&
           !github.event.forced && github.run_attempt == '1' &&
-          github.ref == 'refs/heads/review/novaos109-shard2-recovery-v1' }}
+          github.ref == 'refs/heads/review/novaos109-shard2-recovery-v2' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     env:
       NOVAOS_SECURITY_SHARD: '2'
       NOVAOS99_ORIGIN_RECEIPTS: 'true'
       PYTHONDONTWRITEBYTECODE: '1'
+      EVIDENCE179_MODEL_CACHE: ${{ github.workspace }}/frozen/app/build/security-inputs/app/build/generated/evidence179Assets/tessdata/eng.traineddata
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false, fetch-depth: 0}
@@ -93,7 +94,7 @@ jobs:
       - name: Retain recovery-only evidence for independent admission
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: novaos109-shard2-recovery-v1-review-only
+          name: novaos109-shard2-recovery-v2-review-only
           path: |
             frozen/app/build/security-shard-evidence/
             frozen/app/build/novaos109-recovery-review/recovery-review.json
@@ -104,7 +105,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: novaos109-shard2-recovery-v1-failure-only
+          name: novaos109-shard2-recovery-v2-failure-only
           path: |
             frozen/app/build/full99/
             frozen/app/build/hidden-space/routes/

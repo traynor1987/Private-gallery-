@@ -3,7 +3,7 @@ set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true ]]
 full_driver=false
-if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos109-shard2-recovery-v1 ||
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos109-shard2-recovery-v2 ||
       "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v11 ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ||
       "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||

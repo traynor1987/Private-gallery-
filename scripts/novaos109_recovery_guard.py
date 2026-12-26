@@ -11,7 +11,7 @@ import sys
 REPO = "traynor1987/Private-gallery-"
 REPO_ID = 1374324372
 OWNER = 16270479
-BRANCH = "refs/heads/review/novaos109-shard2-recovery-v1"
+BRANCH = "refs/heads/review/novaos109-shard2-recovery-v2"
 WORKFLOW = ".github/workflows/novaos109-shard2-recovery.yml"
 SOURCE = "f1f04ebbefd8f55f188da3b78431fcec9de6f2ce"
 TREE = "d2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834"
@@ -20,14 +20,18 @@ PLAN = "34dbd577ec01d3889893484cf8bcea84fb534d06ae58c5a876386b43369f9936"
 APK = "cfdfd79b6407818da1991a9796812f78ea6b9f4b72be795b62a8a35d6049decb"
 TEST = "2e4b208d2c37b3896ff9dfa1702356efec25dcd964dfff4173aba123abcfc80e"
 TOOLCHAIN = "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69"
+OCR_MODEL = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+OCR_BYTES = 4113088
 FILES = {
     "scripts/ci_emulator_storage.py", "scripts/ci_onion_probe.py",
     "scripts/novaos_security_shard_evidence.py", "scripts/novaos_security_shard_runtime.py",
     "scripts/run_hidden_space_routes.sh", "scripts/run_novaos_security_connected.sh",
     "scripts/verify_novaos_fixture_context.sh", "scripts/verify_novaos_security_context.sh",
+    "scripts/setup_hidden_vpn_fixture1762.sh", "scripts/cleanup_hidden_vpn_fixture1762.sh",
 }
 OVERLAYS = Path("scripts/novaos109_recovery_overlays")
 STAGE = Path("app/build/security-inputs")
+MODEL_CACHE = STAGE / "app/build/generated/evidence179Assets/tessdata/eng.traineddata"
 ADMISSION = Path("app/build/novaos109-recovery-admission.json")
 
 
@@ -95,6 +99,8 @@ def validate_checkout(controller, frozen, env, event, *, applied):
             "Changed controller checkout")
     require(git(frozen, "rev-parse", "HEAD", "HEAD^{tree}").decode().splitlines() == [SOURCE, TREE],
             "Changed frozen source or tree")
+    require(env.get("EVIDENCE179_MODEL_CACHE") == str(frozen / MODEL_CACHE),
+            "Recovery OCR cache must point to the authenticated original model")
     records = manifest(controller)
     require(paths(git(frozen, "diff", "--name-only", "-z", "HEAD", "--")) == (FILES if applied else set())
             and not git(frozen, "ls-files", "--others", "--exclude-standard", "-z"),
@@ -110,6 +116,8 @@ def admit_inputs(frozen, execution):
     require(receipt["recovery"] == execution and receipt["origin_plan_sha256"] == PLAN
             and receipt["validated_original_shards"] == [1,3,4,5,6,7,8],
             "Recovery input admission identity mismatch")
+    require((frozen / MODEL_CACHE).stat().st_size == OCR_BYTES
+            and digest(frozen / MODEL_CACHE) == OCR_MODEL, "Changed authenticated OCR model")
     for path, expected in ((STAGE / "plan.json", PLAN),
                            (Path("app/build/outputs/apk/debug/app-debug.apk"), APK),
                            (Path("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"), TEST),
@@ -117,8 +125,14 @@ def admit_inputs(frozen, execution):
         require(digest(frozen / path) == expected, f"Changed recovered input: {path}")
 
 
+def fixture_evidence_path(frozen):
+    target = frozen / "app/build/hidden-vpn1762"
+    require(target.resolve() == target, "Fixture evidence path is a symlink")
+    return target
+
+
 def main():
-    require(len(sys.argv) == 2 and sys.argv[1] in {"apply", "pre-input", "check"}, "Invalid recovery guard operation")
+    require(len(sys.argv) == 2 and sys.argv[1] in {"apply", "pre-input", "check", "fixture-evidence"}, "Invalid recovery guard operation")
     controller = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
     frozen = Path.cwd().resolve()
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -130,8 +144,10 @@ def main():
             require(target.resolve() == target, "Overlay target symlink")
             shutil.copyfile(controller / OVERLAYS / Path(name).name, target)
         validate_checkout(controller, frozen, os.environ, event, applied=True)
-    elif mode == "check":
+    elif mode in {"check", "fixture-evidence"}:
         admit_inputs(frozen, execution)
+        if mode == "fixture-evidence":
+            print(fixture_evidence_path(frozen))
 
 
 if __name__ == "__main__":

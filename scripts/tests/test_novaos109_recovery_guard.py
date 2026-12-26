@@ -42,11 +42,12 @@ class RecoveryGuard(unittest.TestCase):
             root=Path(tmp)
             mapping={g.STAGE/"plan.json":"PLAN",Path("app/build/outputs/apk/debug/app-debug.apk"):"APK",
               Path("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"):"TEST",
-              Path("app/build/full99/toolchain.json"):"TOOLCHAIN"}
+              Path("app/build/full99/toolchain.json"):"TOOLCHAIN",g.MODEL_CACHE:"OCR_MODEL"}
             pins={}
             for path,name in mapping.items():
                 full=root/path; full.parent.mkdir(parents=True,exist_ok=True);full.write_bytes(name.encode())
                 pins[name]=hashlib.sha256(name.encode()).hexdigest()
+            pins["OCR_BYTES"]=len(b"OCR_MODEL")
             (root/g.ADMISSION).write_text(json.dumps({"recovery":exe,"origin_plan_sha256":pins["PLAN"],
                 "validated_original_shards":[1,3,4,5,6,7,8]}))
             with patch.multiple(g,**pins):
@@ -56,6 +57,16 @@ class RecoveryGuard(unittest.TestCase):
                     with self.subTest(path=path),self.assertRaises(ValueError):g.admit_inputs(root,exe)
                     full.write_bytes(name.encode())
                 with self.assertRaises(ValueError):g.admit_inputs(root,dict(exe,run_id=2))
+
+    def test_fixture_evidence_is_frozen_and_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            frozen=Path(tmp)/"frozen"
+            frozen.mkdir()
+            expected=frozen/"app/build/hidden-vpn1762"
+            self.assertEqual(g.fixture_evidence_path(frozen),expected)
+            expected.parent.mkdir(parents=True)
+            expected.symlink_to(Path(tmp)/"elsewhere",target_is_directory=True)
+            with self.assertRaises(ValueError):g.fixture_evidence_path(frozen)
 
 
 if __name__=="__main__":unittest.main()
