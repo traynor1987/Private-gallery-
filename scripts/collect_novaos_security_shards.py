@@ -18,6 +18,8 @@ from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
 from novaos_build102_scope import authenticate_scope
+import novaos_build106_scope as build106_scope
+from novaos_release_dispatch import owner
 from novaos_security_companions import JOBS as COMPANION_JOBS
 import novaos_security_shard_evidence as evidence
 from novaos_security_shard_runtime import (
@@ -86,10 +88,31 @@ PREPARE_STEPS = {"Require verified focused preview", "Build and check exact-sour
                  "Verify and plan shared security inputs", PREPARE_UPLOAD}
 BUILD103_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview103.CAPTURES, *preview103.ADDITIONAL_CAPTURES)}
 BUILD104_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview104.CAPTURES, *preview104.ADDITIONAL_CAPTURES)}
+BUILD106_SCOPE_STEP = "Verify the exact Build 106 protected scope"
+BUILD106_FOCUSED_RUN = 50308301793
+BUILD106_FOCUSED_WORKFLOW = 453677659
+BUILD106_PREVIEW_UPLOAD = "Retain focused verification and Android images"
+BUILD106_RELEASE_UPLOAD = "Retain developer release lint and unsigned preview"
+BUILD106_PREVIEW_ARTIFACT = ("novaos-build105-focused-evidence", 17235046365,
+                            "ee662ece926107331b51a9471fc1e170b98086254ea08ead639f0808da2bbd46")
+BUILD106_RELEASE_ARTIFACT = ("novaos-build106-unsigned-developer-preview", 17232900843,
+                            "1c6ff7dd9a185bd4d624086e6a526c75be01ad9e0e3605c851ae1f5dcbde0acc")
 BUILD104_SCOPE_STEP = "Verify the exact Build 104 protected scope"
 BUILD103_SCOPE_STEP = "Verify the exact Build 103 protected scope"
 BUILD102_SCOPE_STEP = "Verify the exact Build 102 protected scope"
 DOWNLOAD_LIMIT = 256 << 20
+# V23's exact model-bearing preparation archive was 275,895,793 bytes
+# (run 51087089153, artifact 17560539777). Preserve a bounded allowance
+# for Build 109 shared preparation only, not previews or shard outputs.
+BUILD109_PREPARE_DOWNLOAD_LIMIT = 320 << 20
+
+
+def artifact_download_limit(run, job, name, upload):
+    if (run.get("head_branch") == evidence.BUILD109_BRANCH
+            and job.get("name") == PREPARE_JOB
+            and name == PREPARE_ARTIFACT and upload == PREPARE_UPLOAD):
+        return BUILD109_PREPARE_DOWNLOAD_LIMIT
+    return DOWNLOAD_LIMIT
 
 
 def positive_env(name):
@@ -163,14 +186,15 @@ def artifact_for(catalog, name):
 
 
 def authenticate_artifact(api, run, job, observed, name, upload):
+    limit = artifact_download_limit(run, job, name, upload)
     row = api.get(f"actions/artifacts/{observed['id']}")
     meta_fields = ("id", "name", "size_in_bytes", "digest", "expired", "created_at")
     require(all(row.get(field) == observed.get(field) for field in meta_fields)
             and positive_int(row.get("id")) and positive_int(row.get("size_in_bytes"))
             and row["name"] == name and row["expired"] is False
             and re.fullmatch(r"sha256:[a-f0-9]{64}", row.get("digest") or "")
-            and row["size_in_bytes"] <= DOWNLOAD_LIMIT,
-            f"Artifact metadata differs or has expired: {name}")
+            and row["size_in_bytes"] <= limit,
+            f"Artifact metadata differs, is oversized or has expired: {name}")
     owner = row["workflow_run"]
     require(owner["id"] == run["id"] and owner["head_sha"] == run["head_sha"]
             and owner["head_branch"] == run["head_branch"]
@@ -184,7 +208,7 @@ def authenticate_artifact(api, run, job, observed, name, upload):
     pin = ArtifactPin(run["id"], job["run_attempt"], job["id"], row["id"], row["digest"].split(":")[1])
     log = api.download(f"actions/jobs/{job['id']}/logs", limit=64 << 20).decode()
     verify_upload_log(job, log, upload, name, pin, row["size_in_bytes"])
-    payload = api.download(f"actions/artifacts/{row['id']}/zip", limit=DOWNLOAD_LIMIT)
+    payload = api.download(f"actions/artifacts/{row['id']}/zip", limit=row["size_in_bytes"])
     require(len(payload) == row["size_in_bytes"] and sha256(payload).hexdigest() == pin.sha256,
             f"Downloaded artifact bytes differ from the authenticated job: {name}")
     return payload, pin
@@ -304,10 +328,91 @@ def preview(api, source, tree, *, build=101):
             "artifact_digest": row_digest(pin), "screenshots": read_preview(payload, source, tree, build=build)}
 
 
+def verify_build106_preview(payload):
+    with ZipFile(BytesIO(payload)) as archive, TemporaryDirectory(prefix="novaos106-focused-") as temp:
+        logs = {"instrumentation.log": "OK (94 tests)"}
+        logs.update({f"sms-role-{phase}.log": "OK (1 test)" for phase in ("before", "chooser", "held", "after")})
+        for name, expected in logs.items():
+            lines = archive.read(f"build105-focused/{name}").decode().splitlines()
+            require([line for line in lines if line.startswith("OK (")] == [expected]
+                    and not any(re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: -[1-4]", line) for line in lines),
+                    f"Incomplete Build 106 instrumentation receipt: {name}")
+        reports = sorted(name for name in archive.namelist()
+                         if re.fullmatch(r"test-results/testDebugUnitTest/TEST-[^/]+[.]xml", name))
+        require(len(reports) == len(set(reports)) > 0, "Missing or duplicate Build 106 JVM reports")
+        for index, name in enumerate(reports):
+            (Path(temp) / f"TEST-{index}.xml").write_bytes(archive.read(name))
+        require(len(xml_cases(Path(temp))) == 212, "Unexpected Build 106 focused JVM inventory")
+
+
+def verify_build106_release_preview(payload):
+    with ZipFile(BytesIO(payload)) as archive:
+        source = archive.read("git-source.txt").decode().splitlines()
+        require(source == [build106_scope.PRODUCT, build106_scope.PRODUCT_TREE],
+                "Build 106 release preview source differs from the accepted product")
+        lint = archive.read("lint-results-release.txt").decode().splitlines()
+        require(lint[-1] == "0 errors, 367 warnings, 1 hint", "Unexpected exact-source release lint result")
+        receipt = archive.read("unsigned-apk.sha256").decode().split()
+        digest = sha256()
+        with archive.open("app-release-unsigned.apk") as apk:
+            while block := apk.read(1 << 20):
+                digest.update(block)
+        require(len(receipt) == 2 and Path(receipt[1]).name == "app-release-unsigned.apk"
+                and receipt[0] == digest.hexdigest(), "Build 106 unsigned APK digest differs from its receipt")
+        badging = archive.read("apk-badging.txt").decode().splitlines()
+        require(badging[0].startswith("package: name='uk.co.traynor.privategallery' versionCode='106' versionName='2.5.0'")
+                and "targetSdkVersion:'37'" in badging and "application-debuggable" not in badging,
+                "Build 106 unsigned release package identity is invalid")
+        return digest.hexdigest()
+
+
+def preview106(api):
+    run = owner_run(api, BUILD106_FOCUSED_RUN, build106_scope.PRODUCT, build106_scope.PRODUCT_TREE,
+                    "development/novaos-build106", ".github/workflows/novaos-build105-focused.yml",
+                    completed=True)
+    require(run["workflow_id"] == BUILD106_FOCUSED_WORKFLOW and run["run_attempt"] == 1,
+            "Unexpected exact-source Build 106 focused workflow or attempt")
+    rows = jobs(api, run, 1)["jobs"]
+    catalog = pages(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
+
+    def authenticate(job_name, steps, job_id, artifact, upload):
+        job = successful(rows, job_name, steps | {upload})
+        name, artifact_id, digest = artifact
+        observed = artifact_for(catalog, name)
+        require(job["id"] == job_id and observed["id"] == artifact_id and observed["digest"] == "sha256:" + digest,
+                f"Build 106 review evidence differs from the verified job or artifact: {name}")
+        return authenticate_artifact(api, run, job, observed, name, upload)
+
+    payload, focused = authenticate("preview", {"Prepare pinned Android 17 preview inputs",
+        "Run early lint, build debug packages and run focused JVM tests",
+        "Run Android regressions and capture fictional previews"}, 155179703419,
+        BUILD106_PREVIEW_ARTIFACT, BUILD106_PREVIEW_UPLOAD)
+    verify_build106_preview(payload)
+    payload, release = authenticate("release-preview", {"Prepare pinned Android 17 release-variant inputs",
+        "Lint release and assemble an unsigned developer APK"}, 155179703956,
+        BUILD106_RELEASE_ARTIFACT, BUILD106_RELEASE_UPLOAD)
+    apk_digest = verify_build106_release_preview(payload)
+    require(api.get(f"actions/runs/{run['id']}") == run, "Build 106 focused verification changed during authentication")
+    return {"source": build106_scope.PRODUCT, "tree": build106_scope.PRODUCT_TREE, "run_id": run["id"],
+            "focused": {"job_id": focused.job, "artifact_id": focused.artifact, "artifact_digest": row_digest(focused),
+                        "android_cases": 94, "sms_role_phases": 4, "jvm_cases": 212},
+            "unsigned_release": {"job_id": release.job, "artifact_id": release.artifact,
+                                 "artifact_digest": row_digest(release), "apk_sha256": apk_digest}}
+
+
 def prerequisite(api, run, source, tree, build):
     if build == 101:
         return preview(api, source, tree, build=build)
     event = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))
+    if build == 106:
+        scope = build106_scope.authenticate_scope(api, Path.cwd(), run, source, tree, event)
+        return {**preview106(api), "protected_scope": scope}
+    if build == 109:
+        import novaos_build109_scope as scope109
+        from novaos_build109_prerequisites import authenticate_precertification
+        import sys
+        scope, local = scope109.authenticate_scope(api, Path.cwd(), run, source, tree, event)
+        return authenticate_precertification(api, sys.modules[__name__], owner, Path.cwd(), scope, local)
     scope = authenticate_scope(api, Path.cwd(), run, source, tree, event, build=build)
     return {**preview(api, source, tree, build=build), "protected_scope": scope}
 
@@ -317,12 +422,20 @@ def row_digest(pin):
 
 
 def receive_prepare(api, run, source, tree, first_attempt, catalog):
-    scope_steps = {102: {BUILD102_SCOPE_STEP}, 103: {BUILD103_SCOPE_STEP}, 104: {BUILD104_SCOPE_STEP}}
+    scope_steps = {102: {BUILD102_SCOPE_STEP}, 103: {BUILD103_SCOPE_STEP}, 104: {BUILD104_SCOPE_STEP}, 106: {BUILD106_SCOPE_STEP},
+                   109: {"Verify the exact Build 109 protected scope",
+                         "Prepare exact admitted model and runtime inputs",
+                         "Verify retained exact Build 109 case and fixture inventory"}}
     steps = PREPARE_STEPS | scope_steps.get(evidence.SECURITY_BUILDS[run["head_branch"]], set())
     job = successful(first_attempt["jobs"], PREPARE_JOB, steps)
     observed = artifact_for(catalog, PREPARE_ARTIFACT)
     payload, pin = authenticate_artifact(api, run, job, observed, PREPARE_ARTIFACT, PREPARE_UPLOAD)
+    if evidence.SECURITY_BUILDS[run["head_branch"]] == 109:
+        STAGE.parent.mkdir(parents=True, exist_ok=True)
     shared = evidence.read_archive(payload, observed, STAGE)
+    if evidence.SECURITY_BUILDS[run["head_branch"]] == 109:
+        require(read_json(STAGE / OUT / "focused-preview.json") ==
+                prerequisite(api, run, source, tree, 109), "Build 109 recipients must independently authenticate preview")
     verify_apk_metadata(STAGE)
     verify_compose_seed(STAGE / "novaos100-compose-seed")
     plan = plan_directory(STAGE, source, tree, str(run["id"]))
@@ -331,6 +444,21 @@ def receive_prepare(api, run, source, tree, first_attempt, catalog):
             and all(shared.get(key) == plan[key] for key in BINDINGS)
             and read_json(STAGE / "plan.json") == plan, "Shared plan differs from its verified inputs")
     return plan, job, pin
+
+
+def require_recipient_probe(api, run, first, catalog, plan):
+    from novaos107_recipient_probe import ARTIFACT, NAME, UPLOAD, verify_report
+    job = successful(first["jobs"], "Focused authenticated APK recipient diagnostic",
+                     {"Verify shared security inputs", "Run focused recipient diagnostic",
+                      "Remove disposable security fixtures", NAME, UPLOAD})
+    observed = artifact_for(catalog, ARTIFACT)
+    payload, _ = authenticate_artifact(api, run, job, observed, ARTIFACT, UPLOAD)
+    with TemporaryDirectory(prefix="nova107-recipient-") as tmp:
+        path = Path(tmp) / "proof"
+        receipt = evidence.read_archive(payload, observed, path)
+        expected = verify_report(path, plan)
+        require({k: v for k, v in receipt.items() if k != "files"} == expected,
+                "Focused recipient proof differs from authenticated actual test reports")
 
 
 def authorized_retry(api, run):
@@ -376,10 +504,12 @@ def aggregate(api, run, source, tree, first, catalog):
     attempts = evidence.original_attempt_jobs(run, attempts)
     require(all(row["name"] != PREPARE_JOB for attempt, page in attempts.items() if attempt > 1 for row in page["jobs"]),
             "Shared inputs must come from the original preparation job")
-    plan, producer, pin = receive_prepare(api, run, source, tree, first, catalog)
     branch = run["head_branch"]
     build = evidence.SECURITY_BUILDS[branch]
     focused = prerequisite(api, run, source, tree, build)
+    plan, producer, pin = receive_prepare(api, run, source, tree, first, catalog)
+    if build == 109:
+        require_recipient_probe(api, run, first, catalog, plan)
     require(read_json(STAGE / OUT / "focused-preview.json") == focused,
             "The shared inputs used a different focused preview")
     latest = evidence.latest_jobs(run, attempts)
@@ -420,6 +550,17 @@ def aggregate(api, run, source, tree, first, catalog):
         require(result["android_cases"] >= android_floor and result["jvm_cases"] >= jvm_floor,
                 f"Build {build} security suite fell below the required identity floor")
         result["scope_sha256"] = plan["scope_sha256"]
+    if build == 106:
+        require(result["android_cases"] >= 1452 and result["jvm_cases"] >= 927,
+                "Build 106 security suite fell below the inherited and new identity floor")
+        result.update(scope_sha256=plan["scope_sha256"], product_source=plan["product_source"],
+                      product_tree=plan["product_tree"])
+    if build == 109:
+        require(result["android_cases"] >= 1537 and result["jvm_cases"] >= 998,
+                "Build 109 fell below the independently retained V22 identity floor")
+        result.update({key: plan[key] for key in ("scope_sha256", "product_source", "product_tree",
+                                                "model_admission_sha256", "required_inventory_sha256",
+                                                "runtime_aar_sha256", "model_package_receipt_sha256")})
     SUMMARY.mkdir()
     write_json(SUMMARY / "receipt.json", result)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
@@ -438,13 +579,18 @@ def main():
     parser.add_argument("mode", choices=("preview", "shard", "aggregate", *COMPANION_JOBS))
     mode = parser.parse_args().mode
     api = GitHub(os.environ.pop("GH_TOKEN", ""))
-    source, tree, run_text = context("prepare" if mode == "preview" else mode)
+    source, tree, run_text = context("prepare" if mode == "preview" else mode, collector_bootstrap=True)
     branch = os.environ["GITHUB_REF"].removeprefix("refs/heads/")
     build = evidence.SECURITY_BUILDS[branch]
     run = owner_run(api, int(run_text), source, tree, branch, evidence.WORKFLOW_PATH, completed=False)
+    if build in (106, 109):
+        require(owner(run.get("actor")) and owner(run.get("triggering_actor")),
+                "Build 106/109 certification and failed-stage recovery require the authenticated owner")
     if mode == "preview":
         OUT.mkdir(parents=True, exist_ok=True)
         write_json(OUT / "focused-preview.json", prerequisite(api, run, source, tree, build))
+        if build == 109:
+            context("prepare")  # Full local receipt gate after external authentication.
         return
     require(type(run["run_attempt"]) is int and 1 <= run["run_attempt"] <= 51, "Invalid Actions attempt")
     first = jobs(api, run, 1)
@@ -456,8 +602,12 @@ def main():
             authorized_retry(api, run)
         else:
             authorized_companion_retry(api, run, mode)
-        receive_prepare(api, run, source, tree, first, catalog)
+        plan, _, _ = receive_prepare(api, run, source, tree, first, catalog)
+        if build == 109 and os.environ["GITHUB_JOB"] == "shard":
+            require_recipient_probe(api, run, first, catalog, plan)
         materialize_prepare(STAGE)
+        if build == 109:
+            context(mode)  # Full local receipt gate after authenticated materialization.
 
 
 if __name__ == "__main__":
