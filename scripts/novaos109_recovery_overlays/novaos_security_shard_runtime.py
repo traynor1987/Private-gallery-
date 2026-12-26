@@ -34,7 +34,7 @@ MODEL = BUILD / "generated/evidence179Assets/tessdata/eng.traineddata"
 APK_INPUTS = (APP, TEST, APP.with_name("output-metadata.json"), TEST.with_name("output-metadata.json"))
 # The Build 109 clean-source gate rejects all untracked checkout files.
 # Keep transient authenticated evidence under the already ignored build root.
-RECOVERY = os.environ.get("GITHUB_REF") == "refs/heads/review/novaos109-shard2-recovery-v2"
+RECOVERY = os.environ.get("GITHUB_REF") == "refs/heads/review/novaos109-shard2-recovery-v3"
 EVIDENCE_ROOT = BUILD if RECOVERY or SECURITY_BUILDS.get(os.environ.get("GITHUB_REF", "").removeprefix("refs/heads/")) == 109 else Path(".")
 STAGE = EVIDENCE_ROOT / "security-inputs"
 SHARD_EVIDENCE = EVIDENCE_ROOT / "security-shard-evidence"

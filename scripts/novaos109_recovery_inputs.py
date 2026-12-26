@@ -8,6 +8,7 @@ import sys
 import subprocess
 
 import novaos109_recovery_guard as guard
+from novaos109_recovery_retry import retry_read
 
 ROOT = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
 FROZEN = ROOT / "frozen"
@@ -30,6 +31,14 @@ OLD_SHARDS = (1,3,4,5,6,7,8)
 PASSES = Path("app/build/recovery-original-shards")
 REVIEW = Path("app/build/novaos109-recovery-review")
 require = guard.require
+
+
+class RecoveryGitHub(c.GitHub):
+    def request(self, url, limit, *, api=True):
+        # The parent only performs GETs, enforcing the original byte limit,
+        # authorization and redirect policy on every attempt.
+        original = super().request
+        return retry_read(lambda: original(url, limit, api=api))
 
 
 def execution():
@@ -78,7 +87,7 @@ def pinned_artifact(catalog, name, id_, digest):
 
 def prepare():
     exe = execution()
-    api = c.GitHub(os.environ.pop("GH_TOKEN", ""))
+    api = RecoveryGitHub(os.environ.pop("GH_TOKEN", ""))
     verify_current(api, exe)
     origin = verify_origin(api)
     attempts = {i: c.jobs(api, origin, i) for i in range(1, OLD_ATTEMPT+1)}

@@ -1,15 +1,15 @@
 {
   "scripts/ci_emulator_storage.py": {
     "original_sha256": "0b3bebdf97696caa88be3f4a691b95200e9f81217d33cec5f00e47a84ee993a0",
-    "overlay_sha256": "6ba27a7c5eef8af62fc689645b62225d568931df3e9933941a9927826c95f2f0"
+    "overlay_sha256": "1c4ffe38ab254b50056c0118e1353a5bb33637cdb31928b40fa73e218ab0582d"
   },
   "scripts/ci_onion_probe.py": {
     "original_sha256": "8e95f2d52d14c68c95de4af5a7f417fedcae00d6c6b43e7644de9646252c06ee",
-    "overlay_sha256": "85519e155f631d438477b9f11e322f220465776a5227efe344be2eab3edd88c6"
+    "overlay_sha256": "6c09f92eb33ee417e650d15cdc3427a1c670fda683d05e430b4bdc50fbc7e996"
   },
   "scripts/cleanup_hidden_vpn_fixture1762.sh": {
     "original_sha256": "922de6945c71d9749dc04dc4dc59a0e5a418e322d69e432ad8baa2f7b116159a",
-    "overlay_sha256": "5294bb2c5f35a7f8daf913e92d8d85440abcac530798cf97119090beff5a8dea"
+    "overlay_sha256": "a8bc495d90aa5abc6db10c32b8f07fb0bb443fd31400bde0234233df6be70d78"
   },
   "scripts/novaos_security_shard_evidence.py": {
     "original_sha256": "19f21bcb240652bcb7e1ea3bbc4e509995bbc06eae8269fa25189a951e331274",
@@ -17,26 +17,26 @@
   },
   "scripts/novaos_security_shard_runtime.py": {
     "original_sha256": "ce66b73416a4e4d9c9d41a78cee82be146931fe40e647a7a9629469d1fd70d71",
-    "overlay_sha256": "9f97e298cb56a838c86a115d3b4af593f2371f8c9120b8804099a75e737508bf"
+    "overlay_sha256": "8dc6a925f6d2be4f6a37f64e939a0bdc9dc98130d919178350c576b7e23d8efd"
   },
   "scripts/run_hidden_space_routes.sh": {
     "original_sha256": "2475dd40b65b0390488a4b16bffab46f5812f5d4f6b070b52c9ac68e92223567",
-    "overlay_sha256": "13dcda886f58dec3c055cba014832dfa6859ff3e2fcd1af05d97640f9e9bf03a"
+    "overlay_sha256": "6ea0e8deb7512db38d19908d8a4f13aa17fa14ed3e39dfd9b4ceea2df07a18cf"
   },
   "scripts/run_novaos_security_connected.sh": {
     "original_sha256": "226e174062736f435b6090b9ee43f0f90917d11ffc8cc558bdfc70085ac0d48a",
-    "overlay_sha256": "03ac17847c25c4688e1daef2b6903326944c763671229e507403b3badacfcdfa"
+    "overlay_sha256": "e4e00a95f6a096aadf1df8db249d0e0a7760d1804b887b4f3fe45d2662aba708"
   },
   "scripts/setup_hidden_vpn_fixture1762.sh": {
     "original_sha256": "1a06a91ae9c378655b248f5019d7fe66b2407e1e30f8e18dfff10b3074880763",
-    "overlay_sha256": "36a8056540a5ab95683ba1cff9ec6599b8c21ac48f892719ba814d178f8de172"
+    "overlay_sha256": "df807a98738200bcc2aab20da13ea5203e372f7ce989f649dff4dce36c390863"
   },
   "scripts/verify_novaos_fixture_context.sh": {
     "original_sha256": "2f0693481964c2018c79282eab86986b9ea81e05e632045513684e74a8423362",
-    "overlay_sha256": "dfb9bce1416352e3608f69297a490ca687ed2a633a50a1067a81c73d3a57b536"
+    "overlay_sha256": "4d21191baf597ddeb27fe05955a7268d94df232d26d89e744fbe6aa2aebb4504"
   },
   "scripts/verify_novaos_security_context.sh": {
     "original_sha256": "7269197f01bdff811071d554efe28c1f2cbc24c022f1ff16b34f7b8505d6349b",
-    "overlay_sha256": "5525970534cccebb9c94efdac45b2376392b5ff8b0556207adba9f328be08550"
+    "overlay_sha256": "981b4fb259a69eff96852e5650de9720c23006b3fa1dbb6d2474804f7635dfef"
   }
 }

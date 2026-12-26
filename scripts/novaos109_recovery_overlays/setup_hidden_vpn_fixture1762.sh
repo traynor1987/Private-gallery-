@@ -18,7 +18,7 @@ fi
 umask 077
 fixture_root="$RUNNER_TEMP/private-gallery-vpn1762"
 evidence="$GITHUB_WORKSPACE/app/build/hidden-vpn1762"
-if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos109-shard2-recovery-v2 ]]; then
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos109-shard2-recovery-v3 ]]; then
     evidence="$(python3 -B "$GITHUB_WORKSPACE/scripts/novaos109_recovery_guard.py" fixture-evidence)" || exit 1
 fi
 mkdir -p "$fixture_root" "$evidence"

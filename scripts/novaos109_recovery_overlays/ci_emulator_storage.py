@@ -40,7 +40,7 @@ def snapshot(output,avd,budget):
     config=Path.home()/'.android/avd'/f'{avd}.avd/config.ini'
     source=os.environ.get('GITHUB_SHA')
     recovery=None
-    if os.environ.get('GITHUB_REF') == 'refs/heads/review/novaos109-shard2-recovery-v2':
+    if os.environ.get('GITHUB_REF') == 'refs/heads/review/novaos109-shard2-recovery-v3':
         subprocess.run(['bash','scripts/verify_novaos_security_context.sh','shard'],check=True)
         recovery={'workflow_sha':source,'run_id':int(os.environ['GITHUB_RUN_ID'])}
         source=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
