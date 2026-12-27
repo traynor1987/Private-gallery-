@@ -1,0 +1,144 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 110 protected rehearsal unsigned APK preparation
+on:
+  push:
+    branches: [diagnostic/novaos110-protected-rehearsal-app-v4]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: novaos110-protected-rehearsal-app-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  manifest:
+    name: Exact reviewed unsigned production-equivalent package
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos110-protected-rehearsal-app-v4' &&
+          github.run_attempt == '1' &&
+          ((github.event.created && github.event.before == '0000000000000000000000000000000000000000') || (!github.event.created && github.event.before == '04385702c9220b6ef333ff341003dd70897acc33')) &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        run: bash .github/scripts/novaos110_unsigned_production_equivalent.sh guard
+      - name: Authenticate frozen Build 110 aggregate before unsigned preparation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONOPTIMIZE=0
+          dir="$RUNNER_TEMP/nova110-verified-security"
+          mkdir -m 700 "$dir"
+          trap 'rm -rf -- "$dir"' EXIT
+          gh api repos/traynor1987/Private-gallery-/actions/runs/52116542795 > "$dir/run.json"
+          gh api repos/traynor1987/Private-gallery-/actions/jobs/161199896580 > "$dir/job.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17984882157 > "$dir/artifact.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17984882157/zip > "$dir/aggregate.zip"
+          python3 -I -B - "$dir" <<'CHECK110'
+          import hashlib, json, sys, zipfile
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          run,job,art=[json.loads((p/(key+".json")).read_bytes()) for key in ("run","job","artifact")]
+          source="7dd855f0eaa2bb745715afacdb1156d5b557ed7c"
+          branch="review/novaos-build110-certified-security-v4"
+          product="04385702c9220b6ef333ff341003dd70897acc33"
+          tree="6d7f199c670d16bf646902ec879ff286cb58e1c3"
+          digest="5b0db06f10a72d65c7a6f7d5468826fc60f0cd8a72146c2ff4cf702dc8ec184e"
+          assert (run["repository"]["id"],run["head_repository"]["id"],run["event"],run["workflow_id"])==(1374324372,1374324372,"push",447771784)
+          assert (run["id"],run["run_attempt"],run["status"],run["conclusion"],run["head_sha"],run["head_branch"])==(52116542795,2,"completed","success",source,branch)
+          assert (job["id"],job["name"],job["run_id"],job["run_attempt"],job["head_sha"],job["status"],job["conclusion"])==(161199896580,"Aggregate Android 17 security shards",run["id"],2,source,"completed","success")
+          assert (art["id"],art["name"],art["digest"],art["size_in_bytes"])==(17984882157,"novaos-security-aggregate-attempt-2","sha256:"+digest,15596)
+          assert art["expired"] is False and art["workflow_run"]["id"]==run["id"] and art["workflow_run"]["head_sha"]==source
+          assert hashlib.sha256((p/"aggregate.zip").read_bytes()).hexdigest()==digest
+          with zipfile.ZipFile(p/"aggregate.zip") as z:
+              assert z.namelist()==["receipt.json"] and z.getinfo("receipt.json").file_size==65730
+              r=json.loads(z.read("receipt.json"))
+          assert (r["run_id"],r["attempt"],r["decision"],r["source"],r["tree"])==(run["id"],2,"PASS",source,"af4566f86c69673d0ea63d914292c8712d2482cf")
+          assert (r["product_source"],r["product_tree"],r["android_cases"],r["jvm_cases"])==(product,tree,1680,1260)
+          assert r["scope_sha256"]=="c9952cbee2dd4d53abab4a8ee3a7de1d0b9139248288408cac0f7943c6e84ade"
+          assert r["plan_sha256"]=="830d73c7a8ccab43e8f519e7b50b3e9ca75ae90507a54873e4b1ef56440ce637"
+          assert r["fixtures"]["api_level"]==37 and len(r["fixtures"])==11
+          shards=[(1, 2, 161185717011, 17984798160, 'sha256:aaccc522b35b089ea0b34af2036e654d40542c13048340fc57cd72bd1e638830', 281), (2, 2, 161185717120, 17985225264, 'sha256:bd729e0d90733bb58b5a6ab0447f832bf1cf311e84a521a5041eebc7dab9ffb5', 204), (3, 1, 161162457414, 17981482408, 'sha256:d1ac421f754dfa5af6fdcf2e3954beeb561a6bda2bd31f3f0628a09507858d27', 189), (4, 2, 161185716949, 17983708845, 'sha256:66b9ad710d2d3634a010cf43217382932d9030bf226263775df08f8513b27d86', 191), (5, 2, 161185717172, 17984057285, 'sha256:d2d9774a0f57d3c7c53116f3926375f22248893cdb6917eef83188a045e5ee6b', 191), (6, 1, 161162457355, 17980968865, 'sha256:fdf91df97cda7b6cb14b5a2c8966afd7aaee4a69b39ade8292aea59cf64f54bc', 194), (7, 1, 161162457276, 17981808294, 'sha256:6ce45b0487517bcbed34fa4ecf80addc44833ab8d8e5f6db5c318f3a25b75eba', 243), (8, 1, 161162457403, 17981319451, 'sha256:79dd6b6027e5d880fd6d7499a77b3cb8e5de02f029beb7bf7ecc51cfc2602d1e', 187)]
+          assert [(s["shard"],s["attempt"],s["job_id"],s["artifact_id"],s["artifact_digest"],s["android_cases"]) for s in r["shards"]]==shards
+          assert sum(t[-1] for t in shards)==r["android_cases"]
+          print("Verified the exact aggregate and all eight original and recovered shard identities. Preparation only.")
+          CHECK110
+          gh api repos/traynor1987/Private-gallery-/pulls/147 | python3 -B -c 'import sys,json; p=json.load(sys.stdin); assert (p["number"],p["head"]["sha"],p["base"]["sha"],p["head"]["repo"]["id"],p["user"]["id"],p["state"],p["merged"])==(147,"04385702c9220b6ef333ff341003dd70897acc33","147b9047f8ef54baa5580028cdefcda7f9871c36",1374324372,16270479,"open",False); print("Authenticated protected product PR database ID:",p["id"])'
+          git rev-parse 'e3e3986c4827c8fe11526f0f1f5d484e663778c8^{tree}'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 toolchain
+        run: bash .github/scripts/novaos110_unsigned_production_equivalent.sh toolchain
+      - name: Authenticate prior independent manifest witnesses, version-only transform and admitted producer
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos110_unsigned_production_equivalent.sh inputs
+      - name: Stage the same pinned Tesseract 4.1.0 model for the existing build verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
+      - name: Verify exact unsigned production-equivalent APK
+        run: bash .github/scripts/novaos110_unsigned_production_equivalent.sh package
+      - name: Transfer verified unsigned APK for the protected rehearsal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos110-rehearsal-app-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-rehearsal-app/app-unsigned.apk
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Dispose of runner-local admitted binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == "$RUNNER_TEMP" && "$root" != / ]]
+          rm -rf -- "$root"/novaos107-rehearsal-package.sh "$root"/nova107-rehearsal-app "$root"/novaos107-unsigned.* "$root"/nova107-package-work.* "$root/nova107-package.stdout" app/build/outputs/apk "$root/nova107-unsigned-package-inputs" "$root"/nova107-manifest-proof.* "$root"/nova107-guard-diagnostic.*
+          printf 'runner-local binaries and source inputs disposed\n' > "$root/nova107-unsigned-package-evidence/cleanup.txt"
+      - name: Retain exact bounded manifest text evidence
+        if: ${{ always() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos110-rehearsal-package-metadata-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-preflight-auth.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/version-only-manifest-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
