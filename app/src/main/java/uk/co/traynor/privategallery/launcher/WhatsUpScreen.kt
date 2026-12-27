@@ -171,6 +171,7 @@ internal fun WhatsUpScreen(
     }
     val showOverview = selectedOverview && thread == null
     var showSettings by remember { mutableStateOf(false) }
+    var settingsInitialPage by remember { mutableStateOf<WhatsUpSettingsPage?>(null) }
     var showHistoryReview by remember { mutableStateOf(false) }
     var historyDestination by remember { mutableStateOf(MessageIntelligenceDestination.DASHBOARD) }
     LaunchedEffect(thread?.key) {
@@ -215,6 +216,7 @@ internal fun WhatsUpScreen(
                 historyDestination = destination
                 showHistoryReview = true
             }) else null,
+            initialPage = settingsInitialPage,
             retainedCount = historyReviewEntries.sumOf { it.count },
             serviceCounts = historyReviewEntries.groupingBy { it.accountBucket() }.fold(0) { count, entry -> count + entry.count },
             showSenders = showSenders, onShowSendersChanged = onShowSendersChanged, onLockReader = onLockReader,
@@ -248,6 +250,12 @@ internal fun WhatsUpScreen(
                     },
                     onSettings = {
                         if (thread != null) onBack()
+                        settingsInitialPage = null
+                        showSettings = true
+                    },
+                    onManageTrusted = {
+                        if (thread != null) onBack()
+                        settingsInitialPage = WhatsUpSettingsPage.TRUSTED
                         showSettings = true
                     },
                     modifier = panel,
@@ -327,6 +335,7 @@ private fun WhatsUpList(
     showOverview: Boolean,
     onOverview: (Boolean) -> Unit,
     onSettings: () -> Unit,
+    onManageTrusted: () -> Unit,
     onComposeSms: () -> Unit,
     modifier: Modifier,
 ) {
@@ -424,7 +433,7 @@ private fun WhatsUpList(
         failure?.let { WhatsUpError(it) }
         if (showOverview) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                WhatsUpOverview(entries, trusted, onSelect, onSettings)
+                WhatsUpOverview(entries, trusted, onSelect, onManageTrusted)
             }
         } else LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxWidth().testTag("whats-up-conversations"),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
@@ -621,16 +630,20 @@ private fun WhatsUpSettings(
     canChangeAlerts: () -> Boolean,
     onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
     onHistoryReview: ((MessageIntelligenceDestination) -> Unit)?,
+    initialPage: WhatsUpSettingsPage?,
     retainedCount: Int, serviceCounts: Map<String, Int>, showSenders: Boolean,
     onShowSendersChanged: ((Boolean) -> Unit)?, onLockReader: (() -> Unit)?,
     nativeMessagingOptions: (@Composable () -> Unit)?,
 ) {
     val context = LocalContext.current
-    var page by remember { mutableStateOf<WhatsUpSettingsPage?>(null) }
+    var page by remember(initialPage) { mutableStateOf(initialPage) }
     var query by remember { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
     val currentPage = page
-    BackHandler(currentPage != null) { page = null }
+    fun backFromSettings() {
+        if (page == initialPage) onBack() else page = initialPage
+    }
+    BackHandler(currentPage != null) { backFromSettings() }
     val service = when (currentPage) {
         WhatsUpSettingsPage.WHATSAPP -> GuardianAlertService.MAIN_WHATSAPP
         WhatsUpSettingsPage.FRIENDS -> GuardianAlertService.FRIENDS_WHATSAPP
@@ -661,7 +674,7 @@ private fun WhatsUpSettings(
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (page != null) page = null else onBack() }) {
+            IconButton(onClick = ::backFromSettings) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from What’s Up settings")
             }
             Text(currentPage?.title ?: "Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)

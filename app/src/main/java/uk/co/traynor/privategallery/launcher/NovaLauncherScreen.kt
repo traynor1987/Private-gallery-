@@ -1543,8 +1543,12 @@ internal fun LauncherHome(
                 Column(
                     Modifier.fillMaxWidth().clipToBounds().novaNotificationSwipe(
                         enabled = !atGuardian && !atIntelligence && !atLibrary && gestures.drag == null && gestures.menu == null,
-                    ).testTag("launcher-home-footer")
-                        .padding(horizontal = if (wide) 26.dp else 14.dp),
+                    ).then(
+                        // The shared footer must still be measurable for offscreen Home
+                        // pages, but a settled special page must never expose its controls.
+                        if (atGuardian || atIntelligence || atLibrary) Modifier.clearAndSetSemantics {}
+                        else Modifier.testTag("launcher-home-footer"),
+                    ).padding(horizontal = if (wide) 26.dp else 14.dp),
                 ) {
                     val controlsAllowed = !atGuardian && !atIntelligence && !atLibrary && !normalControlsPaused &&
                         gestures.drag == null && gestures.menu == null
@@ -1630,9 +1634,11 @@ private fun LauncherPagerAndFooter(
     SubcomposeLayout(modifier.clipToBounds()) { constraints ->
         val footer = subcompose("footer", footerContent).single().measure(constraints.copy(minHeight = 0))
         val pager = subcompose("pager") { pagerContent(footer.height.toDp()) }.single().measure(constraints)
+        // Observe the reveal in measurement so each animation frame invalidates this
+        // shared layout. The pager's constraints and reserved Home footer stay constant.
+        val shownHeight = (footer.height * footerReveal().coerceIn(0f, 1f)).roundToInt()
         layout(pager.width, pager.height) {
             pager.placeRelative(0, 0)
-            val shownHeight = (footer.height * footerReveal().coerceIn(0f, 1f)).roundToInt()
             if (shownHeight > 0) footer.placeRelative(0, pager.height - shownHeight)
         }
     }

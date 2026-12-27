@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import unittest
@@ -97,6 +98,36 @@ class IndependentClientRecoveryTest(unittest.TestCase):
             replacement.assert_not_called()
             self.assertTrue((root / "client").is_dir())
             self.assertTrue((root / "client.identity.json").is_file())
+
+
+class ProcessInventoryRecoveryTest(unittest.TestCase):
+    def test_inaccessible_proc_fd_is_not_an_identity(self):
+        with mock.patch.object(Path, "iterdir", side_effect=PermissionError("exec in progress")):
+            self.assertIsNone(probe.processes179.inventory(os.getpid()))
+
+    def test_registration_retries_and_requires_consecutive_complete_snapshots(self):
+        p = probe.processes179
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = str(root / "fixture.log")
+            value = dict(pid=123, boot_id="boot", start_ticks=1, uid=1000,
+                         executable="/usr/bin/python3", argv=["python3", "--serve"],
+                         files={output: dict(device=1, inode=2)})
+            with mock.patch.object(p, "descendants", return_value=[123]), \
+                 mock.patch.object(p, "inventory", side_effect=[None, value, None, value, value]) as inventory, \
+                 mock.patch.object(p.time, "sleep"):
+                result = p.register(root / "identity.json", 123, "python3", ["--serve"], [output])
+            self.assertEqual(inventory.call_count, 5)
+            self.assertEqual(result["outputs"], {output: dict(device=1, inode=2)})
+
+    def test_cleanup_with_inaccessible_snapshot_never_signals(self):
+        p = probe.processes179
+        system = mock.Mock()
+        system.open.return_value = 42
+        system.inventory.return_value = None
+        self.assertEqual(p.terminate({"pid": 123}, system=system), "ownership-rejected")
+        system.send.assert_not_called()
+        system.close.assert_called_once_with(42)
 
 
 if __name__ == "__main__":
