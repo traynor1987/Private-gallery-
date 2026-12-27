@@ -10,15 +10,15 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
-/** Original Nova artwork, with an amber ring only for the existing permitted existence marker. */
+/** Original Nova artwork, with a severity ring only for a verified saved advisory. */
 internal class CompanionOverlayOrb : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var opacity = 255
-    private var attention = false
+    private var attention = CompanionIncomingAnalysis.NONE
 
-    fun attention(visible: Boolean) {
-        if (attention == visible) return
-        attention = visible
+    fun attention(status: CompanionIncomingAnalysis) {
+        if (attention == status) return
+        attention = status
         invalidateSelf()
     }
 
@@ -34,10 +34,14 @@ internal class CompanionOverlayOrb : Drawable() {
         paint.alpha = opacity
         canvas.drawCircle(x, y, .91f * r, paint)
         paint.shader = null
-        paint.color = if (attention) Color.rgb(255, 200, 92) else Color.rgb(144, 217, 238)
+        paint.color = when (attention) {
+            CompanionIncomingAnalysis.HARMFUL -> Color.rgb(255,104,104)
+            CompanionIncomingAnalysis.CAUTION -> Color.rgb(255,200,92)
+            else -> Color.rgb(144,217,238)
+        }
         paint.alpha = opacity
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = r * if (attention) .085f else .045f
+        paint.strokeWidth = r * if (attention.warning) .085f else .045f
         canvas.drawCircle(x, y, r * .84f, paint)
         paint.style = Paint.Style.FILL
         paint.color = dark

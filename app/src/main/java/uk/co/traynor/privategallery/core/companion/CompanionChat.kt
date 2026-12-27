@@ -40,18 +40,21 @@ internal class CompanionChat(
     data class State(
         val exchanges: List<IntelligenceExchange> = emptyList(),
         val review: Review? = null,
-        val reminder: CompanionMessageReminderPolicy.Suggestion? = null,
+        val reminder: CompanionReminderDraft? = null,
         val busy: Boolean = false,
         val memoryReady: Boolean = false,
         val memorySaving: Boolean = false,
         val memoryId: String? = null,
         val memoryError: Boolean = false,
+        val connectionStatus: String = "Checking local connection configuration…",
+        val checkingConnection: Boolean = false,
     )
     private val providers = AssistantProviderSelection(context.applicationContext)
     private val preview = OwnerPreviewStore(context.applicationContext)
     private val state = MutableStateFlow(State())
     private val memory = LauncherConversationMemory(context, ::active)
     private var memoryOperation: Job? = null
+    private var connectionOperation: Job? = null
     val current = state.asStateFlow()
     private var request: IntelligenceRequest? = null
     private var operation: Job? = null
@@ -61,10 +64,53 @@ internal class CompanionChat(
         allowed() && companionChatAuthority(context)
     }.getOrDefault(false)
     fun providerTitle() = runCatching { providers.current().title }.getOrDefault("Provider unavailable")
+    /** Initial state uses only local configuration. Explicit check calls the same
+     * authenticated, non-paid readiness GET as full Ask Nova, never submits text. */
+    fun checkConnection(authenticate: Boolean = true) {
+        if (!active() || state.value.checkingConnection || state.value.busy || state.value.review != null) return
+        state.value = state.value.copy(checkingConnection = true,
+            connectionStatus = if (authenticate) "Checking provider connection… (no question sent)" else "Checking local connection configuration…")
+        connectionOperation = scope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    check(active())
+                    val choice = providers.choice()
+                    fun current() = active() && providers.choice() == choice
+                    val provider = choice.provider
+                    val result = when {
+                        provider == AssistantProvider.LOCAL_ONLY -> "Local-only · no network needed"
+                        !choice.manualAccess.allowsReview() -> "Cloud questions blocked by provider access settings."
+                        provider == AssistantProvider.NOVA_BRAIN && preview.isEnabled() -> "Owner Preview enabled · floating cloud unavailable"
+                        else -> {
+                            val configuration = NovaBrainConnectionStore(context, provider).read()
+                            if (configuration == null) "Cloud disconnected · local commands available"
+                            else if (!authenticate) intelligenceConnection(context)
+                            else {
+                                val status = IntelligenceCloud().status(configuration, provider) { check(current()) }
+                                status.unavailableFor(provider) ?: buildString {
+                                    append("Connected · authenticated at check")
+                                    status.allowanceSummary?.let { append(" · $it") }
+                                }
+                            }
+                        }
+                    }
+                    check(current())
+                    choice to result
+                }
+                if (active() && providers.choice() == report.first) state.value = state.value.copy(connectionStatus = report.second)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (active()) state.value = state.value.copy(connectionStatus = "Provider connection unavailable. Local commands available.")
+            } finally {
+                if (active()) state.value = state.value.copy(checkingConnection = false)
+            }
+        }
+    }
     /** Called only after the live panel is attached. No memory is read from a minimized orb. */
     fun restoreRemembered(volatile: List<IntelligenceExchange> = emptyList()) {
         if (!active() || state.value.memoryReady || state.value.memorySaving) return
-        state.value = state.value.copy(exchanges = volatile.takeLast(8))
+        state.value = state.value.copy(exchanges = volatile.takeLast(ConversationMemoryCodec.LIMIT))
+        checkConnection(authenticate = false)
         memoryWork { memory.load() }
     }
     fun enableMemory() {
@@ -104,10 +150,14 @@ internal class CompanionChat(
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
         state.value = state.value.copy(reminder = null)
-        val reminder = CompanionMessageReminderPolicy.suggestFloatingOwnerInput(active(), true) { text }.orElse(null)
+        val reminder = CompanionReminderDraft.fromOwnerText(text)
         if (reminder != null) {
-            append(IntelligenceExchange(text, "I found a possible reminder: ${reminder.excerpt()}. Want to choose when it is due?"))
+            append(IntelligenceExchange(text, "I can remind you to ${reminder.title}. Review the date and time below before confirming."))
             state.value = state.value.copy(reminder = reminder)
+            return
+        }
+        if (text.startsWith("remind me to ", ignoreCase = true)) {
+            append(IntelligenceExchange(text, "Please give me one clear reminder, optionally with today or tomorrow at HH:MM. Nothing was saved."))
             return
         }
         // Treat an ordinary greeting as conversation, not a request to open a workspace.
@@ -151,7 +201,8 @@ internal class CompanionChat(
             append(IntelligenceExchange(text, "Owner Preview is enabled. Use its isolated synthetic-question screen; no floating request was sent."))
             return
         }
-        val previous = state.value.exchanges.takeLastWhile { it.cloud && it.providerChoice == choice }.map { it.question to it.answer }
+        val previous = state.value.exchanges.takeLastWhile { it.cloud && it.providerChoice == choice }
+            .takeLast(ConversationMemoryCodec.CONTEXT_LIMIT).map { it.question to it.answer }
         val payload = assistantConversationFollowUp(text, previous, ASSISTANT_QUESTION_LIMIT)
         state.value = state.value.copy(review = Review(IntelligenceQuestion(text), choice, payload))
     }
@@ -200,17 +251,23 @@ internal class CompanionChat(
         operation = null
         state.value = state.value.copy(busy = false)
     }
+    fun newReminder() {
+        if (active() && state.value.memoryReady && !state.value.busy && !state.value.memorySaving && state.value.review == null)
+            state.value = state.value.copy(reminder = CompanionReminderDraft("", null, null))
+    }
     fun clearReminder() { state.value = state.value.copy(reminder = null) }
     fun retire() {
         attached = false
         memoryOperation?.cancel()
         memoryOperation = null
+        connectionOperation?.cancel()
+        connectionOperation = null
         cancelRequest()
         state.value = State()
     }
     private fun append(exchange: IntelligenceExchange) {
         if (!active()) return
-        state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(8))
+        state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
         val id = state.value.memoryId ?: return
         memoryWork { memory.append(id, exchange) }
     }

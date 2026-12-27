@@ -90,7 +90,8 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
     BackupPolicy.NOVA_MEMORY_ENTRY.takeIf { novaMemory!=null },
     BackupPolicy.NOVA_CONVERSATION_ENTRY.takeIf { novaConversation!=null },
    )
-   val reader=BackupPolicy.readerFor(sections,owner)
+   val expandedConversation=novaConversation?.let{ConversationMemoryCodec.decode(it,null).exchanges.size>ConversationMemoryCodec.LEGACY_LIMIT}==true
+   val reader=BackupPolicy.readerFor(sections,owner,expandedConversation)
    val manifest=JSONObject().put("schema",BackupPolicy.manifestSchema(reader)).put("minReader",reader).put("maxReader",reader).put("owner",owner).put("minNovaVersion",BackupPolicy.minimumVersion(reader)).put("maxNovaVersion",BackupPolicy.maximumVersion(reader)).put("created",System.currentTimeMillis()).put("excluded",BackupPolicy.unsupported).toString().encodeToByteArray()
    val collections=BackupMedia.collections(state);metadata+=manifest;metadata+=collections;require(collections.size<=8*1024*1024){"Collection metadata exceeds portable archive limit"};BackupMedia.merge(VaultIndexSnapshot(emptyList()),emptyList(),items.associate{it.id to it.id},collections)
    fun entry(category:String,body:ByteArray,name:String?=null):PortableArchive.Entry {val json=JSONObject().put("category",category);if(name!=null)json.put("name",name);return PortableArchive.Entry(json.toString().encodeToByteArray().also{metadata+=it}){it.write(body)}}
@@ -180,7 +181,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
      BackupPolicy.NOVA_MEMORY_ENTRY.takeIf{novaMemorySeen},
      BackupPolicy.NOVA_CONVERSATION_ENTRY.takeIf{novaConversationSeen},
     )
-    require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(sections,owner));space.validateBackupValues(values);checkCurrent()
+    require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(sections,owner,novaConversationTurns>ConversationMemoryCodec.LEGACY_LIMIT));space.validateBackupValues(values);checkCurrent()
     RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values,launcherSeen,launcherWidgets,desktopSeen,novaMemorySeen,novaMemoryReceipts,novaMemoryAdvisories,novaConversationSeen,novaConversationTurns).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
    }finally{values.values.forEach{it.fill(0)}}
   }catch(failure:Throwable){file.delete();throw failure}

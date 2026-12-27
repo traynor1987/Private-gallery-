@@ -51,6 +51,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -327,6 +328,22 @@ private fun LauncherRuntime(
     }
     var launcherSettingsCategory by rememberSaveable(homeGeneration) { mutableStateOf<LauncherSettingsCategory?>(null) }
     var animateDockOnReturn by remember(homeGeneration) { mutableStateOf(false) }
+    // Start drawer-return motion in the surface owner, not after the returning
+    // Home pager/footer has been subcomposed and measured by Android.
+    val drawerDockEntrance = remember(homeGeneration) { Animatable(1f) }
+    val drawerDockMotion = state.appearance.studio.motion
+    LaunchedEffect(surface, animateDockOnReturn, drawerDockMotion) {
+        when {
+            drawerDockMotion == LauncherMotion.REDUCED -> drawerDockEntrance.snapTo(1f)
+            surface == LauncherSurface.DRAWER -> drawerDockEntrance.snapTo(0f)
+            surface == LauncherSurface.HOME && animateDockOnReturn -> {
+                drawerDockEntrance.snapTo(0f)
+                drawerDockEntrance.animateTo(1f, tween(durationMillis = drawerDockMotion.milliseconds))
+                animateDockOnReturn = false
+            }
+            else -> drawerDockEntrance.snapTo(1f)
+        }
+    }
     fun showHome(animateDock: Boolean = false) {
         animateDockOnReturn = animateDock
         launcherSettingsCategory = null
@@ -774,6 +791,7 @@ private fun LauncherRuntime(
                         sanctuaryStatus = sanctuaryStatus,
                         isAppVisible = { canDisplay(it) },
                         animateDockEntrance = animateDockOnReturn,
+                        drawerDockProgress = { drawerDockEntrance.value },
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
                         onCompanionPagerGate = { companionPagerGate = it },
@@ -1208,6 +1226,7 @@ internal fun LauncherHome(
     reminderWidgetVisible: Boolean = false,
     reminderWidgetAllowed: () -> Boolean = { false },
     reminderWidgetOpen: () -> Unit = {},
+    drawerDockProgress: (() -> Float)? = null,
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -1232,9 +1251,11 @@ internal fun LauncherHome(
     val scope = rememberCoroutineScope()
     val motion = state.appearance.studio.motion
     val footerEntrance = remember { Animatable(if (animateDockEntrance && motion != LauncherMotion.REDUCED) 0f else 1f) }
-    LaunchedEffect(footerEntrance, motion) {
-        if (motion == LauncherMotion.REDUCED) footerEntrance.snapTo(1f)
-        else if (footerEntrance.value < 1f) footerEntrance.animateTo(1f, tween(durationMillis = motion.milliseconds))
+    LaunchedEffect(footerEntrance, motion, drawerDockProgress != null) {
+        if (drawerDockProgress == null) {
+            if (motion == LauncherMotion.REDUCED) footerEntrance.snapTo(1f)
+            else if (footerEntrance.value < 1f) footerEntrance.animateTo(1f, tween(durationMillis = motion.milliseconds))
+        }
     }
     val focus = LocalFocusManager.current
     val atLibrary = libraryPage != null && pager.settledPage == libraryIndex
@@ -1302,10 +1323,19 @@ internal fun LauncherHome(
             .background(Color.Black.copy(alpha = .54f)))
 
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            LauncherPagerAndFooter(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                footerReveal = {
+                    val position = pager.currentPage + pager.currentPageOffsetFraction
+                    val left = (guardianIndex ?: intelligenceIndex)
+                        ?.let { (position - it).coerceIn(0f, 1f) } ?: 1f
+                    val right = if (libraryPage == null) 1f else (libraryIndex - position).coerceIn(0f, 1f)
+                    minOf(left, right)
+                },
+                pagerContent = { footerHeight ->
                 HorizontalPager(
                     pager,
-                    Modifier.fillMaxWidth().weight(1f).testTag("launcher-home-pages"),
+                    Modifier.fillMaxSize().testTag("launcher-home-pages"),
                     key = {
                         when {
                             it == intelligenceIndex -> "intelligence"
@@ -1355,8 +1385,11 @@ internal fun LauncherHome(
                         val inner = wide && state.separateDisplays
                         actions.addWidgetAt?.invoke(inner, index) ?: actions.addWidget(inner)
                     }
+                    // Reserve the complete dock/footer on Home pages only. Its exit/entry
+                    // animation no longer remeasures the grid, clock or widgets mid-swipe.
                     Column(Modifier.fillMaxSize().then(if (activePage) Modifier else Modifier.clearAndSetSemantics {})
-                        .padding(horizontal = if (wide) 26.dp else 14.dp)) {
+                        .padding(horizontal = if (wide) 26.dp else 14.dp)
+                        .padding(bottom = footerHeight)) {
                         Box {
                             if (state.homeOptions.showHeader) {
                                 LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings,
@@ -1526,28 +1559,19 @@ internal fun LauncherHome(
 
                     }
                 }
-                if (!atIntelligence) Column(
+                },
+                footerContent = {
+                Column(
                     Modifier.fillMaxWidth().clipToBounds().novaNotificationSwipe(
-                        enabled = !atGuardian && !atLibrary && gestures.drag == null && gestures.menu == null,
-                    ).testTag("launcher-home-footer").layout { measurable, constraints ->
-                        val footer = measurable.measure(constraints.copy(minHeight = 0))
-                        val position = pager.currentPage + pager.currentPageOffsetFraction
-                        // Both special pages precede Home. Keep the footer hidden between them, too.
-                        val left = (guardianIndex ?: intelligenceIndex)
-                            ?.let { (position - it).coerceIn(0f, 1f) } ?: 1f
-                        val right = if (libraryPage == null) 1f
-                            else (libraryIndex - position).coerceIn(0f, 1f)
-                        val homeFraction = minOf(left, right)
-                        val height = (footer.height * homeFraction).roundToInt()
-                        layout(footer.width, height) {
-                            if (height > 0) {
-                                val entranceOffset = (height * (1f - footerEntrance.value)).roundToInt()
-                                footer.placeRelative(0, entranceOffset)
-                            }
-                        }
-                    }.padding(horizontal = if (wide) 26.dp else 14.dp),
+                        enabled = !atGuardian && !atIntelligence && !atLibrary && gestures.drag == null && gestures.menu == null,
+                    ).then(
+                        // The shared footer must still be measurable for offscreen Home
+                        // pages, but a settled special page must never expose its controls.
+                        if (atGuardian || atIntelligence || atLibrary) Modifier.clearAndSetSemantics {}
+                        else Modifier.testTag("launcher-home-footer"),
+                    ).padding(horizontal = if (wide) 26.dp else 14.dp),
                 ) {
-                    val controlsAllowed = !atGuardian && !atLibrary && !normalControlsPaused &&
+                    val controlsAllowed = !atGuardian && !atIntelligence && !atLibrary && !normalControlsPaused &&
                         gestures.drag == null && gestures.menu == null
                     val notificationAction = LocalNotificationSwipe.current
                     val liveFooterControls by rememberUpdatedState(controlsAllowed)
@@ -1559,7 +1583,7 @@ internal fun LauncherHome(
                     }
                     // Keep the page indicator as a compact navigation/gesture surface. No
                     // redundant Apps button or bell; screen-reader actions remain available.
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (controlsAllowed && onControlCentre != null && wide) {
                             IconButton(onClick = onControlCentre,
                                 modifier = Modifier.testTag("launcher-footer-control-centre")) {
@@ -1602,17 +1626,55 @@ internal fun LauncherHome(
                     if (appearance.dock != LauncherDock.HIDDEN &&
                         (layout.dock.isNotEmpty() || gestures.drag != null && !state.dockOptions.locked)
                     ) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                                // Animate only the dock's own measured height. Translating the
+                                // entire footer also moves the indicator row and leaves the dock
+                                // completely clipped through the early part of its entrance.
+                                // Read progress during measurement so each frame invalidates
+                                // this viewport, without changing its size or the pager's size.
+                                val dock = measurable.measure(constraints)
+                                val progress = drawerDockProgress?.invoke() ?: footerEntrance.value
+                                val entranceOffset =
+                                    (dock.height * (1f - progress.coerceIn(0f, 1f))).roundToInt()
+                                layout(dock.width, dock.height) { dock.placeRelative(0, entranceOffset) }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             LauncherSharedDock(
                                 layout.dock, appearance, state.dockOptions, apps, decisions, compact, gestures,
-                                onItem, ::visible, smartMembers, active = !atGuardian && !atLibrary,
+                                onItem, ::visible, smartMembers, active = !atGuardian && !atIntelligence && !atLibrary,
                                 onFolder = onFolder,
                             )
                         }
                     }
                     Spacer(Modifier.height(5.dp))
                 }
-            }
+                },
+            )
+        }
+    }
+}
+
+/** Measure the shared footer at its full natural height first. The pager always has a stable,
+ * full-height viewport; only ordinary Home pages reserve the measured footer. The overlay
+ * translates out of view without resizing the pager or changing the Library/Guardian viewport. */
+@Composable
+private fun LauncherPagerAndFooter(
+    modifier: Modifier,
+    footerReveal: () -> Float,
+    pagerContent: @Composable (Dp) -> Unit,
+    footerContent: @Composable () -> Unit,
+) {
+    SubcomposeLayout(modifier.clipToBounds()) { constraints ->
+        val footer = subcompose("footer", footerContent).single().measure(constraints.copy(minHeight = 0))
+        val pager = subcompose("pager") { pagerContent(footer.height.toDp()) }.single().measure(constraints)
+        // Observe the reveal in measurement so each animation frame invalidates this
+        // shared layout. The pager's constraints and reserved Home footer stay constant.
+        val shownHeight = (footer.height * footerReveal().coerceIn(0f, 1f)).roundToInt()
+        layout(pager.width, pager.height) {
+            pager.placeRelative(0, 0)
+            if (shownHeight > 0) footer.placeRelative(0, pager.height - shownHeight)
         }
     }
 }

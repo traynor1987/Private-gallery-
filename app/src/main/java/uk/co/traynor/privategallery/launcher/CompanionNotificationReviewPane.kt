@@ -16,6 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
@@ -37,13 +39,17 @@ internal fun CompanionNotificationReviewPane(
     loadAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
     openConversation: (suspend (GuardianInboxRow, () -> Boolean) -> Boolean)? = null,
     claimAttention: (() -> String?)? = null,
+    loadAnalysisStatus: (suspend (String, () -> Boolean) -> CompanionIncomingAnalysis?)? = null,
+    openScheduled: ((CompanionReminderDraft, () -> Boolean) -> Boolean)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentLoad by rememberUpdatedState(load)
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(open)
+    val currentSchedule by rememberUpdatedState(openScheduled)
     val currentOpenConversation by rememberUpdatedState(openConversation)
     val currentClaim by rememberUpdatedState(claimAttention)
+    val currentStatus by rememberUpdatedState(loadAnalysisStatus)
     var attentionPending by remember { mutableStateOf(claimAttention != null) }
     var attentionUnavailable by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<GuardianInboxRow>>(emptyList()) }
@@ -140,6 +146,31 @@ internal fun CompanionNotificationReviewPane(
                     rows.any { it == row && it.companionReminderEligible() }
                 val advisory = rememberScopedMessageAdvisories(setOf(row.id), row, stillSelected(),
                     ::stillSelected, loadAdvisories)[row.id]
+                var analysisStatus by remember(row) { mutableStateOf(CompanionIncomingAnalysis.PENDING) }
+                LaunchedEffect(row, loadAnalysisStatus != null) {
+                    if (currentStatus != null) {
+                        while (true) {
+                            if (!stillSelected()) {
+                                analysisStatus = CompanionIncomingAnalysis.PENDING
+                                delay(250)
+                                continue
+                            }
+                            val fresh = try { currentStatus?.invoke(row.id, ::stillSelected) }
+                                catch (cancel: CancellationException) { throw cancel }
+                                catch (_: Exception) { null }
+                            if (stillSelected()) analysisStatus = fresh ?: CompanionIncomingAnalysis.UNAVAILABLE
+                            delay(1_000)
+                        }
+                    }
+                }
+                // Until status is verified, don't surface a saved prediction or
+                // any derived purpose hint as though the incoming AI lane succeeded.
+                val status = if (loadAnalysisStatus == null) null else analysisStatus
+                val pending = status == CompanionIncomingAnalysis.PENDING
+                val saved = status == null || status in setOf(CompanionIncomingAnalysis.LOWER,
+                    CompanionIncomingAnalysis.INSUFFICIENT, CompanionIncomingAnalysis.CAUTION, CompanionIncomingAnalysis.HARMFUL)
+                fun reviewAllowed() = stillSelected() && (loadAnalysisStatus == null ||
+                    analysisStatus != CompanionIncomingAnalysis.PENDING)
                 var openingThread by remember(row.id) { mutableStateOf(false) }
                 var openFailed by remember(row.id) { mutableStateOf(false) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -156,7 +187,20 @@ internal fun CompanionNotificationReviewPane(
                         Intent.GREETING in hints -> "This appears to be a greeting."
                         else -> null
                     }
-                    if (advisory != null) {
+                    if (status != null) Text(status.label,
+                        modifier = Modifier.testTag("companion-incoming-analysis-status"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = when (status) {
+                            CompanionIncomingAnalysis.HARMFUL -> conversationEvidenceColor(ConversationEvidenceKind.HARMFUL)
+                            CompanionIncomingAnalysis.CAUTION -> conversationEvidenceColor(ConversationEvidenceKind.CAUTION)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        })
+                    if (advisory != null && saved && (status == null || when (advisory.concern()) {
+                            ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL -> status == CompanionIncomingAnalysis.LOWER
+                            ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> status == CompanionIncomingAnalysis.INSUFFICIENT
+                            ConversationEvidenceKind.HARMFUL -> status == CompanionIncomingAnalysis.HARMFUL
+                            ConversationEvidenceKind.CAUTION -> status == CompanionIncomingAnalysis.CAUTION
+                        })) {
                         Card(Modifier.fillMaxWidth().testTag("companion-cloud-summary")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 row.senderName?.let { Text("Reported sender: $it", style = MaterialTheme.typography.bodySmall) }
@@ -167,7 +211,7 @@ internal fun CompanionNotificationReviewPane(
                                 }
                             }
                         }
-                    } else if (summary != null) {
+                    } else if (summary != null && (!pending && !saved || loadAnalysisStatus == null)) {
                         Card(Modifier.fillMaxWidth().testTag("companion-practical-summary")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("On-device message summary", style = MaterialTheme.typography.labelLarge)
@@ -196,22 +240,71 @@ internal fun CompanionNotificationReviewPane(
                                 }
                             }
                         }, modifier = Modifier.testTag("companion-open-conversation")) {
-                            Text(if (Intent.SHARED_LINK in hints) "Review link in What’s Up" else "Open conversation in WhatsUp")
+                            Text(if (!pending && Intent.SHARED_LINK in hints) "Review link in What’s Up" else "Open conversation in WhatsUp")
                         }
                         if (openFailed) Text("The conversation is no longer available. Review another message.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                CompanionReminderReview(
-                    canReview = ::stillSelected,
+                if (pending) Text("Waiting for the approved automatic analysis. No preview or warning has been produced.",
+                    style = MaterialTheme.typography.bodySmall)
+                else if (openScheduled == null) CompanionReminderReview(
+                    canReview = ::reviewAllowed,
                     initialExplicitReview = reviewNow,
-                    prepare = { currentPrepare(row, ::stillSelected) },
+                    prepare = { currentPrepare(row, ::reviewAllowed) },
                     openApproved = { excerpt ->
-                        val fresh = currentPrepare(row, ::stillSelected)
-                        fresh != null && fresh.excerpt() == excerpt && stillSelected() &&
-                            currentOpen(fresh, ::stillSelected)
+                        val fresh = currentPrepare(row, ::reviewAllowed)
+                        fresh != null && fresh.excerpt() == excerpt && reviewAllowed() &&
+                            currentOpen(fresh, ::reviewAllowed)
                     },
                 )
+                else {
+                    // A selected, authorised notification can propose an editable draft, but
+                    // the exact local source is rechecked again before opening the secure save receipt.
+                    var proposal by remember(row.id) { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
+                    var checkingProposal by remember(row.id) { mutableStateOf(false) }
+                    var dismissProposal by remember(row.id) { mutableStateOf(false) }
+                    var scheduleFailed by remember(row.id) { mutableStateOf(false) }
+                    val contextualOffer = saved && advisory?.intents?.any { it in setOf("SHOPPING", "REMINDER") } == true
+                    suspend fun prepareProposal() {
+                        if (!reviewAllowed()) return
+                        checkingProposal = true
+                        try { proposal = currentPrepare(row, ::reviewAllowed).takeIf { reviewAllowed() } }
+                        catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) { proposal = null }
+                        finally { checkingProposal = false }
+                    }
+                    LaunchedEffect(contextualOffer, reviewNow, row.id) {
+                        if ((contextualOffer || reviewNow) && !dismissProposal && proposal == null) prepareProposal()
+                    }
+                    val offer = proposal
+                    if (offer != null && !dismissProposal && reviewAllowed()) {
+                        val draft = remember(offer.excerpt()) { CompanionReminderDraft.fromSelectedSuggestion(offer) }
+                        CompanionScheduleForm(draft, canConfirm = { reviewAllowed() && !checkingProposal },
+                            onConfirm = { confirmed ->
+                                if (!reviewAllowed() || checkingProposal) false
+                                else {
+                                    checkingProposal = true
+                                    scheduleFailed = false
+                                    scope.launch {
+                                        try {
+                                            val fresh = currentPrepare(row, ::reviewAllowed)
+                                            scheduleFailed = !reviewAllowed() || fresh?.excerpt() != offer.excerpt() ||
+                                                currentSchedule?.invoke(confirmed, ::reviewAllowed) != true
+                                        } catch (cancel: CancellationException) { throw cancel }
+                                        catch (_: Exception) { scheduleFailed = true }
+                                        finally { checkingProposal = false }
+                                    }
+                                    true
+                                }
+                            }, cancel = { dismissProposal = true; proposal = null })
+                    } else if (!dismissProposal && (contextualOffer || reviewNow)) {
+                        Text(if (checkingProposal) "Checking the selected reminder request…" else "No confirmed reminder details available for this message.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (scheduleFailed) Text("The exact reminder source changed or secure confirmation was unavailable. Nothing was saved.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = ::retireSelection) { Text("Choose another notification") }
                 }
             }

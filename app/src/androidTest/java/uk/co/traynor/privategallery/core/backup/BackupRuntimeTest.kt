@@ -119,16 +119,19 @@ class BackupRuntimeTest {
  }
  /** Synthetic owner-entered dialogue only; default backups exclude it and no live
   * provider grant is restored. A second restore cannot replace the existing chat. */
- @Test fun readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces() {
+ @Test fun readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces() = verifyNovaConversation(7,1)
+ @Test fun readerEightRestoresAllExpandedTurnsWithoutReplacingOrCrossingSpaces() = verifyNovaConversation(8,32)
+ private fun verifyNovaConversation(reader:Int,turns:Int) {
   val root=File(base.cacheDir,"backup-nova-conversation-${UUID.randomUUID()}").apply{mkdirs()}
   val key="synthetic Build 109 conversation recovery phrase".toCharArray()
-  val transcript=uk.co.traynor.privategallery.intelligence.ConversationMemoryCodec.fresh(listOf(
-   uk.co.traynor.privategallery.intelligence.IntelligenceExchange("Fictional greeting","Fictional Nova reply")))
+  val transcript=uk.co.traynor.privategallery.intelligence.ConversationMemoryCodec.fresh(List(turns){index->
+   uk.co.traynor.privategallery.intelligence.IntelligenceExchange("Fictional greeting $index","Fictional Nova reply $index")})
   val data=uk.co.traynor.privategallery.intelligence.ConversationMemoryCodec.encode(transcript)
-  val manifest=org.json.JSONObject().put("schema",BackupPolicy.manifestSchema(7)).put("minReader",7)
-   .put("maxReader",7).put("owner","primary").put("minNovaVersion",BackupPolicy.minimumVersion(7))
-   .put("maxNovaVersion",BackupPolicy.maximumVersion(7)).put("created",System.currentTimeMillis())
+  fun manifestFor(version:Int)=org.json.JSONObject().put("schema",BackupPolicy.manifestSchema(version)).put("minReader",version)
+   .put("maxReader",version).put("owner","primary").put("minNovaVersion",BackupPolicy.minimumVersion(version))
+   .put("maxNovaVersion",BackupPolicy.maximumVersion(version)).put("created",System.currentTimeMillis())
    .toString().encodeToByteArray()
+  val manifest=manifestFor(reader)
   val collections=BackupMedia.collections(VaultIndexSnapshot(emptyList()))
   fun entry(name:String, bytes:ByteArray)=PortableArchive.Entry(org.json.JSONObject().put("category",name).toString().encodeToByteArray()){it.write(bytes)}
   try {
@@ -143,19 +146,28 @@ class BackupRuntimeTest {
      includeNovaMemory=false,includeNovaConversation=true,onProgress={})}
    }
    Fixture(scoped(File(root,"primary")),false,ByteArray(32){38}).use{target->
+    if(reader==8){
+     val legacy=manifestFor(7)
+     val mislabeled=File(root,"mislabeled.enc")
+     try{
+      FileOutputStream(mislabeled).use{out->PortableArchive.write(out,key.copyOf(),listOf(entry("manifest",legacy),
+       entry("collections",collections),entry(BackupPolicy.NOVA_CONVERSATION_ENTRY,data)),{true})}
+      assertThrows(Exception::class.java){target.backup.preview(LocalFile(mislabeled),key.copyOf())}
+     }finally{legacy.fill(0)}
+    }
     target.backup.preview(provider,key.copyOf()).use{plan->
-     assertTrue(plan.includesNovaConversation);assertEquals(1,plan.novaConversationTurns)
-     assertEquals(1,target.backup.restoreNovaConversation(plan))
+     assertTrue(plan.includesNovaConversation);assertEquals(turns,plan.novaConversationTurns)
+     assertEquals(turns,target.backup.restoreNovaConversation(plan))
      assertThrows(Exception::class.java){target.backup.restoreNovaConversation(plan)}
     }
     val memory=uk.co.traynor.privategallery.intelligence.LauncherConversationMemory(target.context,target.backup::current)
     val restored=checkNotNull(memory.load())
     assertNotEquals(transcript.id,restored.id)
-    assertEquals("Fictional Nova reply",restored.exchanges.single().answer)
-    assertNull(restored.exchanges.single().providerChoice)
+    assertEquals(transcript.exchanges,restored.exchanges)
+    assertTrue(restored.exchanges.all{it.providerChoice==null})
     val exported=LocalFile(File(root,"roundtrip.enc"))
     target.backup.exportWithProgress(exported,key.copyOf(),includeNovaMemory=false,includeNovaConversation=true,onProgress={})
-    target.backup.preview(exported,key.copyOf()).use{plan->assertTrue(plan.includesNovaConversation);assertEquals(1,plan.novaConversationTurns)}
+    target.backup.preview(exported,key.copyOf()).use{plan->assertTrue(plan.includesNovaConversation);assertEquals(turns,plan.novaConversationTurns)}
     val default=LocalFile(File(root,"default.enc"))
     target.backup.export(default,key.copyOf())
     target.backup.preview(default,key.copyOf()).use{assertFalse(it.includesNovaConversation)}

@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 from uuid import uuid4
 
-from server import Handler, RequestLimiter, analyze, authorize, request_cost_bound
+from server import Handler, RequestLimiter, analyze, authorize, request_cost_bound, validate_message_analysis, analyze_message
 from protocol import AnalysisResult
 
 LESSON = {'assessment':'UNCERTAIN','patterns':['EMOTIONAL_PRESSURE'],
@@ -17,6 +17,25 @@ LESSON = {'assessment':'UNCERTAIN','patterns':['EMOTIONAL_PRESSURE'],
 
 
 class TeacherTest(unittest.TestCase):
+    def test_message_context_and_explicit_empathy_contract(self):
+        request = {'message': 'I am here for you', 'consent': True,
+                   'request_id': str(uuid4()), 'scope_id': str(uuid4()), 'protocol_version': 1}
+        self.assertEqual(validate_message_analysis(request)[0], request['message'])
+        text, _, _ = validate_message_analysis({**request, 'context': ['That sounds difficult']})
+        self.assertEqual(json.loads(text), {'previous_messages': ['That sounds difficult'], 'target_message': request['message']})
+        for context in (['safe'] * 4, ['password'], [224], None, 'not a list'):
+            with self.subTest(context=context), self.assertRaises(ValueError):
+                validate_message_analysis({**request, 'context': context})
+        empathy = {**LESSON, 'assessment': 'LOW_RISK', 'patterns': [], 'uncertainty': 'LOW', 'intents': ['EMPATHETIC']}
+        def upstream(req, timeout):
+            payload = json.loads(req.data)
+            self.assertEqual(payload['input'], text)
+            self.assertIn('assess only the target message', payload['instructions'])
+            self.assertIn('EMPATHETIC', payload['text']['format']['schema']['properties']['intents']['items']['enum'])
+            return io.BytesIO(json.dumps({'status': 'completed', 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': json.dumps(empathy)}]}]}).encode())
+        self.assertEqual(analyze_message(text, 'test', 'gpt-5-mini', upstream).lesson, empathy)
+
     def test_token_is_required_and_exact(self):
         self.assertFalse(authorize("", "owner"))
         self.assertFalse(authorize("Bearer owner", ""))

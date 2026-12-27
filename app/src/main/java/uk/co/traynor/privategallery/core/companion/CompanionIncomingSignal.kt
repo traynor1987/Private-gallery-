@@ -64,6 +64,10 @@ internal object CompanionIncomingSignal {
     fun current(lease: CompanionIncomingSignalPolicy.Lease?) = slot.current(lease)
     fun close(lease: CompanionIncomingSignalPolicy.Lease?) { if (lease != null) slot.close(lease) }
     @Synchronized fun revoke() { slot.revoke(); handoff.revoke() }
+    /** The scheduler may report a pre-reservation outage on the exact live marker.
+     * This cannot start a request or turn a missing result into a warning. */
+    fun unavailable(captureId: String) = slot.markUnavailable(captureId, SystemClock.elapsedRealtime())
+
     fun capture(context: Context): CompanionIncomingSignalPolicy.Capture? {
         val receipt = slot.capture(SystemClock.elapsedRealtime(),true) ?: return null
         if (!allowed(context)) { revoke(); return null }
@@ -92,19 +96,39 @@ internal object CompanionIncomingSignal {
         }.getOrDefault(false)
     }
 
+    private suspend fun analysis(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        candidate: CompanionIncomingSignalPolicy.Candidate, allowed: () -> Boolean): CompanionIncomingAnalysis? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionIncomingAnalysis(
+                    candidate.sourceId(), GuardianCapture.retention(context), guardianInboxClock(context),
+                    incomingUnreadOnly = true,
+                ) { slot.current(lease) && allowed() }
+            }.getOrNull()
+        }
+
+    /** A signal is not an advisory. Keep pending and excluded states neutral; only
+     * a fresh verified saved concern may change the character's attention color. */
     suspend fun check(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
-        visible: () -> Boolean): Boolean {
+        visible: () -> Boolean): CompanionIncomingAnalysis {
         fun admitted() = visible() && allowed(context)
-        val candidate = slot.candidate(lease,SystemClock.elapsedRealtime(),admitted()) ?: return false
-        val retained = eligible(context,lease,candidate)
-        return slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)
+        val candidate = slot.candidate(lease,SystemClock.elapsedRealtime(),admitted()) ?: return CompanionIncomingAnalysis.NONE
+        val status = analysis(context,lease,candidate,::admitted)
+        if (!slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),status != null)) return CompanionIncomingAnalysis.NONE
+        return if (status == CompanionIncomingAnalysis.PENDING &&
+            slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted())) CompanionIncomingAnalysis.UNAVAILABLE
+        else status ?: CompanionIncomingAnalysis.NONE
     }
 
-    /** Only a tap on the current verified marker can issue a private handoff. No body is read. */
+    /** Only an explicitly reviewed current completed/excluded/unavailable marker
+     * can issue a private handoff. No body or analysis summary is read here. */
     suspend fun reviewToken(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
         visible: () -> Boolean): String? {
         fun admitted() = visible() && allowed(context)
         val candidate = slot.candidate(lease,SystemClock.elapsedRealtime(),admitted()) ?: return null
+        val status = analysis(context,lease,candidate,::admitted) ?: return null
+        if (!status.reviewable && !(status == CompanionIncomingAnalysis.PENDING &&
+                slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted()))) return null
         val retained = eligible(context,lease,candidate)
         return synchronized(this) {
             if (!slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)) null

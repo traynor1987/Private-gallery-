@@ -31,6 +31,8 @@ public final class CompanionMessageReminderPolicyTest {
 
     @org.junit.Test public void literalBoundedSuggestionIsNotAParsedDueDate() {
         expect("Can you pick up bread tomorrow?", "pick up bread tomorrow");
+        expect("Can you pick up bread tomorrow at 12:00?", "pick up bread tomorrow at 12:00");
+        require(CompanionMessageReminderPolicy.suggest(ALLOWED, () -> "Can you buy bread tomorrow at 25:00?").isEmpty());
         expect("Could you please collect my parcel?", "collect my parcel");
         expect("Please buy milk and eggs.", "buy milk and eggs");
         expect("Remind me to call Dad!", "call Dad");

@@ -110,21 +110,29 @@ internal object GuardianMessageAnalysisScheduler {
         // The dispatcher/store independently verify the exact ledger scope on every body/claim/commit.
         fun authorized(): Boolean = allowed(app) && GuardianCapture.retention(app) == days &&
             GuardianCapture.messageAnalysisCaptureGeneration() == generation && currentConnection(app) == connection
+        var consecutiveUnconfirmed = 0
         repeat(MAX_DEFERRED_INCOMING_MESSAGES) {
             if (!authorized()) return
             val candidate = store.takeDeferredIncomingMessageAnalysis(scope, choice, days,
                 guardianInboxClock(app), ::authorized) ?: return
             if (!authorized()) return
-            val outcome = GuardianMessageAnalysisDispatcher(store).dispatch(scope, candidate.conversationId,
+            val result = GuardianMessageAnalysisDispatcher(store).dispatchDetailed(scope, candidate.conversationId,
                 candidate.captureId, days, { guardianInboxClock(app) }, ::authorized,
                 { currentConnection(app) })
+            val outcome = result.outcome
             when (outcome) {
                 ScopedMessageDispatchOutcome.SAVED, ScopedMessageDispatchOutcome.UNCONFIRMED -> {
                     if (!store.retireDeferredIncomingMessageAnalysis(scope, choice, candidate, ::authorized)) return
+                    consecutiveUnconfirmed = if (outcome == ScopedMessageDispatchOutcome.SAVED) 0 else consecutiveUnconfirmed + 1
+                    if (result.pauseForProvider || consecutiveUnconfirmed >= 2) return
                 }
                 // A pre-reservation outage or changed authority leaves exact work pending.
                 // Do not spin at a monetary limit or unavailable gateway.
-                ScopedMessageDispatchOutcome.UNAVAILABLE, ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> return
+                ScopedMessageDispatchOutcome.UNAVAILABLE -> {
+                    uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.unavailable(candidate.captureId)
+                    return
+                }
+                ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> return
             }
         }
         // This is a scheduling slice, not a quota: drain another slice only after progress.

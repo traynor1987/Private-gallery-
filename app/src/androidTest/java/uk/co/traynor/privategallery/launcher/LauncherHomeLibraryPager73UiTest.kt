@@ -425,6 +425,38 @@ class LauncherHomeLibraryPager73UiTest {
         compose.runOnIdle { assertEquals(apps[3].component, launched) }
     }
 
+    @Test fun coverLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe() = verifyHomeLibrarySwipeGeometry(false)
+
+    @Test fun foldLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe() = verifyHomeLibrarySwipeGeometry(true)
+
+    private fun verifyHomeLibrarySwipeGeometry(wide: Boolean) {
+        state = state.copy(
+            cover = state.cover.copy(dock = listOf(items[3])),
+            inner = state.inner.copy(dock = listOf(items[3])),
+            appearance = state.appearance.copy(studio = state.appearance.studio.copy(motion = LauncherMotion.REDUCED)),
+        )
+        showLauncher()
+        repeat(if (wide) 1 else 2) { pager.performTouchInput { swipeLeft() } }
+        val tile = homeApp(2)
+        val gestureArea = compose.onNodeWithTag("launcher-home-gestures")
+        val pagerBefore = settledBounds(pager)
+        val tileBefore = settledBounds(tile)
+        val gestureBefore = settledBounds(gestureArea)
+        // This area spans the grid width, so it remains measurable even while the first tile slides off-screen.
+        pager.performTouchInput { down(center); moveTo(center - Offset(width * .35f, 0f), 100) }
+        val during = gestureArea.fetchSemanticsNode().boundsInRoot
+        assertEquals(pagerBefore.height, pager.fetchSemanticsNode().boundsInRoot.height)
+        assertEquals(gestureBefore.top, during.top)
+        assertEquals(gestureBefore.height, during.height)
+        pager.performTouchInput { moveBy(Offset(-width * .4f, 0f), 100); up() }
+        library.assertIsDisplayed()
+        compose.onNodeWithTag("launcher-shared-dock").assertIsNotDisplayed()
+        assertEquals(pagerBefore.height, pager.fetchSemanticsNode().boundsInRoot.height)
+        library.performTouchInput { swipeRight() }
+        assertEquals(tileBefore.top, tile.fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(tileBefore.height, tile.fetchSemanticsNode().boundsInRoot.height)
+    }
+
     @Test fun coverDrawerReturnRevealsDockOverMultipleFrames() {
         state = state.copy(cover = state.cover.copy(dock = listOf(items[3])))
         showLauncher()
@@ -436,10 +468,31 @@ class LauncherHomeLibraryPager73UiTest {
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.mainClock.advanceTimeBy(96)
+            // On Android, advancing the Compose clock does not itself run the host's
+            // measure/layout/draw pass. Synchronize each frame before inspecting real
+            // semantics bounds, especially while the Home pager is being subcomposed.
+            val intermediateTops = mutableListOf<Float>()
+            fun advanceAndSample(frames: Int) {
+                repeat(frames) {
+                    compose.mainClock.advanceTimeBy(16)
+                    compose.waitForIdle()
+                    val bounds = compose.onAllNodesWithTag("launcher-shared-dock")
+                        .fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+                    if (bounds != null && bounds.height > 0f && bounds.top > homeBounds.top) {
+                        intermediateTops += bounds.top
+                    }
+                }
+            }
+            advanceAndSample(6) // 96 ms, still within the standard 210 ms entrance
             val movingBounds = dock.fetchSemanticsNode().boundsInRoot
-            assertTrue("Dock should still be entering Home", movingBounds.top > homeBounds.top)
-            compose.mainClock.advanceTimeBy(240)
+            assertTrue("Dock should still be entering Home: $movingBounds versus $homeBounds",
+                movingBounds.top > homeBounds.top)
+            assertTrue("Dock should be partly visible during entrance: $movingBounds", movingBounds.height > 0f)
+            advanceAndSample(15) // another 240 ms, as before
+            assertTrue("Dock must occupy multiple distinct intermediate positions: $intermediateTops",
+                intermediateTops.distinct().size >= 2)
+            assertTrue("Dock must enter monotonically: $intermediateTops",
+                intermediateTops.zipWithNext().all { (previous, next) -> next <= previous })
             assertEquals(homeBounds, dock.fetchSemanticsNode().boundsInRoot)
         } finally {
             compose.mainClock.autoAdvance = true

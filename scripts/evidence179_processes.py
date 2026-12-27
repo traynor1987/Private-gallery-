@@ -30,7 +30,12 @@ def inventory(pid):
             except FileNotFoundError:pass
         return dict(pid=pid,boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                     start_ticks=int(tail[19]),uid=uid,executable=os.readlink(root/'exe'),argv=argv,files=files)
-    except (FileNotFoundError,ProcessLookupError):return None
+    except (FileNotFoundError,ProcessLookupError,PermissionError):
+        # A just-launched process may be temporarily non-dumpable during exec,
+        # so /proc/PID/fd or /proc/PID/exe can be inaccessible. Never treat an
+        # incomplete snapshot as an identity. Registration polls again under
+        # its original deadline; termination continues to reject missing proof.
+        return None
 
 
 def descendants(pid):
@@ -61,6 +66,8 @@ def register(path,parent,executable,arguments,outputs,timeout=10):
                 path.write_text(json.dumps(value,sort_keys=True)+'\n');path.chmod(0o644)
                 return value
             previous=value
+        else:
+            previous=None
         if len(matches)>1 or time.monotonic()>=deadline:raise RuntimeError('Cannot establish exactly one owned fixture process')
         time.sleep(.05)
 

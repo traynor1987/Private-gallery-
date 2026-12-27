@@ -318,12 +318,19 @@ class NovaNotesPresentation107Test {
                     .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("note-summary-passage-0").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("note-summary-passage-0").assertTextEquals("Exact private passage.")
+                compose.onNodeWithText("Local extractive summary").assertExists()
                 // Separate writer/Space wrapper: the original composable's remembered snapshot
                 // stays unchanged, so the visible summary must recheck the durable source.
                 SpaceContext(f.context, f.access).use { writer ->
                     change(f, NovaNotesLibrary(writer), note)
                 }
-                compose.waitUntil(10_000) { compose.onAllNodesWithTag("note-summary-passage-0").fetchSemanticsNodes().isEmpty() }
+                // The summary text and Android Dialog window semantics may retire in
+                // separate frames; require both to disappear within the original deadline.
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag("note-summary-passage-0").fetchSemanticsNodes().isEmpty() &&
+                        compose.onAllNodesWithText("Local extractive summary").fetchSemanticsNodes().isEmpty()
+                }
+                compose.onNodeWithTag("note-summary-passage-0").assertDoesNotExist()
                 compose.onNodeWithText("Local extractive summary").assertDoesNotExist()
             }
         }

@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
-import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
+import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
 import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
 
 /** Native input in the actual overlay, rather than a launcher shortcut to another screen. */
@@ -83,6 +83,8 @@ internal class CompanionChatPanel(
     private fun render(state: CompanionChat.State) {
         output.removeAllViews()
         text(chat.providerTitle())
+        text(state.connectionStatus)
+        if (!state.checkingConnection && !state.busy && state.review == null) button("Check connection") { chat.checkConnection() }
         if (state.memorySaving) text("Checking encrypted chat memory…")
         if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.")
         if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
@@ -91,7 +93,7 @@ internal class CompanionChatPanel(
                 button("Remember future chats") { chat.enableMemory() }
                 if (state.memoryError) button("Delete saved launcher chat") { chat.disableMemory() }
             } else {
-                text("Remembering up to 8 exchanges on this device.")
+                text("Remembering up to 32 exchanges on this device.")
                 button("Turn off & delete memory") { chat.disableMemory() }
             }
             if (state.exchanges.isNotEmpty()) button("New chat") { chat.newChat() }
@@ -101,14 +103,33 @@ internal class CompanionChatPanel(
             text("You: ${exchange.question}")
             text("Nova: ${exchange.answer}")
         }
-        state.reminder?.let { suggestion ->
-            button("Review & save reminder") {
-                if (openApprovedCompanionReminder(context, suggestion) { mayAct() && chat.active() && chat.current.value.reminder === suggestion }) {
+        if (state.reminder == null && state.memoryReady && !state.memorySaving && !state.busy && state.review == null)
+            button("Create reminder here") { chat.newReminder() }
+        state.reminder?.takeIf { !state.memorySaving }?.let { draft ->
+            text("Confirm reminder · nothing is saved until you confirm and unlock Primary.")
+            fun field(label: String, value: String, limit: Int): EditText = EditText(context).apply {
+                hint = label
+                setText(value)
+                setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
+                setSingleLine(true)
+                filters = arrayOf(InputFilter.LengthFilter(limit))
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                output.addView(this)
+            }
+            val title = field("Title", draft.title, 200)
+            val date = field("Date (YYYY-MM-DD)", draft.date?.toString().orEmpty(), 10)
+            val time = field("Time (HH:MM)", draft.time?.toString().orEmpty(), 5)
+            button("Confirm & unlock to save") {
+                val exact = CompanionReminderDraft.confirmed(title.text.toString(), date.text.toString(), time.text.toString())
+                if (exact == null) text("Choose an unambiguous future date and time.")
+                else if (openCompanionScheduledReminder(context, exact) {
+                        mayAct() && chat.active() && !chat.current.value.memorySaving && chat.current.value.reminder === draft
+                    }) {
                     chat.clearReminder()
                     closeAfterTransfer()
-                }
+                } else text("Could not open secure confirmation. Nothing was saved.")
             }
-            button("Dismiss reminder") { chat.clearReminder() }
+            button("Cancel reminder") { chat.clearReminder() }
         }
         state.review?.let { review ->
             text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.\n\n${review.payload}")
@@ -121,6 +142,9 @@ internal class CompanionChatPanel(
         }
         send.isEnabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null
         input.isEnabled = send.isEnabled
+        // The temporary overlay is a special-use FGS, not a microphone FGS.
+        // Do not request or use background audio; Home has a foreground on-device button.
+        text("On-device voice input is available from Nova Companion on Home. This floating session uses typed input.")
         // Review content remains scrollable in a bounded overlay.
         scroll.post { scroll.smoothScrollTo(0, output.height) }
     }
@@ -128,7 +152,9 @@ internal class CompanionChatPanel(
         chat.restoreRemembered(volatile)
     }
     fun retire(): List<uk.co.traynor.privategallery.intelligence.IntelligenceExchange> {
-        val exchanges = chat.current.value.exchanges
+        val current = chat.current.value
+        val exchanges = current.takeIf { chat.active() && it.memoryReady && !it.memorySaving && it.memoryId == null }
+            ?.exchanges.orEmpty()
         job.cancel(); input.text.clear(); output.removeAllViews(); chat.retire()
         return exchanges
     }

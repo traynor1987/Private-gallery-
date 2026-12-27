@@ -41,11 +41,14 @@ internal object ConversationMemoryCodec {
         return IntelligenceExchange(question, answer, cloud, matching)
     }
 
-    const val LIMIT = 8
+    const val LEGACY_LIMIT = 8
+    const val LIMIT = 32
+    const val CONTEXT_LIMIT = 8
     data class Transcript(val id: String, val exchanges: List<IntelligenceExchange>)
     fun fresh(exchanges: List<IntelligenceExchange> = emptyList()) =
         Transcript(UUID.randomUUID().toString(), exchanges.takeLast(LIMIT))
-    fun encode(transcript: Transcript): ByteArray = JSONObject().put("version", 1)
+    fun encode(transcript: Transcript): ByteArray = JSONObject()
+        .put("version", if (transcript.exchanges.size > LEGACY_LIMIT) 2 else 1)
         .put("owner", "launcher").put("id", transcript.id)
         .put("exchanges", JSONArray(transcript.exchanges.takeLast(LIMIT).map { row ->
             require(row.question.length in 1..ASSISTANT_QUESTION_LIMIT && row.answer.length in 1..4000)
@@ -53,12 +56,14 @@ internal object ConversationMemoryCodec {
         })).toString().toByteArray()
     fun decode(bytes: ByteArray, current: AssistantProviderChoice?): Transcript {
         val json = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
-        require(json.get("version") == 1 && json.get("owner") == "launcher")
+        val version = json.get("version")
+        require((version == 1 || version == 2) && json.get("owner") == "launcher")
         require(json.keys().asSequence().toSet() == setOf("version", "owner", "id", "exchanges"))
         val id = json.getString("id")
         require(UUID.fromString(id).toString() == id)
         val rows = json.getJSONArray("exchanges")
-        require(rows.length() <= LIMIT)
+        require(rows.length() <= if (version == 1) LEGACY_LIMIT else LIMIT)
+        require(version == 1 || rows.length() > LEGACY_LIMIT)
         val exchanges = List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
             require(row.keys().asSequence().all { it in setOf("question", "answer", "cloud", "binding") })
@@ -182,7 +187,7 @@ internal class LauncherConversationMemory(context: Context, private val allowed:
     companion object {
         private val lock = Any()
         private const val ALIAS = "private-gallery-launcher-conversation-v1"
-        const val PORTABLE_MAX_BYTES = 256 * 1024 - 28
+        const val PORTABLE_MAX_BYTES = 1024 * 1024 - 28
         private const val MAX_BYTES = PORTABLE_MAX_BYTES + 28
     }
 }

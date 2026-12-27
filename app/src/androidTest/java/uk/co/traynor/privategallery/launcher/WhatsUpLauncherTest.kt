@@ -38,7 +38,8 @@ import java.time.ZoneId
 class WhatsUpLauncherTest {
     private val compose = createEmptyComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
-        if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
+        if (method == "compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate" ||
+            method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
             method == "openingAConversationClearsOnlyItsLocalBadge" ||
             method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts" ||
             method == "bulkVisibilityAndOpeningPreference" ||
@@ -213,6 +214,57 @@ class WhatsUpLauncherTest {
         }
     }
 
+    @Test fun compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate() = fixture {
+        val now = System.currentTimeMillis()
+        val normal = "Good morning."
+        val trustedBody = "Good evening!"
+        val hidden = "After everything I have done for you. Synthetic held fixture."
+        val concealedBody = "Thank you!"
+        val witness = GuardianWhatsUpIdentity(false, setOf("person-key:compact-trusted"))
+        val trustedRow = seed("shortcut:compact-trusted", "Trusted fixture", now - 1, trustedBody, now, witness = witness)
+        val ordinary = seed("shortcut:compact-ordinary", "Ordinary fixture", now - 2, normal, now)
+        val held = seed("shortcut:compact-held", "Protected fixture", now - 3, hidden, now)
+        val concealed = seed("shortcut:compact-concealed", "Concealed fixture", now - 4, concealedBody, now)
+        val uncertain = seed("shortcut:compact-uncertain", "Uncertain fixture", now - 5,
+            "I found the blue notebook.", now)
+        val entries = whatsUpConversationEntries(store.whatsUpRows(7, guardianInboxClock(context)), true)
+        val trust = entries.single { trustedRow.id in it.sourceIds }.trustKeys
+        val concealEntry = entries.single { concealed.id in it.sourceIds }
+        assertTrue(trust.isNotEmpty())
+        assertTrue(ordinary.mayShowWhatsUpBody())
+        assertTrue(trustedRow.mayShowWhatsUpBody())
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        assertEquals(GuardianAssessment.UNCERTAIN, uncertain.assessment)
+        assertFalse(uncertain.mayShowWhatsUpBody())
+        try {
+            store.setWhatsUpContactTrusted(trust, true)
+            store.setWhatsUpConversationConcealed(concealEntry.stableId, concealEntry.sourceIds, true)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                listOf(normal, trustedBody, hidden, concealedBody).forEach {
+                    compose.onNodeWithText(it).assertDoesNotExist()
+                }
+                unlock()
+                waitFor(normal)
+                waitFor(trustedBody)
+                compose.onAllNodesWithTag("whats-up-conversation-row", useUnmergedTree = true).assertCountEquals(5)
+                compose.onNodeWithTag("whats-up-trusted-shield", useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithContentDescription("Trusted contact", useUnmergedTree = true).assertIsDisplayed()
+                compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(5)
+                compose.onNodeWithText("Cooling down · protected").assertIsDisplayed()
+                compose.onNodeWithText("Preview concealed").assertIsDisplayed()
+                compose.onNodeWithText("Analysis not available").assertIsDisplayed()
+                listOf(hidden, concealedBody, "I found the blue notebook.", "Hidden message").forEach {
+                    compose.onNodeWithText(it).assertDoesNotExist()
+                }
+                assertSecureInbox()
+            }
+        } finally {
+            store.setWhatsUpContactTrusted(trust, false)
+            store.setWhatsUpConversationConcealed(concealEntry.stableId, concealEntry.sourceIds, false)
+        }
+    }
+
     @Test fun overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts() = fixture {
         val now = System.currentTimeMillis()
         val identity = GuardianWhatsUpIdentity(group = false, directAliases = setOf("person-key:shared"))
@@ -376,6 +428,8 @@ class WhatsUpLauncherTest {
                 preview("cover-trusted-history-and-new")
                 backToConversations()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-appearance"))
+                compose.onNodeWithTag("whats-up-settings-appearance").performClick()
                 compose.onNodeWithText("Conversations").assertIsSelected()
                 compose.onNodeWithText("Overview").performClick().assertIsSelected()
                 preview("cover-opening-settings")
@@ -384,8 +438,10 @@ class WhatsUpLauncherTest {
                 waitForLockScreen()
                 unlock("whats-up-overview")
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-appearance"))
+                compose.onNodeWithTag("whats-up-settings-appearance").performClick()
                 compose.onNodeWithText("Remember last opened tab").performClick().assertIsSelected()
-                compose.onNodeWithContentDescription("Back from What’s Up settings").performClick()
+                repeat(2) { compose.onNodeWithContentDescription("Back from What’s Up settings").performClick() }
                 compose.onNodeWithText("Conversations").performClick()
             }
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
@@ -527,6 +583,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithContentDescription("What’s Up settings").assertDoesNotExist()
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-notifications"))
+                compose.onNodeWithTag("whats-up-settings-notifications").performClick()
                 compose.onNodeWithText(GuardianAlertRouting.SMART.label).assertIsSelected()
                 for (choice in listOf(GuardianAlertRouting.CLASSIC, GuardianAlertRouting.SMART, GuardianAlertRouting.WHATS_UP)) {
                     compose.onNodeWithText(choice.label).performClick().assertIsSelected()
@@ -550,6 +608,8 @@ class WhatsUpLauncherTest {
                 waitForLockScreen()
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-settings-notifications"))
+                compose.onNodeWithTag("whats-up-settings-notifications").performClick()
                 compose.onNodeWithText(GuardianAlertRouting.WHATS_UP.label).assertIsSelected()
                 compose.onNodeWithTag("whatsapp-brand-WHATS_UP").assertIsSelected()
                 compose.onNodeWithTag("whats-up-lock-preview").assertIsOn()
@@ -671,6 +731,8 @@ class WhatsUpLauncherTest {
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
                 val settings = compose.onNodeWithTag("whats-up-settings")
+                settings.performScrollToNode(hasTestTag("whats-up-settings-privacy"))
+                compose.onNodeWithTag("whats-up-settings-privacy").performClick()
                 settings.performScrollToNode(hasTestTag("whats-up-capture-messenger"))
                 val messenger = compose.onNodeWithTag("whats-up-capture-messenger")
                 val phone = compose.onNodeWithTag("whats-up-capture-phone_messages")

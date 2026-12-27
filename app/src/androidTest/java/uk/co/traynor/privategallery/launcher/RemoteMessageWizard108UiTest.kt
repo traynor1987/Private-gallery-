@@ -35,13 +35,14 @@ class RemoteMessageWizard108UiTest {
                 WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
                     RemoteMessageReviewActions(
                         status = { RemoteMessageReviewStatus(choice, true, grant, grant != null) },
-                        grant = { selected, targets, allowed ->
+                        grant = { selected, targets, all, allowed ->
+                            assertTrue(all)
                             assertEquals(choice, selected)
                             assertEquals(setOf(id), targets)
                             assertTrue(allowed())
                             grantCount++
                             grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
-                                "synthetic-selection", "synthetic-connection", targets)
+                                "synthetic-selection", "synthetic-connection", targets, all)
                             true
                         },
                         revoke = { revokeCount++; grant = null; true },
@@ -51,7 +52,7 @@ class RemoteMessageWizard108UiTest {
                             assertEquals(row.id, capture)
                             assertTrue(allowed())
                             historyCount++
-                            ScopedMessageDispatchOutcome.SAVED
+                            ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.SAVED)
                         },
                         plan = { scope, targets, all, includeProtected, allowed ->
                             assertEquals(grant, scope)
@@ -96,7 +97,7 @@ class RemoteMessageWizard108UiTest {
                 WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
                     RemoteMessageReviewActions(
                         status = { RemoteMessageReviewStatus(choice, true, grant, true) },
-                        grant = { _, _, _ -> error("Already granted") },
+                        grant = { _, _, _, _ -> error("Already granted") },
                         revoke = { error("Not revoked") },
                         review = { scope, capture, includeProtected, allowed ->
                             assertEquals(grant, scope)
@@ -104,7 +105,7 @@ class RemoteMessageWizard108UiTest {
                             assertTrue(allowed())
                             assertEquals(row.id, capture)
                             attempts++
-                            if (attempts < 3) ScopedMessageDispatchOutcome.UNAVAILABLE else ScopedMessageDispatchOutcome.SAVED
+                            if (attempts < 3) ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.UNAVAILABLE) else ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.SAVED)
                         },
                         plan = { scope, targets, all, includeProtected, allowed ->
                             assertEquals(grant, scope)
@@ -150,7 +151,7 @@ class RemoteMessageWizard108UiTest {
                 WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
                     RemoteMessageReviewActions(
                         status = { RemoteMessageReviewStatus(choice, true, grant, true) },
-                        grant = { _, _, _ -> error("Already granted") },
+                        grant = { _, _, _, _ -> error("Already granted") },
                         revoke = { error("Not revoked") },
                         review = { scope, capture, includeProtected, allowed ->
                             assertEquals(grant, scope)
@@ -158,7 +159,7 @@ class RemoteMessageWizard108UiTest {
                             assertTrue(includeProtected && allowed())
                             assertTrue(!submitted)
                             submitted = true
-                            ScopedMessageDispatchOutcome.SAVED
+                            ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.SAVED)
                         },
                         plan = { scope, targets, all, includeProtected, allowed ->
                             assertEquals(grant, scope)
@@ -209,4 +210,59 @@ class RemoteMessageWizard108UiTest {
         compose.runOnIdle { assertTrue(submitted) }
         reveal("whats-up-cloud-history-progress").assertTextContains("1 of 1 checked", substring = true)
     }
+    @Test fun allHistoryDrainsAcrossConversationsAndDoesNotResendAnUnconfirmedClaim() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val rows = (0 until 30).map { index ->
+            val account = if (index < 15) "MAIN_WHATSAPP" else "DUAL_MESSENGER"
+            GuardianInboxRow("synthetic-all-$index", 100L + index, GuardianInboxSection.READY, 0L,
+                assessment = GuardianAssessment.LOW_RISK,
+                conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, if (index < 15) 0L else 7L, "person:fixture-$account"),
+                captureAccount = account, partialCapture = false)
+        }
+        val entries = whatsUpConversationEntries(rows, false)
+        val grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            "synthetic-selection", "synthetic-connection", entries.mapTo(linkedSetOf()) { it.stableId }, true)
+        val attempted = linkedSetOf<String>()
+        val unconfirmed = rows.first().id
+        val excluded = mapOf("held-fixture" to HistoryCaptureStatus.HELD, "private-fixture" to HistoryCaptureStatus.CONCEALED)
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
+                    RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, grant, true) },
+                        grant = { _, _, _, _ -> error("Already granted") },
+                        revoke = { error("Not revoked") },
+                        review = { scope, capture, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertTrue(allowed() && !includeProtected)
+                            assertTrue(rows.any { it.id == capture })
+                            assertTrue("No repeat charge", attempted.add(capture))
+                            ScopedMessageDispatchResult(if (capture == unconfirmed) ScopedMessageDispatchOutcome.UNCONFIRMED
+                                else ScopedMessageDispatchOutcome.SAVED)
+                        },
+                        plan = { scope, _, all, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertTrue(all && !includeProtected && allowed())
+                            HistoryReviewPlan(excluded + rows.associate { row ->
+                                row.id to when {
+                                    row.id !in attempted -> HistoryCaptureStatus.READY
+                                    row.id == unconfirmed -> HistoryCaptureStatus.CLAIMED
+                                    else -> HistoryCaptureStatus.SAVED
+                                }
+                            })
+                        }))
+            }
+        }
+        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
+        fun reveal(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        reveal("whats-up-cloud-history-consent").performClick()
+        reveal("whats-up-cloud-history-start").performClick()
+        reveal("whats-up-cloud-history-progress").assertTextContains("30 of 30 checked", substring = true)
+        compose.runOnIdle { assertEquals(rows.map { it.id }.toSet(), attempted) }
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+    }
+
 }

@@ -5,7 +5,7 @@ import uk.co.traynor.privategallery.novaos2.HealthRecordStore
 
 internal object BackupPolicy {
  val preferences=setOf("nova_preview_v1","nova_mind_v1","nova_shell_v1","nova_widgets_v1","nova_arcade_v1","nova_calculator_v1")
- const val MAX_CURRENT_READER = 7
+ const val MAX_CURRENT_READER = 8
  const val WORKSPACE_PREFERENCES = "nova-private-workspace-appearance"
  const val LAUNCHER_LAYOUT_ENTRY = "launcher-layout"
  const val DESKTOP_LAYOUT_ENTRY = "desktop-layout"
@@ -23,8 +23,8 @@ internal object BackupPolicy {
   return if (includeHealth) supported else supported - HealthRecordStore.NAMESPACE
  }
  fun allowed(name:String,owner:String="primary")=name in preferencesFor(owner)
- fun readerFor(entries: Set<String>,owner:String="primary"): Int = when {
-  NOVA_CONVERSATION_ENTRY in entries -> { require(owner=="primary"); 7 }
+ fun readerFor(entries: Set<String>,owner:String="primary",expandedConversation:Boolean=false): Int = when {
+  NOVA_CONVERSATION_ENTRY in entries -> { require(owner=="primary"); if(expandedConversation) 8 else 7 }
   NOVA_MEMORY_ENTRY in entries -> { require(owner=="primary"); 6 }
   DESKTOP_LAYOUT_ENTRY in entries -> 5
   LAUNCHER_LAYOUT_ENTRY in entries || "preferences:$WORKSPACE_PREFERENCES" in entries -> 4
@@ -33,8 +33,8 @@ internal object BackupPolicy {
   entries.any { it.startsWith("preferences:") && it.removePrefix("preferences:") in NovaCoreAppBackup.namespaces } -> 2
   else -> 1
  }
- fun minimumVersion(reader:Int)=when(reader){1->"1.7.11.6";2->"1.7.38.7";3->"2.4.0";4,5->"2.5.0";6->"2.6.5";7->"2.6.6";else->error("Unsupported backup reader")}
- fun maximumVersion(reader:Int)=when(reader){1,2->"1.7.*";3,4,5,6,7->"2.*";else->error("Unsupported backup reader")}
+ fun minimumVersion(reader:Int)=when(reader){1->"1.7.11.6";2->"1.7.38.7";3->"2.4.0";4,5->"2.5.0";6->"2.6.5";7->"2.6.6";8->"2.6.7";else->error("Unsupported backup reader")}
+ fun maximumVersion(reader:Int)=when(reader){1,2->"1.7.*";3,4,5,6,7,8->"2.*";else->error("Unsupported backup reader")}
  fun manifestSchema(reader:Int)=if(reader>=4)2 else 1
  fun requireOwner(actual:String,expected:String){require(actual==expected){"This archive is not eligible for the current Space"}}
  fun mediaEditDescription(owner:String)=when(owner){"primary"->"crop/undo edits";"hidden"->"edited media copies";else->throw IllegalArgumentException("Unsupported Space")}
