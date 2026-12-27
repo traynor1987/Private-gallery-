@@ -1,5 +1,10 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+
 import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 import uk.co.traynor.privategallery.intelligence.IntelligenceTab
@@ -908,20 +913,26 @@ private fun LauncherRuntime(
                 }
                 LauncherSurface.LIBRARY_SETTINGS -> GuardianTheme {
                     LauncherPanel("App Library", { surface = LauncherSurface.SETTINGS }) {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                            smartSettings?.invoke(smartApps)
-                            if (!launcherProtected) LauncherLibraryPinSettings(libraryPins) { pins ->
-                                if (identitySettings.setLibraryPins(pins)) libraryPins = pins
-                            }
-                            actions.setSmartFolderPresentation?.let { selectMode ->
-                                LauncherSmartFolderModeSetting(smartFolderPresentation, selectMode)
-                            }
-                            val next = layout.withSmartFolderTemplate(
-                                onlyIfEmpty = false,
-                                capacity = state.appearance.gridFor(wide).let { it.columns(wide) * it.rows },
-                            )
-                            OutlinedButton(enabled = next != layout, onClick = { edit(next) }) {
-                                Text("Add or restore smart folders on Home page two")
+                        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxWidth()
+                                .weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            smartSettings?.let { settings -> NovaCompactCard {
+                                Column(Modifier.padding(8.dp)) { settings(smartApps) }
+                            } }
+                            NovaCompactSection("Categories and folders") {
+                                if (!launcherProtected) LauncherLibraryPinSettings(libraryPins) { pins ->
+                                    if (identitySettings.setLibraryPins(pins)) libraryPins = pins
+                                }
+                                actions.setSmartFolderPresentation?.let { selectMode ->
+                                    Column(Modifier.padding(8.dp)) { LauncherSmartFolderModeSetting(smartFolderPresentation, selectMode) }
+                                }
+                                val next = layout.withSmartFolderTemplate(
+                                    onlyIfEmpty = false,
+                                    capacity = state.appearance.gridFor(wide).let { it.columns(wide) * it.rows },
+                                )
+                                NovaCompactDivider()
+                                NovaCompactRow("Add or restore smart folders on Home page two",
+                                    enabled = next != layout, onClick = { edit(next) })
                             }
                         }
                     }

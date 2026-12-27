@@ -97,6 +97,13 @@ class HiddenDiscoverabilityRegressionTest {
   val oldSecret=compose.runOnIdle{state<Boolean>("secretDiscovered").value}
   try {
    compose.runOnIdle{primary(Route.SETTINGS);state<Boolean>("hideContent").value=false;state<Boolean>("secretDiscovered").value=true}
+   compose.onNodeWithTag("space-settings-search").performScrollTo().performTextInput("Secret")
+   compose.onNodeWithText("No settings match your search.").assertIsDisplayed()
+   compose.onAllNodesWithText("Secret settings",substring=true).assertCountEquals(0)
+   compose.onAllNodesWithText("Debug / Acceptance").assertCountEquals(0)
+   compose.runOnIdle { assertFalse(owner.hidden.selected); assertFalse(owner.hidden.session.isUnlocked) }
+   compose.onNodeWithContentDescription("Clear search").performClick()
+   compose.onNodeWithTag("space-settings-search").performTextInput("Updates")
    compose.onNodeWithText("Updates & About").performScrollTo().performClick()
    repeat(5){compose.onNodeWithText("Installed").performScrollTo().performClick()}
    compose.runOnIdle{assertFalse(owner.hidden.selected)}

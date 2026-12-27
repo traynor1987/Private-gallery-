@@ -93,17 +93,19 @@ internal fun PrivateAppsLibrary(controller:PrivateAppsController,onClose:()->Uni
  Box(Modifier.fillMaxSize()) {
   BackHandler {when{editing->editing=false;settingsId!=null->settingsId=null;else->dismiss(true)}}
   if(!editing && settingsId==null)Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background) {
-   Column(Modifier.fillMaxSize().novaScene().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+   Column(Modifier.fillMaxSize().novaScene().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
     NovaAppHeader("Private Apps",when(controller.owner){PrivateAppStore.Owner.PRIMARY->"Primary Space";PrivateAppStore.Owner.HIDDEN_VPN->"Hidden Space · VPN";else->"Hidden Space · Tor"},
      onHome=if(security!=null)({dismiss(true)})else null,onLock=security?.lock,onPanic=security?.panic,
      actions={if(security==null)TextButton(onClick={dismiss(true)}){Text("Close")}})
-    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+    NovaCompactCard {
+    Row(Modifier.fillMaxWidth().padding(horizontal=10.dp, vertical=3.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
      Text(if(apps.isEmpty())"Your private web apps"else"${apps.size} apps",modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
      IconButton(onClick={showInformation=true}){Icon(Icons.Default.Info,"Browser session information")}
      FilledTonalButton(onClick={editor=null;editing=true},enabled=!busy && !reorder && apps.size<PrivateAppCatalog.MAX_APPS){Icon(Icons.Default.Add,null);Text("Add App")}
     }
+    }
     OutlinedTextField(query,{query=it.take(120);menuId=null},modifier=Modifier.fillMaxWidth().testTag("private-app-search"),
-     enabled=!busy && !reorder,singleLine=true,label={Text("Search apps")},leadingIcon={Icon(Icons.Default.Search,null)})
+     enabled=!busy && !reorder,singleLine=true,label={Text("Search apps")},leadingIcon={Icon(Icons.Default.Search,null)},shape=GalleryTokens.HeroShape)
     if(reorder)Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
      Text(if(selectedId==null)"Tap an app, then tap its new position." else "Tap the new position for ${apps.firstOrNull{it.id()==selectedId}?.name().orEmpty()}.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
      TextButton(enabled=!busy,onClick={reorder=false;selectedId=null}){Text("Done")}

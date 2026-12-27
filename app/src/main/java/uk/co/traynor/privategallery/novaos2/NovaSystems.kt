@@ -1,5 +1,11 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.material.icons.filled.Search
+
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
 import android.content.Context
@@ -169,7 +175,7 @@ internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaS
     Surface(Modifier.fillMaxSize().testTag("novaos2-panel")) {
         Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
-                Modifier.widthIn(max = 1180.dp).fillMaxWidth().heightIn(min = 56.dp).novaNotificationSwipe().padding(horizontal = 12.dp),
+                Modifier.widthIn(max = 1180.dp).fillMaxWidth().heightIn(min = 52.dp).novaNotificationSwipe().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -177,7 +183,7 @@ internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaS
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
                 Text(current?.title ?: "NovaOS systems", Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall)
+                    style = MaterialTheme.typography.titleLarge)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.widthIn(max = 1180.dp).fillMaxWidth().weight(1f)) {
@@ -245,28 +251,51 @@ private fun NovaSystemsHub(
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(value = search, onValueChange = { onSearch(it.take(100)) }, singleLine = true,
-                label = { Text("Search NovaOS features") }, modifier = Modifier.fillMaxWidth())
+                label = { Text("Search NovaOS features") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
         }
         if (query.isNotEmpty() && grouped.isEmpty() && shortcuts.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { Text("No matching features") }
         }
         grouped.forEach { (category, entries) ->
-            item(span = { GridItemSpan(maxLineSpan) }) { HubHeading(category) }
-            items(entries, key = { it.id.name }) { feature ->
-                HubRow(feature.title, feature.description, feature.id.hubIcon(), host.foregroundAllowed()) {
-                    host.open(feature.id)
+            item(span = { GridItemSpan(maxLineSpan) }, key = "group:$category") {
+                NovaCompactSection(category) {
+                    val columns = if (host.wide) 2 else 1
+                    entries.chunked(columns).forEachIndexed { index, row ->
+                        if (index > 0) NovaCompactDivider()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { feature ->
+                                NovaCompactRow(feature.title, feature.description, feature.id.hubIcon(),
+                                    Modifier.weight(1f), enabled = host.foregroundAllowed(),
+                                    onClick = { host.open(feature.id) })
+                            }
+                            if (columns == 2 && row.size == 1) Box(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
         if (shortcuts.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { HubHeading("Nova apps") }
-            items(shortcuts, key = { it.second.component }) { (route, app, description) ->
-                val icon = when (route) {
-                    LauncherBuiltIn.WHATS_UP -> Icons.Default.Sms
-                    LauncherBuiltIn.SAFE_NOTIFICATIONS -> Icons.Default.Security
-                    else -> Icons.Default.CheckCircle
+            item(span = { GridItemSpan(maxLineSpan) }, key = "group:apps") {
+                NovaCompactSection("Nova apps") {
+                    val columns = if (host.wide) 2 else 1
+                    shortcuts.chunked(columns).forEachIndexed { index, row ->
+                        if (index > 0) NovaCompactDivider()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { (route, app, description) ->
+                                val icon = when (route) {
+                                    LauncherBuiltIn.WHATS_UP -> Icons.Default.Sms
+                                    LauncherBuiltIn.SAFE_NOTIFICATIONS -> Icons.Default.Security
+                                    else -> Icons.Default.CheckCircle
+                                }
+                                NovaCompactRow(route.label, description, icon, Modifier.weight(1f),
+                                    enabled = host.foregroundAllowed(), onClick = { host.launch(app) })
+                            }
+                            if (columns == 2 && row.size == 1) Box(Modifier.weight(1f))
+                        }
+                    }
                 }
-                HubRow(route.label, description, icon, host.foregroundAllowed()) { host.launch(app) }
             }
         }
         if (query.isEmpty() && planned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -283,26 +312,6 @@ private fun NovaSystemsHub(
 private fun HubHeading(title: String) {
     Text(title, Modifier.padding(top = 6.dp).semantics { heading() },
         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-}
-
-@Composable
-private fun HubRow(title: String, description: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(15.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.novaPanel(shape = RoundedCornerShape(15.dp)).heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(icon, null, modifier = Modifier.padding(8.dp).size(19.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(description, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp))
-        }
-    }
 }
 
 private fun NovaSystemId.hubCategory(): String = when (this) {
@@ -348,9 +357,9 @@ internal fun NovaSurfaceBarAppearance() {
 
 @Composable
 internal fun NovaSystemSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.novaPanel(shape = RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    NovaCompactCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                 color = if (uk.co.traynor.privategallery.ui.LocalNovaPremium.current)
                     MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)

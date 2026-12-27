@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.BorderStroke
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
@@ -183,7 +186,7 @@ internal fun WorkspaceAppLibrary(
     Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().padding(horizontal = 16.dp)
         .testTag("workspace-app-library"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Apps", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+            Text("Apps", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             OutlinedIconButton(onClick = onCreateFolder, enabled = active) {
                 Icon(Icons.Default.CreateNewFolder, "Create folder")
             }
@@ -193,7 +196,7 @@ internal fun WorkspaceAppLibrary(
             modifier = Modifier.fillMaxWidth().testTag("workspace-app-search"), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            shape = RoundedCornerShape(18.dp), label = { Text("Search apps and folders") },
+            shape = RoundedCornerShape(22.dp), label = { Text("Search apps and folders") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = if (query.isBlank()) null else ({
                 IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Default.Close, "Clear search") }
@@ -219,7 +222,7 @@ internal fun WorkspaceAppLibrary(
             state = gridState,
             contentPadding = PaddingValues(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier.weight(1f),
         ) {
             if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -230,7 +233,7 @@ internal fun WorkspaceAppLibrary(
                 val entries = visible.filter { it.group == group }
                 if (entries.isNotEmpty()) {
                     item(key = group.name, span = { GridItemSpan(maxLineSpan) }) {
-                        Text(group.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleMedium,
+                        Text(group.label, Modifier.padding(top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary)
                     }
                     items(entries, key = { "${group.name}:${it.route}" }) { entry ->
@@ -245,13 +248,14 @@ internal fun WorkspaceAppLibrary(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkspaceLibraryCard(item: WorkspaceAppItem, active: Boolean, onOpen: () -> Unit, onOptions: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     val enabled = active && item.enabled
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.fillMaxWidth().novaPanel(shape = shape).testTag("workspace-app-${item.route}")
+    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.fillMaxWidth().novaPanel(base = MaterialTheme.colorScheme.surfaceContainerLow, shape = shape).testTag("workspace-app-${item.route}")
             .combinedClickable(enabled = enabled, onClick = onOpen,
                 onLongClickLabel = "App options", onLongClick = onOptions.takeIf { item.hasOptions })
-            .heightIn(min = 72.dp).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (item.app != null) AppIcon(item.app, 38.dp)
             else Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {

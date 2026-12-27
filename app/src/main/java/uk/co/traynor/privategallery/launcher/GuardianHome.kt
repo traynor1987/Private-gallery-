@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import uk.co.traynor.privategallery.ui.NovaPanelAction
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 import uk.co.traynor.privategallery.ui.NovaIlluminatedIcon
@@ -91,47 +94,52 @@ internal fun GuardianHomeSettings(
 ) {
     val activity = LocalActivity.current
     LauncherPanel("Guardian Settings", onBack) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ListItem(headlineContent = { Text("Show Guardian Page") }, trailingContent = {
-                Switch(options.showPage, { onChange(options.copy(showPage = it)) },
-                    modifier = Modifier.testTag("guardian-show-page"))
-            })
+        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NovaCompactSection("Guardian Home") {
+                LauncherSettingsSwitch("Show Guardian Page", options.showPage,
+                    modifier = Modifier.testTag("guardian-show-page"), onChange = { onChange(options.copy(showPage = it)) })
+            }
             if (activity != null) {
-                GuardianCard("Notifications") {
-                    TextButton(onClick = {
+                NovaCompactSection("Notifications") {
+                    NovaCompactRow("Safe Notifications Centre", icon = Icons.Outlined.Inbox, onClick = {
                         activity.startActivity(GuardianInboxActivity.safeNotificationsIntent(activity))
-                    }) { Text("Safe Notifications Centre") }
+                    })
                     GuardianAlertPage.entries.forEach { page ->
-                        TextButton(onClick = { GuardianInboxActivity.openSettings(activity, page.name) }) {
-                            Text(page.title)
-                        }
+                        NovaCompactDivider()
+                        NovaCompactRow(page.title, onClick = { GuardianInboxActivity.openSettings(activity, page.name) })
                     }
-                    TextButton(onClick = onDiagnostics) { Text("Notification Compatibility") }
+                    NovaCompactDivider()
+                    NovaCompactRow("Notification Compatibility", icon = Icons.Outlined.Info, onClick = onDiagnostics)
                 }
-                GuardianCard("Guardian tools") {
-                    TextButton(onClick = { GuardianInboxActivity.open(activity, GuardianInboxSection.READY) }) {
-                        Text("Guardian Inbox")
-                    }
-                    TextButton(onClick = { GuardianInboxActivity.openSettings(activity, "message-retention") }) {
-                        Text("Messages, retention & recovery")
-                    }
-                    TextButton(onClick = { GuardianInboxActivity.openSettings(activity, "contacts") }) {
-                        Text("Monitored Contacts")
-                    }
-                    TextButton(onClick = { GuardianInboxActivity.openPersonalImpact(activity) }) {
-                        Text("Personal Impact Learning")
-                    }
-                    TextButton(onClick = { GuardianInboxActivity.openSettings(activity, "call-shield") }) {
-                        Text("Call Shield")
-                    }
-                    TextButton(onClick = onDiagnostics) { Text("Guardian Health and Diagnostics") }
+                NovaCompactSection("Guardian tools") {
+                    NovaCompactRow("Guardian Inbox", icon = Icons.Outlined.Inbox,
+                        onClick = { GuardianInboxActivity.open(activity, GuardianInboxSection.READY) })
+                    NovaCompactDivider()
+                    NovaCompactRow("Messages, retention & recovery", icon = Icons.Outlined.Lock,
+                        onClick = { GuardianInboxActivity.openSettings(activity, "message-retention") })
+                    NovaCompactDivider()
+                    NovaCompactRow("Monitored Contacts", onClick = { GuardianInboxActivity.openSettings(activity, "contacts") })
+                    NovaCompactDivider()
+                    NovaCompactRow("Personal Impact Learning", icon = Icons.Outlined.BarChart,
+                        onClick = { GuardianInboxActivity.openPersonalImpact(activity) })
+                    NovaCompactDivider()
+                    NovaCompactRow("Call Shield", icon = Icons.Outlined.Shield,
+                        onClick = { GuardianInboxActivity.openSettings(activity, "call-shield") })
+                    NovaCompactDivider()
+                    NovaCompactRow("Guardian Health and Diagnostics", icon = Icons.Outlined.Info, onClick = onDiagnostics)
                 }
             }
             GuardianAdaptiveSettingsCard()
-            LauncherToggle("Show Sanctuary Countdown", options.countdown) { onChange(options.copy(countdown = it)) }
-            LauncherToggle("Show Ready Message Count", options.ready) { onChange(options.copy(ready = it)) }
-            LauncherToggle("Show Cooling Down Count", options.cooling) { onChange(options.copy(cooling = it)) }
-            LauncherToggle("Show Guardian Health", options.health) { onChange(options.copy(health = it)) }
+            NovaCompactSection("Home content") {
+                LauncherSettingsSwitch("Show Sanctuary Countdown", options.countdown) { onChange(options.copy(countdown = it)) }
+                NovaCompactDivider()
+                LauncherSettingsSwitch("Show Ready Message Count", options.ready) { onChange(options.copy(ready = it)) }
+                NovaCompactDivider()
+                LauncherSettingsSwitch("Show Cooling Down Count", options.cooling) { onChange(options.copy(cooling = it)) }
+                NovaCompactDivider()
+                LauncherSettingsSwitch("Show Guardian Health", options.health) { onChange(options.copy(health = it)) }
+            }
         }
     }
 }

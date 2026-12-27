@@ -6,6 +6,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import uk.co.traynor.privategallery.ui.NovaCompactStatus
 import androidx.compose.ui.window.PopupProperties
 import java.time.LocalDate
 import java.time.ZoneId
@@ -46,14 +50,21 @@ internal data class LocalHistoryTargets(val ids: Set<String>, val cached: Int, v
 internal fun localHistoryTargets(
     entries: List<WhatsUpConversationEntry>, scope: LocalHistoryScope, selected: Set<String>,
     ownerExpanded: Boolean = false,
+    range: NovaAnalysisRange = NovaAnalysisRange.ALL,
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
+    from: LocalDate? = null,
+    to: LocalDate? = null,
 ): LocalHistoryTargets {
-    val rows = entries.asSequence().filter { entry ->
+    val scopedRows = entries.asSequence().filter { entry ->
         when (scope) {
             LocalHistoryScope.ALL -> true
             LocalHistoryScope.SERVICES -> entry.captureAccount?.let { it in selected } == true
             LocalHistoryScope.CONVERSATIONS -> entry.stableId in selected
         }
     }.flatMap { it.messages.asSequence() }.distinctBy { it.id }.toList()
+    // Range narrows the already selected population. It cannot expand capture eligibility or reveal bodies.
+    val rows = if (range == NovaAnalysisRange.ALL) scopedRows else range.rows(scopedRows, emptySet(), today, zone, from, to)
     val eligible = rows.filter { if (ownerExpanded) eligibleOwnerLocalHistoryReview(it) else eligibleLocalHistoryReview(it) }
     return LocalHistoryTargets(eligible.mapTo(linkedSetOf()) { it.id },
         eligible.count { it.localHistoryReviewSaved }, rows.size)
@@ -71,6 +82,7 @@ internal fun WhatsUpHistoryReviewWizard(
     var page by remember { mutableStateOf(if (remote != null) IntelligenceReviewPage.CLOUD
         else if (initialDestination == MessageIntelligenceDestination.HISTORY) IntelligenceReviewPage.LOCAL else IntelligenceReviewPage.DASHBOARD) }
     var cloudTarget by remember { mutableStateOf(LocalHistoryScope.ALL) }
+    var cloudHistoryTab by remember { mutableStateOf(initialDestination == MessageIntelligenceDestination.HISTORY) }
     if (page == IntelligenceReviewPage.DASHBOARD) {
         MessageIntelligenceDashboard(entries, canReview, remote, onBack,
             showLocal = { page = IntelligenceReviewPage.LOCAL },
@@ -79,8 +91,8 @@ internal fun WhatsUpHistoryReviewWizard(
     }
     if (page == IntelligenceReviewPage.CLOUD && remote != null) {
         WhatsUpCloudReviewWizard(entries, canReview, remote, cloudTarget,
-            startOnHistory = initialDestination == MessageIntelligenceDestination.HISTORY,
-            onBack = onBack, showLocal = { page = IntelligenceReviewPage.LOCAL })
+            startOnHistory = cloudHistoryTab,
+            onBack = onBack, showLocal = { fromHistory -> cloudHistoryTab = fromHistory; page = IntelligenceReviewPage.LOCAL })
         return
     }
     fun backFromLocal() {
@@ -90,7 +102,12 @@ internal fun WhatsUpHistoryReviewWizard(
     val jobScope = rememberCoroutineScope()
     var selectedScope by remember { mutableStateOf(LocalHistoryScope.ALL) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    var confirmed by remember { mutableStateOf(false) }
+    var confirmedIds by remember { mutableStateOf<Set<String>?>(null) }
+    var range by remember { mutableStateOf(NovaAnalysisRange.ALL) }
+    var from by remember { mutableStateOf<LocalDate?>(null) }
+    var to by remember { mutableStateOf<LocalDate?>(null) }
+    var datePicker by remember { mutableStateOf(false) }
+    var localDetails by remember { mutableStateOf(false) }
     var ownerExpanded by remember { mutableStateOf(false) }
     var currentRun by remember { mutableStateOf<AtomicBoolean?>(null) }
     var queue by remember { mutableStateOf(emptyList<String>()) }
@@ -99,14 +116,25 @@ internal fun WhatsUpHistoryReviewWizard(
     var reused by remember { mutableIntStateOf(0) }
     var unavailable by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
-    val targets = remember(entries, selectedScope, selected, ownerExpanded) { localHistoryTargets(entries, selectedScope, selected, ownerExpanded) }
+    val today = LocalDate.now()
+    val zone = ZoneId.systemDefault()
+    val targets = remember(entries, selectedScope, selected, ownerExpanded, range, today, zone, from, to) {
+        localHistoryTargets(entries, selectedScope, selected, ownerExpanded, range, today, zone, from, to)
+    }
+    val confirmed = if (queue.isNotEmpty()) confirmedIds?.containsAll(queue) == true
+        else confirmedIds == targets.ids && targets.ids.isNotEmpty()
+    fun resetSelection() {
+        confirmedIds = null
+        total = 0
+        status = null
+    }
     val running = currentRun != null
     val latestCanReview by rememberUpdatedState(canReview)
     val latestBatch by rememberUpdatedState(reviewBatch)
     DisposableEffect(Unit) { onDispose { currentRun?.set(false) } }
     BackHandler {
-        currentRun?.set(false)
-        backFromLocal()
+        if (datePicker) datePicker = false
+        else { currentRun?.set(false); backFromLocal() }
     }
 
     fun startOrResume() {
@@ -124,7 +152,6 @@ internal fun WhatsUpHistoryReviewWizard(
         status = null
         jobScope.launch {
             try {
-                var consecutiveUnconfirmed = 0
                 while (queue.isNotEmpty() && run.get() && latestCanReview()) {
                     val ids = queue.take(32).toSet()
                     val result = latestBatch(ids, ownerExpanded) { run.get() && latestCanReview() }
@@ -150,97 +177,137 @@ internal fun WhatsUpHistoryReviewWizard(
             }
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp).testTag("whats-up-history-wizard"),
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("whats-up-history-wizard"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Message Intelligence", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { currentRun?.set(false); backFromLocal() }) { Text("Back") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { currentRun?.set(false); backFromLocal() }) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Message Intelligence", style = MaterialTheme.typography.titleLarge)
+                Text("Historical review · On this device", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
-        Text("Historical review · On this device", style = MaterialTheme.typography.titleMedium)
-        Text("Review retained captured messages on this device, without sending them anywhere or changing protection. Concealed and paused conversations stay excluded. No message body is revealed.")
-        if (remote != null) OutlinedButton(onClick = { cloudTarget = LocalHistoryScope.ALL; page = IntelligenceReviewPage.CLOUD }, enabled = !running && canReview(),
-            modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-wizard")) { Text("Automatic and cloud history review") }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (remote != null) {
+            Row(Modifier.fillMaxWidth().testTag("whats-up-cloud-wizard"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = { cloudTarget = LocalHistoryScope.ALL; cloudHistoryTab = false; page = IntelligenceReviewPage.CLOUD },
+                    enabled = !running && canReview(), modifier = Modifier.weight(1f).testTag("whats-up-intelligence-tab-automatic"),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Automatic", style = MaterialTheme.typography.labelMedium) }
+                OutlinedButton(onClick = { cloudTarget = LocalHistoryScope.ALL; cloudHistoryTab = true; page = IntelligenceReviewPage.CLOUD },
+                    enabled = !running && canReview(), modifier = Modifier.weight(1f).testTag("whats-up-intelligence-tab-history"),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Cloud history", style = MaterialTheme.typography.labelMedium) }
+                Button(onClick = {}, modifier = Modifier.weight(1f).testTag("whats-up-intelligence-tab-local"),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("On-device", style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+        if (datePicker) {
+            NovaCapturedDatePicker(from, to, onApply = { start, end ->
+                if (latestCanReview() && NovaCapturedDateRangePolicy.valid(start, end, LocalDate.now())) {
+                    from = start; to = end; resetSelection()
+                }
+                datePicker = false
+            }, onCancel = { datePicker = false })
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f).testTag("whats-up-local-review-list"), contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                NovaCompactStatus("On-device only · no API charges",
+                    "No message sent to a provider and no message body revealed.", Icons.Outlined.PhoneAndroid)
+            }
+            item {
+                NovaCompactCard {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(targets.retained to "retained", targets.ids.size to "eligible", targets.cached to "reviewed").forEach { (count, label) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(count.toString(), style = MaterialTheme.typography.titleLarge)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Text("${targets.retained} listed retained messages · ${targets.ids.size} eligible · ${targets.cached} already reviewed",
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("whats-up-history-count"),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
             if (queue.isEmpty() && !running) {
-                items(LocalHistoryScope.entries) { scope ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = selectedScope == scope, onClick = {
-                            selectedScope = scope
-                            selected = emptySet()
-                            confirmed = false
-                            status = null
-                            total = 0
-                        })
-                        Text(when (scope) {
+                item {
+                    MessageIntelligenceCard("Review scope") {
+                        IntelligenceDropdown(selectedScope, LocalHistoryScope.entries, { scope -> when (scope) {
                             LocalHistoryScope.ALL -> "All eligible captured history"
                             LocalHistoryScope.SERVICES -> "Specific messaging services"
                             LocalHistoryScope.CONVERSATIONS -> "Specific conversations"
-                        })
-                    }
-                }
-                if (selectedScope == LocalHistoryScope.SERVICES) {
-                    items(entries.mapNotNull { it.captureAccount }.distinct()) { account ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(account in selected, onCheckedChange = { checked ->
-                                selected = if (checked) selected + account else selected - account
-                                confirmed = false
-                            })
-                            Text(when (account) {
-                                "MAIN_WHATSAPP" -> "WhatsApp"
-                                "DUAL_MESSENGER" -> "WhatsApp FE"
-                                "MESSENGER" -> "Messenger"
-                                else -> account
-                            })
+                        } }, canReview(), "whats-up-local-scope") { scope ->
+                            if (latestCanReview()) { selectedScope = scope; selected = emptySet(); resetSelection() }
                         }
-                    }
-                } else if (selectedScope == LocalHistoryScope.CONVERSATIONS) {
-                    items(entries, key = { it.stableId }) { entry ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(entry.stableId in selected, onCheckedChange = { checked ->
-                                selected = if (checked) selected + entry.stableId else selected - entry.stableId
-                                confirmed = false
-                            })
-                            Text(entry.title)
+                        IntelligenceScopeChoices(entries, selectedScope, selected, canReview()) { values ->
+                            if (latestCanReview()) { selected = values; resetSelection() }
                         }
+                        Text("Message range", style = MaterialTheme.typography.titleSmall)
+                        IntelligenceDropdown(range, NovaAnalysisRange.entries.filter { it != NovaAnalysisRange.RECENT && it != NovaAnalysisRange.SELECTED },
+                            { it.label }, canReview(), "whats-up-local-range") { value ->
+                            if (latestCanReview()) { range = value; resetSelection() }
+                        }
+                        if (range == NovaAnalysisRange.CUSTOM) OutlinedButton(onClick = { if (latestCanReview()) datePicker = true },
+                            enabled = canReview()) {
+                            Text(if (from == null || to == null) "Choose dates" else "${NovaCapturedDateRangePolicy.label(from)} – ${NovaCapturedDateRangePolicy.label(to)}")
+                        }
+                        NovaCompactDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(ownerExpanded, enabled = canReview(), modifier = Modifier.testTag("whats-up-local-protected"),
+                                onCheckedChange = { if (latestCanReview()) { ownerExpanded = it; resetSelection() } })
+                            Column(Modifier.weight(1f)) {
+                                Text("Include older and protected captures locally", style = MaterialTheme.typography.bodyMedium)
+                                Text("Includes incomplete captures. Holds remain unchanged; bodies stay hidden.",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        NovaCompactDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(confirmed, enabled = canReview() && targets.ids.isNotEmpty(),
+                                onCheckedChange = { if (latestCanReview()) confirmedIds = if (it) targets.ids.toSet() else null },
+                                modifier = Modifier.testTag("whats-up-history-consent"))
+                            Column(Modifier.weight(1f)) {
+                                Text("Save local review in encrypted archive", style = MaterialTheme.typography.bodyMedium)
+                                Text("Review these exact captures on-device and retain the result.", style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
+                            }
+                        }
+                        TextButton(onClick = { localDetails = !localDetails }) {
+                            Text(if (localDetails) "Hide local review details" else "Local review details")
+                        }
+                        if (localDetails) Text("Concealed and paused conversations stay excluded. No protection or read status changes. " +
+                            "Current local reviews are reused after reopening; old classifications are reassessed separately from protection.",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                }
-                item {
-                    Text("${targets.retained} listed retained messages · ${targets.ids.size} eligible · ${targets.cached} already reviewed",
-                        Modifier.testTag("whats-up-history-count"), style = MaterialTheme.typography.titleSmall)
                 }
             }
             if (total > 0) item {
-                val processed = saved + reused + unavailable
-                Text("$processed of $total checked", Modifier.testTag("whats-up-history-progress"))
-                LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                Text("$saved reviewed · $reused reused · $unavailable unavailable")
+                MessageIntelligenceCard("Review progress") {
+                    val processed = saved + reused + unavailable
+                    Text("$processed of $total checked", Modifier.testTag("whats-up-history-progress"))
+                    LinearProgressIndicator(progress = { (processed.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    Text("$saved reviewed · $reused reused · $unavailable unavailable", style = MaterialTheme.typography.bodySmall)
+                }
             }
             status?.let { message -> item { Text(message, Modifier.testTag("whats-up-history-status")) } }
-        }
-        if (queue.isEmpty() && !running) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(ownerExpanded, onCheckedChange = { ownerExpanded = it; confirmed = false; total = 0; status = null })
-            Text("Include older, incomplete and protected captures for local analysis only. Existing holds and hidden bodies remain unchanged.")
-        }
-        if (queue.isEmpty() && !running) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(confirmed, onCheckedChange = { confirmed = it }, modifier = Modifier.testTag("whats-up-history-consent"))
-            Text("Review these captures locally and retain the result in the encrypted message archive.")
-        }
-        if (running) OutlinedButton(onClick = { currentRun?.set(false) }, modifier = Modifier.fillMaxWidth().testTag("whats-up-history-pause")) {
-            Text("Pause")
-        } else {
-            Button(onClick = ::startOrResume, enabled = confirmed && (queue.isNotEmpty() || targets.ids.isNotEmpty()) && canReview(),
-                modifier = Modifier.fillMaxWidth().testTag("whats-up-history-start")) {
-                Text(if (queue.isNotEmpty()) "Resume local review" else "Start local review")
+            item {
+                if (running) OutlinedButton(onClick = { currentRun?.set(false) },
+                    modifier = Modifier.fillMaxWidth().testTag("whats-up-history-pause")) { Text("Pause") }
+                else {
+                    Button(onClick = ::startOrResume, enabled = confirmed && (queue.isNotEmpty() || targets.ids.isNotEmpty()) && canReview(),
+                        modifier = Modifier.fillMaxWidth().testTag("whats-up-history-start")) {
+                        Text(if (queue.isNotEmpty()) "Resume local review" else "Start local review")
+                    }
+                    if (queue.isNotEmpty()) TextButton(onClick = {
+                        queue = emptyList()
+                        resetSelection()
+                    }) { Text("Choose another scope") }
+                }
             }
-            if (queue.isNotEmpty()) TextButton(onClick = {
-                queue = emptyList()
-                total = 0
-                confirmed = false
-                status = null
-            }) { Text("Choose another scope") }
         }
-        Text("No AI API charges. Current local reviews are reused after reopening; old classifications are reassessed separately from protection.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -285,11 +352,8 @@ private fun budgetMoney(microUsd: Long?): String = microUsd?.let {
 
 @Composable
 private fun MessageIntelligenceCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(18.dp), color = if (colors.surface.luminance() < .35f)
-        Color(0xFF152530) else colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, colors.outlineVariant)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    NovaCompactCard {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
@@ -478,7 +542,7 @@ private fun WhatsUpCloudReviewWizard(
     initialTarget: LocalHistoryScope,
     startOnHistory: Boolean,
     onBack: () -> Unit,
-    showLocal: () -> Unit,
+    showLocal: (Boolean) -> Unit,
 ) {
     val coroutine = rememberCoroutineScope()
     val latestCanReview by rememberUpdatedState(canReview)
@@ -641,12 +705,17 @@ private fun WhatsUpCloudReviewWizard(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(CloudReviewTab.AUTOMATIC to "Automatic", CloudReviewTab.HISTORY to "History").forEach { (value, title) ->
+            listOf(CloudReviewTab.AUTOMATIC to "Automatic", CloudReviewTab.HISTORY to "Cloud history").forEach { (value, title) ->
                 val tabModifier = Modifier.weight(1f).testTag(
                     if (value == CloudReviewTab.AUTOMATIC) "whats-up-intelligence-tab-automatic" else "whats-up-intelligence-tab-history")
-                if (tab == value) Button(onClick = {}, modifier = tabModifier) { Text(title) }
-                else OutlinedButton(onClick = { tab = value }, enabled = !busy, modifier = tabModifier) { Text(title) }
+                if (tab == value) Button(onClick = {}, modifier = tabModifier,
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text(title, style = MaterialTheme.typography.labelMedium) }
+                else OutlinedButton(onClick = { tab = value }, enabled = !busy, modifier = tabModifier,
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text(title, style = MaterialTheme.typography.labelMedium) }
             }
+            OutlinedButton(onClick = { showLocal(tab == CloudReviewTab.HISTORY) }, enabled = !busy && canReview(),
+                modifier = Modifier.weight(1f).testTag("whats-up-intelligence-tab-local"),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("On-device", style = MaterialTheme.typography.labelMedium) }
         }
         if (datePickerOpen) {
             NovaCapturedDatePicker(historyFrom, historyTo, onApply = { from, to ->
@@ -825,7 +894,7 @@ private fun WhatsUpCloudReviewWizard(
                         }
                         if (!running && queue.isNotEmpty()) TextButton(onClick = { resetHistorySelection(); planRefresh++ }) { Text("Discard remaining selection") }
                         if (historyTargets.isEmpty() && queue.isEmpty() && plan != null) Text("No eligible messages in current scope", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = showLocal, enabled = !busy) { Text("Review on this device · no API charge") }
+                        TextButton(onClick = { showLocal(tab == CloudReviewTab.HISTORY) }, enabled = !busy && canReview()) { Text("Review on this device · no API charge") }
                     }
                 }
             }

@@ -22,12 +22,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
-import uk.co.traynor.privategallery.novaos2.NovaSystemOverview
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
 import uk.co.traynor.privategallery.ui.novaColorScheme
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import uk.co.traynor.privategallery.ui.NovaCompactStatus
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 internal enum class PrivateWorkspaceLayout(val label: String) {
     MODERN("Modern Workspace"),
@@ -126,10 +132,10 @@ internal fun PrivateWorkspaceDashboard(
             uk.co.traynor.privategallery.ui.status.NovaSystemStatus(enabled = active && space.current())
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
-            .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (hidden) "Hidden Space" else "Primary Space",
-                    Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                    Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                 if (hidden && favourite?.visible == true) {
                     val destination = if (favourite.photoId == null) HiddenFavouritePhotoAction.CHOOSE
                         else HiddenFavouritePhotoAction.OPEN
@@ -145,11 +151,13 @@ internal fun PrivateWorkspaceDashboard(
                     Icon(Icons.Default.Settings, "Open Settings")
                 }
             }
-            NovaSystemOverview("Private session active", "Your library and tools are available inside this space.", Icons.Default.Security)
-            OutlinedButton(enabled = active, onClick = { launch("workspace-search") },
-                modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Search, null, Modifier.padding(end = 8.dp))
-                Text("Search this space")
+            val currentSession = active && space.current()
+            NovaCompactStatus(if (currentSession) "Private session active" else "Private session unavailable",
+                if (currentSession) "Your library and tools are available inside this space." else "Return to the active private session to use these controls.",
+                Icons.Default.Security, modifier = Modifier.testTag("workspace-session-status"))
+            NovaCompactCard {
+                NovaCompactRow("Search this space", icon = Icons.Default.Search, enabled = active,
+                    modifier = Modifier.testTag("workspace-search-action"), onClick = { launch("workspace-search") })
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 if (maxWidth >= 640.dp) {
@@ -164,21 +172,22 @@ internal fun PrivateWorkspaceDashboard(
                     }
                 }
             }
-            Text("Space Management", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!hidden && active && space.current()) PrimaryMemoryConsentReview(space)
-                WorkspacePremiumAction("Space settings", "Manage security and settings for this space.",
-                    Icons.Default.Settings, active) { launch("native-settings") }
+            if (!hidden && active && space.current()) PrimaryMemoryConsentReview(space)
+            NovaCompactSection("Space Management") {
+                NovaCompactRow("Space settings", "Manage security and settings for this space.",
+                    Icons.Default.Settings, enabled = active, onClick = { launch("native-settings") })
                 if (hidden && onReturnToPrimary != null) {
-                    WorkspacePremiumAction("Return to Primary", "Leave Hidden Space and return to Primary.",
-                        Icons.Default.SwapHoriz, active) {
-                        if (space.current()) onReturnToPrimary()
-                    }
+                    NovaCompactDivider()
+                    NovaCompactRow("Return to Primary", "Leave Hidden Space and return to Primary.",
+                        Icons.Default.SwapHoriz, enabled = active, onClick = {
+                            if (space.current()) onReturnToPrimary()
+                        })
                 }
-                WorkspacePremiumAction("Panic Exit", "Immediately lock and conceal this workspace.",
-                    Icons.Default.Shield, active, warning = true) {
-                    if (space.current()) onPanic()
-                }
+                NovaCompactDivider()
+                NovaCompactRow("Panic Exit", "Immediately lock and conceal this workspace.",
+                    Icons.Default.Shield, enabled = active, accent = MaterialTheme.colorScheme.error, onClick = {
+                        if (space.current()) onPanic()
+                    })
             }
         }
     }
@@ -204,7 +213,12 @@ internal fun WorkspaceNavigation(selected: WorkspaceTab, active: Boolean, onSele
         WorkspaceTab.entries.forEach { tab ->
             NavigationBarItem(selected = tab == selected, onClick = { onSelect(tab) }, enabled = active,
                 modifier = Modifier.testTag("workspace-tab-${tab.route}"),
-                icon = { Icon(tab.icon, null) }, label = { Text(tab.label, maxLines = 1, softWrap = false) })
+                icon = { Icon(tab.icon, null) }, label = { Text(tab.label, maxLines = 1, softWrap = false) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                ))
         }
     }
 }
@@ -216,27 +230,12 @@ private fun WorkspaceSection(
     active: Boolean,
     onLaunch: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(title, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-        destinations.forEach { destination ->
-            val shape = RoundedCornerShape(18.dp)
-            Surface(onClick = { onLaunch(destination.route) }, enabled = active, shape = shape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().testTag("workspace-destination-${destination.route}")) {
-                Row(Modifier.novaPanel(emphasis = destination.route in setOf("photos", "vault"), shape = shape)
-                    .fillMaxWidth().heightIn(min = 62.dp).padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Icon(destination.icon, null, Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(destination.title, style = MaterialTheme.typography.titleMedium)
-                        Text(destination.detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    Icon(Icons.Default.ChevronRight, null)
-                }
-            }
+    NovaCompactSection(title, Modifier.testTag("workspace-section-${title.lowercase().replace(' ', '-')}")) {
+        destinations.forEachIndexed { index, destination ->
+            if (index > 0) NovaCompactDivider()
+            NovaCompactRow(destination.title, destination.detail, destination.icon,
+                modifier = Modifier.testTag("workspace-destination-${destination.route}"),
+                enabled = active, onClick = { onLaunch(destination.route) })
         }
     }
 }
@@ -250,21 +249,9 @@ internal fun WorkspacePremiumAction(
     warning: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
     val accent = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Surface(onClick = onClick, enabled = enabled, shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().novaPanel(shape = shape).heightIn(min = 70.dp).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(12.dp), color = accent.copy(alpha = 0.13f)) {
-                Icon(icon, null, Modifier.padding(10.dp), tint = accent)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = if (warning) accent else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    NovaCompactCard {
+        NovaCompactRow(title, detail, icon, enabled = enabled, onClick = onClick, accent = accent)
     }
 }
 
@@ -351,13 +338,13 @@ private fun AppearanceChoice(
     thumbnail: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     val colors = MaterialTheme.colorScheme
     Surface(modifier.selectable(selected, enabled, Role.RadioButton, onClick = onClick),
         shape = shape, border = androidx.compose.foundation.BorderStroke(1.dp,
             if (selected) colors.primary else colors.outlineVariant),
         color = if (selected) colors.surfaceContainerHighest else colors.surfaceContainerHigh) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(12.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             thumbnail()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

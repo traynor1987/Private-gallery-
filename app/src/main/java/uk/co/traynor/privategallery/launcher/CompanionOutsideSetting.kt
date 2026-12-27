@@ -1,5 +1,17 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import android.content.Intent
 import android.provider.Settings
 import android.os.SystemClock
@@ -71,7 +83,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
         if(current==null)remaining=0
     }
     if(!enabled&&!active)return
-    Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+    Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text("Floating Companion outside Home",style=MaterialTheme.typography.titleMedium)
         Text("Choose media apps for a temporary 15, 30 or 60 minute session. Uses Android usage access to identify the foreground app, never reads the screen. Pause suspends foreground queries; resume requires explicit approval and does not extend the session. Stops at lock, Sanctuary, Driving/Desktop Mode, permission loss or expiry.",style=MaterialTheme.typography.bodySmall)
         if(active){
@@ -88,10 +100,11 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
             if(failed)Text("Session changed or unavailable. Check permissions and try again.",color=MaterialTheme.colorScheme.error)
         }else{
             listOf("YouTube" to "com.google.android.youtube","YouTube Music" to "com.google.android.apps.youtube.music").forEach{(label,pkg)->
-                Row(Modifier.fillMaxWidth()){
-                    Checkbox(checked=pkg in selected,enabled=enabled&&available,onCheckedChange={yes->
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+                    .toggleable(value=pkg in selected, enabled=enabled&&available, role=Role.Checkbox, onValueChange={ yes ->
                         selected=if(yes)selected+pkg else selected-pkg
-                    })
+                    }), verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(checked=pkg in selected,enabled=enabled&&available,onCheckedChange=null)
                     Text(label)
                 }
             }
@@ -101,11 +114,17 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
                 TextButton(onClick={SanctuaryGuardian.openOverlaySettings(context)}){Text("Overlay access")}
                 TextButton(onClick={runCatching{context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))}}){Text("Notification settings")}
             }
-            Text("Session duration",style=MaterialTheme.typography.titleSmall)
-            listOf(15,30,60).forEach{duration->
-                Row(Modifier.fillMaxWidth()){
-                    RadioButton(selected=minutes==duration,enabled=enabled&&available,onClick={minutes=duration})
-                    Text("$duration minutes")
+            var durationOpen by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth()) {
+                NovaCompactRow("Session duration", "$minutes minutes", enabled=enabled&&available,
+                    onClick={ durationOpen=true }, trailing={ Icon(Icons.Default.ArrowDropDown,null) })
+                DropdownMenu(expanded=durationOpen&&enabled&&available,onDismissRequest={durationOpen=false}) {
+                    listOf(15,30,60).forEach { duration ->
+                        DropdownMenuItem(text={Text("$duration minutes")},
+                            leadingIcon={RadioButton(selected=minutes==duration,onClick=null)},
+                            enabled=enabled&&available,
+                            onClick={durationOpen=false; if(enabled&&available)minutes=duration})
+                    }
                 }
             }
             OutlinedButton(enabled=ready&&enabled&&available&&selected.isNotEmpty()&&reviewed==null,onClick={

@@ -133,6 +133,10 @@ class HiddenSpaceDashboardUiTest {
             compose.runOnIdle { openHiddenSpaceFixtureDashboard(activity, state, modern = true) }
             val hiddenAuthority = state.hidden.session.authentication()
             compose.waitUntil(15_000) { visible("private-modern-workspace") }
+            compose.onNodeWithTag("workspace-session-status").assertIsDisplayed()
+            compose.onNodeWithTag("workspace-search-action").assertHasClickAction()
+            compose.onNodeWithTag("workspace-section-private-library").assertExists()
+            compose.onNodeWithTag("workspace-navigation").assertIsDisplayed()
             compose.onNodeWithTag("private-modern-workspace")
                 .performScrollToNode(hasTestTag("workspace-destination-photos"))
             compose.onNodeWithTag("workspace-destination-photos").assertIsDisplayed().performClick()

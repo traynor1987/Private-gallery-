@@ -1,6 +1,11 @@
 package uk.co.traynor.privategallery.launcher
 
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import uk.co.traynor.privategallery.ui.NovaCompactStatus
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsAppBrand
 import uk.co.traynor.privategallery.ui.NovaSegment
 import uk.co.traynor.privategallery.ui.NovaSegments
 import uk.co.traynor.privategallery.ui.novaPanel
@@ -222,7 +227,13 @@ internal fun WhatsUpScreen(
             retainedCount = historyReviewEntries.sumOf { it.count },
             serviceCounts = historyReviewEntries.groupingBy { it.accountBucket() }.fold(0) { count, entry -> count + entry.count },
             showSenders = showSenders, onShowSendersChanged = onShowSendersChanged, onLockReader = onLockReader,
-            nativeMessagingOptions = nativeMessagingOptions)
+            nativeMessagingOptions = nativeMessagingOptions,
+            onViewService = { serviceAccount ->
+                requestedAccount = serviceAccount
+                selectedOverview = false
+                display.edit().putBoolean("last_overview", false).apply()
+                showSettings = false
+            })
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("whats-up-screen")) {
@@ -616,10 +627,138 @@ private fun WhatsUpSettingsIcon(page: WhatsUpSettingsPage) = when (page) {
 
 @Composable
 private fun WhatsUpSettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    NovaCompactCard(content = content)
+}
+
+private fun whatsUpServiceLabel(account: String) = when (account) {
+    ALL_MESSAGES -> "All services"
+    MAIN_ACCOUNT -> "Main WhatsApp"
+    DUAL_ACCOUNT -> "Friends WhatsApp"
+    GUARDIAN_MESSENGER_ACCOUNT -> "Facebook Messenger"
+    GUARDIAN_PHONE_MESSAGES_ACCOUNT -> "Phone Messages (SMS)"
+    else -> "Other local captures"
+}
+
+private fun GuardianAlertService.accountId(): String = when (this) {
+    GuardianAlertService.MAIN_WHATSAPP -> MAIN_ACCOUNT
+    GuardianAlertService.FRIENDS_WHATSAPP -> DUAL_ACCOUNT
+    GuardianAlertService.MESSENGER -> GUARDIAN_MESSENGER_ACCOUNT
+    GuardianAlertService.PHONE_MESSAGES -> GUARDIAN_PHONE_MESSAGES_ACCOUNT
+}
+
+/** Account labels are distinct even when the same Android app serves two verified profiles. */
+@Composable
+private fun WhatsUpServiceIcon(account: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(18.dp), color = if (colors.surface.luminance() < .35f)
-        Color(0xFF151F36) else colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(content = content)
+    val (icon, accent) = when (account) {
+        MAIN_ACCOUNT, DUAL_ACCOUNT -> Icons.Outlined.Call to Color(0xFF259E69)
+        GUARDIAN_MESSENGER_ACCOUNT -> Icons.Outlined.ChatBubbleOutline to Color(0xFF297BE6)
+        GUARDIAN_PHONE_MESSAGES_ACCOUNT -> Icons.Outlined.Sms to colors.primary
+        else -> Icons.Outlined.ChatBubbleOutline to colors.secondary
+    }
+    // Tinted service glyphs, not an assertion that an external app is installed or connected.
+    Surface(modifier.size(34.dp), shape = RoundedCornerShape(11.dp), color = accent.copy(alpha = .17f)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = accent, modifier = Modifier.size(21.dp)) }
+    }
+}
+
+@Composable
+private fun <T> WhatsUpSettingsDropdown(value: T, values: List<T>, label: (T) -> String,
+    enabled: Boolean, tag: String, optionTag: (T) -> String, onSelect: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { if (enabled) expanded = true }, enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
+            shape = RoundedCornerShape(11.dp), contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)) {
+            Text(label(value), style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+            values.forEach { option ->
+                DropdownMenuItem(text = { Text(label(option)) },
+                    leadingIcon = if (option == value) ({ Icon(Icons.Outlined.Check, "Selected") }) else null,
+                    modifier = Modifier.testTag(optionTag(option)).semantics { stateDescription = if (option == value) "Selected" else "Not selected" },
+                    enabled = enabled, onClick = { expanded = false; if (enabled) onSelect(option) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhatsUpAndroidNotificationSettings(canChange: () -> Boolean, whatsUp: Boolean = false) {
+    val context = LocalContext.current
+    NovaCompactRow(
+        title = if (whatsUp) "Android notification settings for What’s Up" else "Android notification settings",
+        detail = if (whatsUp) "Android controls the app name and channel privacy." else "Guardian alert channel",
+        icon = Icons.Outlined.Settings, enabled = canChange(),
+        onClick = { if (canChange()) runCatching { context.startActivity(GuardianSafeNotifications.channelSettings(context, whatsUp)) } }
+    )
+}
+
+@Composable
+private fun WhatsUpBrandRoutingCard(canChange: () -> Boolean) {
+    val context = LocalContext.current
+    var brand by remember(context) { mutableStateOf(GuardianSafeNotifications.whatsAppBrand(context)) }
+    var lockPreview by remember(context) { mutableStateOf(GuardianSafeNotifications.whatsUpLockPreview(context)) }
+    WhatsUpSettingsCard {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Protected WhatsApp alerts", style = MaterialTheme.typography.titleSmall)
+            Text("Applies to Guardian-protected notifications for Main and Friends WhatsApp.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            WhatsUpSettingsDropdown(brand, GuardianWhatsAppBrand.entries, { it.label }, canChange(),
+                "whatsapp-brand-current", { "whatsapp-brand-${it.name}" }) { choice ->
+                if (canChange()) { GuardianSafeNotifications.setWhatsAppBrand(context, choice); brand = choice }
+            }
+        }
+        if (brand == GuardianWhatsAppBrand.WHATS_UP) {
+            NovaCompactDivider()
+            NovaCompactRow(title = "Allow trusted previews on the lock screen", icon = Icons.Outlined.Lock,
+                detail = "Only previews permitted by Guardian and Android. When off, message text stays hidden.",
+                trailing = {
+                    Switch(checked = lockPreview, enabled = canChange(), modifier = Modifier.testTag("whats-up-lock-preview"),
+                        onCheckedChange = { enabled ->
+                            if (canChange()) {
+                                GuardianSafeNotifications.setWhatsUpLockPreview(context, enabled); lockPreview = enabled
+                            }
+                        })
+                })
+            NovaCompactDivider()
+            WhatsUpAndroidNotificationSettings(canChange, whatsUp = true)
+            Text("What’s Up opens the conversation after unlock. Trusted previews also require Follow unlocked-device preferences in Notification Privacy.",
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun WhatsUpTrustedRow(entry: WhatsUpConversationEntry, canChange: () -> Boolean,
+    onUntrust: () -> Unit) {
+    var menu by remember(entry.stableId) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WhatsUpAvatar(entry, compact = true)
+        Column(Modifier.weight(1f)) {
+            Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WhatsUpServiceIcon(entry.accountBucket(), Modifier.size(24.dp))
+                Text(whatsUpServiceLabel(entry.accountBucket()), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Icon(Icons.Outlined.Shield, "Trusted contact", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Box {
+            IconButton(onClick = { if (canChange()) menu = true }, enabled = canChange(),
+                modifier = Modifier.testTag("whats-up-trusted-menu-${entry.stableId}")) {
+                Icon(Icons.Outlined.MoreVert, "Trusted contact actions")
+            }
+            DropdownMenu(expanded = menu && canChange(), onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Remove trust") }, onClick = {
+                    menu = false
+                    if (canChange()) onUntrust()
+                })
+            }
+        }
     }
 }
 
@@ -637,10 +776,12 @@ private fun WhatsUpSettings(
     retainedCount: Int, serviceCounts: Map<String, Int>, showSenders: Boolean,
     onShowSendersChanged: ((Boolean) -> Unit)?, onLockReader: (() -> Unit)?,
     nativeMessagingOptions: (@Composable () -> Unit)?,
+    onViewService: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var page by remember(initialPage) { mutableStateOf(initialPage) }
     var query by remember { mutableStateOf("") }
+    var trustedQuery by remember { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
     val currentPage = page
     fun backFromSettings() {
@@ -675,15 +816,24 @@ private fun WhatsUpSettings(
             else -> option.subtitle
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ::backFromSettings) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from What’s Up settings")
             }
-            Text(currentPage?.title ?: "Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            if (serviceAccount != null) WhatsUpServiceIcon(serviceAccount, Modifier.padding(end = 8.dp))
+            else if (currentPage == WhatsUpSettingsPage.TRUSTED) Icon(Icons.Outlined.Shield, null,
+                tint = colors.primary, modifier = Modifier.padding(end = 8.dp).size(26.dp))
+            Column(Modifier.weight(1f)) {
+                Text(currentPage?.title ?: "Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                if (currentPage == WhatsUpSettingsPage.NOTIFICATIONS) Text("What’s Up · NovaOS",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (currentPage == WhatsUpSettingsPage.TRUSTED) Text("Trusted previews follow Guardian rules.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
         key(currentPage) {
-            LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), verticalArrangement = Arrangement.spacedBy(12.dp),
+            LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (currentPage == null) {
                     item {
@@ -722,9 +872,17 @@ private fun WhatsUpSettings(
                                                 WhatsUpSettingsPage.HISTORY -> if (canChangeAlerts()) onHistoryReview?.invoke(MessageIntelligenceDestination.HISTORY)
                                                 else -> page = option
                                             }
-                                        }.padding(vertical = 14.dp, horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                                        }.heightIn(min = 56.dp).padding(vertical = 8.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            Icon(WhatsUpSettingsIcon(option), null, tint = colors.primary, modifier = Modifier.size(24.dp))
+                                            val iconAccount = when (option) {
+                                                WhatsUpSettingsPage.WHATSAPP -> MAIN_ACCOUNT
+                                                WhatsUpSettingsPage.FRIENDS -> DUAL_ACCOUNT
+                                                WhatsUpSettingsPage.MESSENGER -> GUARDIAN_MESSENGER_ACCOUNT
+                                                WhatsUpSettingsPage.SMS -> GUARDIAN_PHONE_MESSAGES_ACCOUNT
+                                                else -> null
+                                            }
+                                            if (iconAccount != null) WhatsUpServiceIcon(iconAccount)
+                                            else Icon(WhatsUpSettingsIcon(option), null, tint = colors.primary, modifier = Modifier.size(24.dp))
                                             Column(Modifier.weight(1f)) {
                                                 Text(option.title, style = MaterialTheme.typography.titleMedium)
                                                 Text(subtitle(option), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -760,20 +918,31 @@ private fun WhatsUpSettings(
                     }
                     WhatsUpSettingsPage.NOTIFICATIONS -> {
                         item {
-                            Text("Notification routing", style = MaterialTheme.typography.titleMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                GuardianAlertRouting.entries.forEach { option ->
-                                    FilterChip(selected = option == routing, enabled = canChangeAlerts(),
-                                        onClick = { if (canChangeAlerts()) onRouting(option) }, label = { Text(option.label) })
+                            WhatsUpSettingsCard {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Default routing", style = MaterialTheme.typography.titleSmall)
+                                    Text("Where supported NovaOS alerts open.", style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant)
+                                    WhatsUpSettingsDropdown(routing, GuardianAlertRouting.entries, { it.label }, canChangeAlerts(),
+                                        "whats-up-default-routing", { "whats-up-default-option-${it.name}" }) { option ->
+                                        if (canChangeAlerts()) onRouting(option)
+                                    }
                                 }
                             }
-                            WhatsAppBrandOptions(canChangeAlerts)
                         }
+                        item { WhatsUpBrandRoutingCard(canChangeAlerts) }
                         item {
-                            Text("Notification routing by service", style = MaterialTheme.typography.titleMedium)
-                            Text("Choose where alerts posted by NovaOS open.", style = MaterialTheme.typography.bodySmall)
+                            Text("Routing by service", style = MaterialTheme.typography.titleMedium)
+                            Text("Where alerts posted by NovaOS open; original service alerts are unchanged.", style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                            WhatsUpSettingsCard {
+                                GuardianAlertService.entries.forEachIndexed { index, source ->
+                                    if (index > 0) NovaCompactDivider()
+                                    WhatsUpServiceRouting(source, canChangeAlerts)
+                                }
+                            }
                         }
-                        items(GuardianAlertService.entries, key = { it.name }) { source -> WhatsUpServiceRouting(source, canChangeAlerts) }
+                        item { WhatsUpSettingsCard { WhatsUpAndroidNotificationSettings(canChangeAlerts) } }
                     }
                     WhatsUpSettingsPage.PRIVACY -> {
                         item {
@@ -793,30 +962,77 @@ private fun WhatsUpSettings(
                         item { WhatsUpNotificationSources(canChangeAlerts) }
                     }
                     WhatsUpSettingsPage.TRUSTED -> {
-                        item { WhatsUpAccountChips(accounts, selected, onAccount) }
-                        items(trustedEntries, key = { it.stableId }) { entry ->
-                            ListItem(headlineContent = { Text(entry.title) }, leadingContent = { WhatsUpAvatar(entry) },
-                                trailingContent = { TextButton(enabled = canChangeAlerts(), onClick = { if (canChangeAlerts()) onUntrust(entry) }) { Text("Remove trust") } })
+                        item {
+                            OutlinedTextField(trustedQuery, { trustedQuery = it.take(120) },
+                                Modifier.fillMaxWidth().testTag("whats-up-trusted-search"), singleLine = true,
+                                placeholder = { Text("Search contacts") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                                shape = RoundedCornerShape(14.dp))
                         }
-                        items(unavailable) { contact ->
-                            ListItem(headlineContent = { Text("Unavailable conversation") },
-                                trailingContent = { TextButton(enabled = canChangeAlerts(), onClick = { if (canChangeAlerts()) onForgetTrust(contact) }) { Text("Remove trust") } })
+                        item {
+                            WhatsUpSettingsDropdown(selected, accounts, ::whatsUpServiceLabel, canChangeAlerts(),
+                                "whats-up-trusted-account", { "whats-up-trusted-account-option-$it" }) { option ->
+                                if (canChangeAlerts()) onAccount(option)
+                            }
                         }
-                        if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
+                        val shown = trustedEntries.filter {
+                            trustedQuery.isBlank() || it.title.contains(trustedQuery.trim(), ignoreCase = true) ||
+                                whatsUpServiceLabel(it.accountBucket()).contains(trustedQuery.trim(), ignoreCase = true)
+                        }
+                        val unresolvedShown = if (trustedQuery.isBlank() ||
+                            "Unavailable conversation".contains(trustedQuery.trim(), ignoreCase = true)) unavailable else emptyList()
+                        // Group rows in bounded chunks to retain lazy rendering for a large trusted list.
+                        items(shown.chunked(20)) { group ->
+                            WhatsUpSettingsCard {
+                                group.forEachIndexed { index, entry ->
+                                    if (index > 0) NovaCompactDivider()
+                                    WhatsUpTrustedRow(entry, canChangeAlerts) { onUntrust(entry) }
+                                }
+                            }
+                        }
+                        items(unresolvedShown.chunked(20)) { group ->
+                            WhatsUpSettingsCard {
+                                group.forEachIndexed { index, contact ->
+                                    if (index > 0) NovaCompactDivider()
+                                    NovaCompactRow(title = "Unavailable conversation",
+                                        detail = "No currently verified conversation", icon = Icons.Outlined.Shield, trailing = {
+                                            TextButton(enabled = canChangeAlerts(), onClick = { if (canChangeAlerts()) onForgetTrust(contact) }) {
+                                                Text("Remove trust")
+                                            }
+                                        })
+                                }
+                            }
+                        }
+                        if (shown.isEmpty() && unresolvedShown.isEmpty()) item {
+                            Text(if (trustedQuery.isBlank()) "No trusted contacts for this account" else "No matching trusted contacts",
+                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                     else -> {
                         if (service != null && serviceAccount != null) {
                             item {
-                                Text("${serviceCounts[serviceAccount] ?: 0} retained captured messages", style = MaterialTheme.typography.titleMedium)
-                                Text("This is locally captured history, not a live account or remote unread count.", color = colors.onSurfaceVariant)
-                                WhatsUpServiceRouting(service, canChangeAlerts)
+                                NovaCompactStatus("${serviceCounts[serviceAccount] ?: 0} retained captured messages",
+                                    "Local history, not a live account or remote unread.",
+                                    Icons.Outlined.ChatBubbleOutline)
                             }
+                            item { WhatsUpSettingsCard { WhatsUpServiceRouting(service, canChangeAlerts, standalone = true) } }
                             if (currentPage == WhatsUpSettingsPage.MESSENGER || currentPage == WhatsUpSettingsPage.SMS) {
                                 val source = if (currentPage == WhatsUpSettingsPage.MESSENGER) GuardianNotificationSource.MESSENGER
                                     else GuardianNotificationSource.PHONE_MESSAGES
                                 item { WhatsUpNotificationSources(canChangeAlerts, source) }
-                            } else item { WhatsAppBrandOptions(canChangeAlerts) }
-                            if (currentPage == WhatsUpSettingsPage.SMS) nativeMessagingOptions?.let { options -> item { options() } }
+                            } else item { WhatsUpBrandRoutingCard(canChangeAlerts) }
+                            if (currentPage == WhatsUpSettingsPage.SMS) item {
+                                if (nativeMessagingOptions != null) nativeMessagingOptions()
+                                else NovaCompactStatus("Android messaging",
+                                    "Default messaging role unavailable here. Notification capture is separate.",
+                                    Icons.Outlined.Info)
+                            }
+                            item {
+                                WhatsUpSettingsCard {
+                                    NovaCompactRow(title = "View captured messages", detail = "Review locally retained ${whatsUpServiceLabel(serviceAccount)} conversations",
+                                        icon = Icons.Outlined.List, enabled = canChangeAlerts(),
+                                        onClick = { if (canChangeAlerts()) onViewService(serviceAccount) })
+                                }
+                            }
                         }
                     }
                 }
@@ -827,31 +1043,30 @@ private fun WhatsUpSettings(
 }
 
 @Composable
-private fun WhatsUpServiceRouting(service: GuardianAlertService, canChange: () -> Boolean) {
+private fun WhatsUpServiceRouting(service: GuardianAlertService, canChange: () -> Boolean, standalone: Boolean = false) {
     val context = LocalContext.current
     var route by remember(context, service) { mutableStateOf(GuardianSafeNotifications.serviceAlertRouting(context, service)) }
-    var expanded by remember { mutableStateOf(false) }
-    BackHandler(expanded) { expanded = false }
-    ListItem(headlineContent = { Text(service.label) }, trailingContent = {
-        Box {
-            TextButton(onClick = { if (canChange()) expanded = true },
-                modifier = Modifier.testTag("whats-up-routing-${service.name}")) {
-                Text(route?.label ?: "Use default")
+    // Route configuration does not change capture preferences, holds or the Android default SMS role.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            WhatsUpServiceIcon(service.accountId())
+            Column(Modifier.weight(1f)) {
+                Text(if (standalone) "Notification route" else service.label, style = MaterialTheme.typography.titleSmall)
+                Text(if (standalone) "Where NovaOS-posted alerts open" else "NovaOS alerts only",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
-                properties = PopupProperties(focusable = false)) {
-                for (option in listOf(null) + GuardianAlertRouting.entries) {
-                    DropdownMenuItem(text = { Text(option?.label ?: "Use default") }, onClick = {
-                        expanded = false
-                        if (canChange()) {
-                            GuardianSafeNotifications.setServiceAlertRouting(context, service, option)
-                            route = option
-                        }
-                    }, modifier = Modifier.testTag("whats-up-route-option-${option?.name ?: "DEFAULT"}"))
+        }
+        Box(Modifier.align(Alignment.End)) {
+            WhatsUpSettingsDropdown(route, listOf(null) + GuardianAlertRouting.entries,
+                { it?.label ?: "Use default" }, canChange(),
+                "whats-up-routing-${service.name}", { "whats-up-route-option-${it?.name ?: "DEFAULT"}" }) { option ->
+                if (canChange()) {
+                    GuardianSafeNotifications.setServiceAlertRouting(context, service, option)
+                    route = option
                 }
             }
         }
-    })
+    }
 }
 
 @Composable
@@ -871,37 +1086,43 @@ private fun WhatsUpNotificationSources(canChange: () -> Boolean, onlySource: Gua
         GuardianCapture.setServiceCapture(context, source, enabled) { authorised() }
     }
 
-    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Capture notification text", style = MaterialTheme.typography.titleMedium)
-        Text("Choose where What’s Up can save supported incoming notifications in its encrypted history.",
-            style = MaterialTheme.typography.bodySmall)
-        if (!capture.enabled) Text("Turn on notification capture in Guardian to add these sources.",
-            style = MaterialTheme.typography.bodySmall)
+    WhatsUpSettingsCard {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Capture notification text", style = MaterialTheme.typography.titleMedium)
+            Text("Save supported incoming notifications in encrypted local history.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!capture.enabled) Text("Turn on notification capture in Guardian to add these sources.", style = MaterialTheme.typography.bodySmall)
+        }
         GuardianNotificationSource.entries.filter { onlySource == null || it == onlySource }.forEach { source ->
-            ListItem(headlineContent = { Text(source.label) }, trailingContent = {
-                Switch(checked = source in capture.optedInSources, enabled = capture.enabled && !capture.busy,
-                    onCheckedChange = { enabled ->
-                        if (!enabled) save(source, false) else if (authorised()) pending = source
-                    }, modifier = Modifier.testTag("whats-up-capture-${source.name.lowercase()}"))
-            })
+            NovaCompactDivider()
+            NovaCompactRow(title = source.label, detail = if (source in capture.optedInSources) "Selected for local capture" else "Not selected",
+                icon = if (source == GuardianNotificationSource.MESSENGER) Icons.Outlined.ChatBubbleOutline else Icons.Outlined.Sms,
+                trailing = {
+                    Switch(checked = source in capture.optedInSources, enabled = capture.enabled && !capture.busy && authorised(),
+                        onCheckedChange = { enabled ->
+                            if (!enabled) save(source, false) else if (authorised()) pending = source
+                        }, modifier = Modifier.testTag("whats-up-capture-${source.name.lowercase()}"))
+                })
         }
         pending?.let { source ->
-            GuardianCard("Save ${source.label} notifications?") {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                NovaCompactDivider()
+                Text("Save ${source.label} notifications?", style = MaterialTheme.typography.titleSmall)
                 Text(when (source) {
                     GuardianNotificationSource.MESSENGER -> "Supported personal-profile Messenger conversations will be saved locally."
                     GuardianNotificationSource.PHONE_MESSAGES -> "Supported messages from the current default Android messaging app will be saved locally. Security codes are skipped. Capture pauses when a different messaging app is selected."
-                })
-                Text("A contact exclusion limits this source to individually monitored conversations.")
-                Row {
+                }, style = MaterialTheme.typography.bodySmall)
+                Text("A contact exclusion limits this source to individually monitored conversations.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { pending = null }) { Text("Cancel") }
-                    Button(enabled = capture.enabled && !capture.busy, onClick = { save(source, true) }) {
+                    Button(enabled = capture.enabled && !capture.busy && authorised(), onClick = { save(source, true) }) {
                         Text("Enable capture")
                     }
                 }
             }
         }
         if (saving && !capture.busy && capture.limited) Text("Could not update message capture.",
-            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 

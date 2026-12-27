@@ -1,5 +1,12 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactStatus
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -89,21 +96,21 @@ internal fun NotificationCompatibilityScreen(
 
     LauncherPanel("Notification compatibility", onBack) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 18.dp),
+            Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
+            NovaCompactStatus(
                 when {
                     !access -> "Permission Required"
                     !status.connected -> "Compatibility Issue · Android listener disconnected"
                     else -> "Notification listener connected"
-                },
-                style = MaterialTheme.typography.titleMedium,
+                }, "Android notification access", Icons.Default.Notifications,
             )
-            Text(
-                "Android notification access can expose notification content. During a test, NovaOS counts WhatsApp " +
-                    "events and checks whether text is available. It keeps these counts in memory and never displays or saves message text.",
-            )
+            NovaCompactCard {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Android notification access can expose notification content. During a test, NovaOS counts WhatsApp " +
+                        "events and checks whether text is available. It keeps these counts in memory and never displays or saves message text.",
+                        style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = allowPermissionChanges, onClick = {
                 val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 val system = context.packageManager.resolveActivity(intent, PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo
@@ -122,162 +129,180 @@ internal fun NotificationCompatibilityScreen(
                 NotificationManager.INTERRUPTION_FILTER_NONE -> "No interruptions"
                 else -> "Unavailable"
             })
-            GuardianProcessingTrace()
-            HorizontalDivider()
-            Text(
-                "The five-minute test continues while you switch apps or lock the device. Use harmless messages from both accounts. " +
-                    "Try one at a time with Samsung Do Not Disturb off and on. Compare which profile counter changes. " +
-                    if (foldProbe) "The test app checks for one Android-reported WhatsApp clone."
-                    else "Use Sanctuary’s existing Friends enrollment to identify the Dual Messenger profile.",
-            )
-            if (foldProbe) {
-                Text(if (cloneSerial != null) "Android reports one WhatsApp clone."
-                    else "A unique WhatsApp clone is unavailable to this test app.")
-            }
-            Button(
-                onClick = {
-                    if (status.running) GuardianNotificationListener.stopProbe()
-                    else GuardianNotificationListener.startProbe(context, cloneSerial)
-                },
-                enabled = access && status.connected,
-            ) { Text(if (status.running) "Stop test" else "Start five-minute test") }
-            if (status.running) Text("Listening for new WhatsApp test notifications")
-            ProbeAccount.entries.forEach { account ->
-                val result = status.results[account] ?: ProbeResult()
-                Text(account.label, style = MaterialTheme.typography.titleMedium)
-                Text("Notification events ${result.posts} · Text available ${result.withText} · Under DND ${result.underDnd}")
-                val estimated = if (result.unestimatedEvents > 0 && result.estimatedMessages == 0) "Unavailable"
-                    else result.estimatedMessages.toString()
-                Text("Estimated unique messages $estimated · Updates ${result.updates} · Group summaries ${result.summaries}")
-                if (result.unestimatedEvents > 0) {
-                    Text("Events without a reliable message estimate · ${result.unestimatedEvents}",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                Text("Quiet-channel ranking ${result.quietChannel} · Grouped ${result.grouped} · While locked ${result.whileLocked}")
-            }
-            Text("Call notification observations", style = MaterialTheme.typography.titleMedium)
-            Text("Only Android call and missed-call notification events visible to the probe are counted.")
-            GuardianCallSource.entries.forEach { source ->
-                val observed = status.calls[source]
-                Text(if (observed == null) "${source.label} · Not observed"
-                    else "${source.label} · Events ${observed.events} · Missed ${observed.missed} · Under DND ${observed.underDnd}")
-            }
-            OutlinedButton(onClick = GuardianNotificationListener::clearProbe) { Text("Clear probe results") }
-            HorizontalDivider()
-            Text("NovaOS test notification", style = MaterialTheme.typography.titleMedium)
-            Text("These checks use a notification created by this app. They never dismiss WhatsApp or system alerts.")
-            if (!canPost) OutlinedButton(enabled = allowPermissionChanges,
-                onClick = { posting.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                Text("Allow NovaOS test notifications")
-            }
-            val canTest = canPost && access && status.connected &&
-                status.synthetic !in setOf(SyntheticResult.WAITING, SyntheticResult.DISMISSING)
-            Button(onClick = { GuardianNotificationListener.postSynthetic(context) }, enabled = canTest) {
-                Text("Test notification presentation")
-            }
-            OutlinedButton(onClick = { GuardianNotificationListener.dismissPresentedTest(context) },
-                enabled = status.synthetic !in setOf(SyntheticResult.WAITING, SyntheticResult.DISMISSING)) {
-                Text("Test dismissal of NovaOS notification")
-            }
-            Surface(
-                Modifier.fillMaxWidth().testTag("guardian-presentation-banner")
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Nova Guardian test", style = MaterialTheme.typography.titleSmall)
-                    Text(status.synthetic.label, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            val dismissal = status.dismissal
-            if (dismissal.posted) Text("Test notification posted")
-            if (dismissal.matched) Text("Test notification identity matched")
-            if (dismissal.requested) Text("Cancellation requested · ${dismissal.mechanism}")
-            dismissal.stillActive?.let { Text(if (it) "Exact notification still active" else "Exact notification removed") }
-            dismissal.failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            status.syntheticDndMatch?.let { Text(if (it) "Notification matched the current interruption filter."
-                else "Android ranking marks the test notification as suppressed by the interruption filter.") }
-            Text("Check the Samsung shade and lock screen to confirm visible behaviour on your Fold.")
-            if (allowPermissionChanges) {
-                var foldAccepted by remember { mutableStateOf(GuardianNotificationListener.foldDismissalAccepted(context)) }
-                var externalError by remember { mutableStateOf<String?>(null) }
-                HorizontalDivider()
-                Text("External notification dismissal", style = MaterialTheme.typography.titleMedium)
-                Text("Use the harmless ADB fixture on your Fold. This test only targets that exact shell notification.")
-                OutlinedButton(enabled = access && status.connected && status.synthetic != SyntheticResult.DISMISSING,
-                    onClick = {
-                        externalError = if (GuardianNotificationListener.dismissExternalTestFixture(context,
-                                GuardianNotificationListener.FOLD_FIXTURE_TAG)) null
-                            else "No matching dismissible test fixture was found."
-                    }) { Text("Dismiss harmless external fixture") }
-                if (status.foldFixtureVerified && !foldAccepted) {
-                    OutlinedButton(onClick = {
-                        foldAccepted = GuardianNotificationListener.confirmFoldDismissal(context)
-                    }) { Text("I saw the fixture disappear from Samsung’s panel") }
+            NovaCompactSection("Processing trace") {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    GuardianProcessingTrace()
                 }
-                var mainAccepted by remember { mutableStateOf(GuardianNotificationListener.mainDismissalAccepted(context)) }
-                var automatic by remember { mutableStateOf(GuardianNotificationListener.automaticDismissalEnabled(context)) }
-                if (foldAccepted && !mainAccepted) {
-                    Text("Arm the test, then send the exact phrase below as a single message to Main WhatsApp. The test expires after 60 seconds.")
-                    status.mainTestMessage?.let { phrase ->
-                        androidx.compose.foundation.text.selection.SelectionContainer { Text(phrase) }
+            }
+            NovaCompactSection("Compatibility test") {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        "The five-minute test continues while you switch apps or lock the device. Use harmless messages from both accounts. " +
+                            "Try one at a time with Samsung Do Not Disturb off and on. Compare which profile counter changes. " +
+                            if (foldProbe) "The test app checks for one Android-reported WhatsApp clone."
+                            else "Use Sanctuary’s existing Friends enrollment to identify the Dual Messenger profile.",
+                    )
+                    if (foldProbe) {
+                        Text(if (cloneSerial != null) "Android reports one WhatsApp clone."
+                            else "A unique WhatsApp clone is unavailable to this test app.")
                     }
-                    OutlinedButton(enabled = status.connected, onClick = {
-                        externalError = if (GuardianNotificationListener.armMainDismissalTest(context)) null
-                            else "Connect the listener and enable encrypted capture before testing."
-                    }) { Text("Arm one Main WhatsApp dismissal test") }
-                }
-                if (status.mainTestRemoved && !mainAccepted) {
-                    OutlinedButton(onClick = { mainAccepted = GuardianNotificationListener.confirmMainDismissal(context) }) {
-                        Text("I saw the Main WhatsApp test disappear on my Fold")
+                    Button(
+                        onClick = {
+                            if (status.running) GuardianNotificationListener.stopProbe()
+                            else GuardianNotificationListener.startProbe(context, cloneSerial)
+                        },
+                        enabled = access && status.connected,
+                    ) { Text(if (status.running) "Stop test" else "Start five-minute test") }
+                    if (status.running) Text("Listening for new WhatsApp test notifications")
+                    ProbeAccount.entries.forEach { account ->
+                        val result = status.results[account] ?: ProbeResult()
+                        Text(account.label, style = MaterialTheme.typography.titleMedium)
+                        Text("Notification events ${result.posts} · Text available ${result.withText} · Under DND ${result.underDnd}")
+                        val estimated = if (result.unestimatedEvents > 0 && result.estimatedMessages == 0) "Unavailable"
+                            else result.estimatedMessages.toString()
+                        Text("Estimated unique messages $estimated · Updates ${result.updates} · Group summaries ${result.summaries}")
+                        if (result.unestimatedEvents > 0) {
+                            Text("Events without a reliable message estimate · ${result.unestimatedEvents}",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Quiet-channel ranking ${result.quietChannel} · Grouped ${result.grouped} · While locked ${result.whileLocked}")
                     }
-                }
-                LauncherToggle("Automatically dismiss held Main WhatsApp notifications", automatic) { enabled ->
-                    if (GuardianNotificationListener.setAutomaticDismissal(context, enabled)) automatic = enabled
-                    else externalError = "Verify the Main WhatsApp test on your Fold before enabling automatic dismissal."
-                }
-                val capture by GuardianCapture.state.collectAsState()
-                if (capture.enabled && !capture.busy && status.connected &&
-                    GuardianNotificationListener.configuredFriendsSerial(context) != null) {
-                    LauncherToggle("Retain incoming Friends WhatsApp messages", capture.includesFriends) { enabled ->
-                        GuardianCapture.setFriendsCapture(context, enabled)
+                    Text("Call notification observations", style = MaterialTheme.typography.titleMedium)
+                    Text("Only Android call and missed-call notification events visible to the probe are counted.")
+                    GuardianCallSource.entries.forEach { source ->
+                        val observed = status.calls[source]
+                        Text(if (observed == null) "${source.label} · Not observed"
+                            else "${source.label} · Events ${observed.events} · Missed ${observed.missed} · Under DND ${observed.underDnd}")
                     }
-                    Text("Encrypted device storage · applies to the enrolled Friends profile and respects conversation exclusions.")
+                    OutlinedButton(onClick = GuardianNotificationListener::clearProbe) { Text("Clear probe results") }
                 }
-                var friends by remember { mutableStateOf(GuardianNotificationListener.friendsDismissalEnabled(context)) }
-                LauncherToggle("Dismiss held Friends WhatsApp notifications", friends) { enabled ->
-                    if (GuardianNotificationListener.setFriendsDismissal(context, enabled)) friends = enabled
-                    else externalError = "The Friends WhatsApp setting could not be saved."
+            }
+            NovaCompactSection("NovaOS presentation") {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("NovaOS test notification", style = MaterialTheme.typography.titleMedium)
+                    Text("These checks use a notification created by this app. They never dismiss WhatsApp or system alerts.")
+                    if (!canPost) OutlinedButton(enabled = allowPermissionChanges,
+                        onClick = { posting.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                        Text("Allow NovaOS test notifications")
+                    }
+                    val canTest = canPost && access && status.connected &&
+                        status.synthetic !in setOf(SyntheticResult.WAITING, SyntheticResult.DISMISSING)
+                    Button(onClick = { GuardianNotificationListener.postSynthetic(context) }, enabled = canTest) {
+                        Text("Test notification presentation")
+                    }
+                    OutlinedButton(onClick = { GuardianNotificationListener.dismissPresentedTest(context) },
+                        enabled = status.synthetic !in setOf(SyntheticResult.WAITING, SyntheticResult.DISMISSING)) {
+                        Text("Test dismissal of NovaOS notification")
+                    }
+                    Surface(
+                        Modifier.fillMaxWidth().testTag("guardian-presentation-banner")
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Nova Guardian test", style = MaterialTheme.typography.titleSmall)
+                            Text(status.synthetic.label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    val dismissal = status.dismissal
+                    if (dismissal.posted) Text("Test notification posted")
+                    if (dismissal.matched) Text("Test notification identity matched")
+                    if (dismissal.requested) Text("Cancellation requested · ${dismissal.mechanism}")
+                    dismissal.stillActive?.let { Text(if (it) "Exact notification still active" else "Exact notification removed") }
+                    dismissal.failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    status.syntheticDndMatch?.let { Text(if (it) "Notification matched the current interruption filter."
+                        else "Android ranking marks the test notification as suppressed by the interruption filter.") }
+                    Text("Check the Samsung shade and lock screen to confirm visible behaviour on your Fold.")
                 }
-                Text("Ordinary alerts stay with WhatsApp. Explicit quiet-collection rules still apply. Friends dismissal requires a verified Dual Messenger profile and permission to retain that conversation.")
-                var recheck by remember { mutableStateOf<String?>(null) }
-                var confirmReconciliation by remember { mutableStateOf(false) }
-                OutlinedButton(enabled = status.connected, onClick = {
-                    recheck = GuardianNotificationListener.recheckMainNotifications(context)
-                    confirmReconciliation = true
-                }) { Text("Recheck protected notifications") }
-                recheck?.let { Text(it) }
-                if (confirmReconciliation && automatic) {
-                    Text("Reconciliation verifies encrypted capture before requesting removal of eligible originals.")
-                    OutlinedButton(enabled = status.connected, onClick = {
-                        recheck = GuardianNotificationListener.recheckMainNotifications(context, reconcile = true)
-                        confirmReconciliation = false
-                    }) { Text("Confirm Main WhatsApp reconciliation") }
-                }
-                status.mainDismissal?.let { Text("Main WhatsApp · $it") }
-                var friendsInspection by remember { mutableStateOf<String?>(null) }
-                OutlinedButton(enabled = status.connected, onClick = {
-                    friendsInspection = GuardianNotificationListener.inspectFriendsNotifications(context)
-                }) { Text("Check active Friends WhatsApp notifications") }
-                friendsInspection?.let { Text(it) }
-                status.friendsDismissal?.let { Text("Friends WhatsApp · $it") }
-                Text("Samsung may briefly show a notification before Guardian can dismiss it.")
+            }
+            if (allowPermissionChanges) NovaCompactSection("Protected notification handling") {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (allowPermissionChanges) {
+                        var foldAccepted by remember { mutableStateOf(GuardianNotificationListener.foldDismissalAccepted(context)) }
+                        var externalError by remember { mutableStateOf<String?>(null) }
+                            Text("External notification dismissal", style = MaterialTheme.typography.titleMedium)
+                        Text("Use the harmless ADB fixture on your Fold. This test only targets that exact shell notification.")
+                        OutlinedButton(enabled = access && status.connected && status.synthetic != SyntheticResult.DISMISSING,
+                            onClick = {
+                                externalError = if (GuardianNotificationListener.dismissExternalTestFixture(context,
+                                        GuardianNotificationListener.FOLD_FIXTURE_TAG)) null
+                                    else "No matching dismissible test fixture was found."
+                            }) { Text("Dismiss harmless external fixture") }
+                        if (status.foldFixtureVerified && !foldAccepted) {
+                            OutlinedButton(onClick = {
+                                foldAccepted = GuardianNotificationListener.confirmFoldDismissal(context)
+                            }) { Text("I saw the fixture disappear from Samsung’s panel") }
+                        }
+                        var mainAccepted by remember { mutableStateOf(GuardianNotificationListener.mainDismissalAccepted(context)) }
+                        var automatic by remember { mutableStateOf(GuardianNotificationListener.automaticDismissalEnabled(context)) }
+                        if (foldAccepted && !mainAccepted) {
+                            Text("Arm the test, then send the exact phrase below as a single message to Main WhatsApp. The test expires after 60 seconds.")
+                            status.mainTestMessage?.let { phrase ->
+                                androidx.compose.foundation.text.selection.SelectionContainer { Text(phrase) }
+                            }
+                            OutlinedButton(enabled = status.connected, onClick = {
+                                externalError = if (GuardianNotificationListener.armMainDismissalTest(context)) null
+                                    else "Connect the listener and enable encrypted capture before testing."
+                            }) { Text("Arm one Main WhatsApp dismissal test") }
+                        }
+                        if (status.mainTestRemoved && !mainAccepted) {
+                            OutlinedButton(onClick = { mainAccepted = GuardianNotificationListener.confirmMainDismissal(context) }) {
+                                Text("I saw the Main WhatsApp test disappear on my Fold")
+                            }
+                        }
+                        LauncherToggle("Automatically dismiss held Main WhatsApp notifications", automatic) { enabled ->
+                            if (GuardianNotificationListener.setAutomaticDismissal(context, enabled)) automatic = enabled
+                            else externalError = "Verify the Main WhatsApp test on your Fold before enabling automatic dismissal."
+                        }
+                        val capture by GuardianCapture.state.collectAsState()
+                        if (capture.enabled && !capture.busy && status.connected &&
+                            GuardianNotificationListener.configuredFriendsSerial(context) != null) {
+                            LauncherToggle("Retain incoming Friends WhatsApp messages", capture.includesFriends) { enabled ->
+                                GuardianCapture.setFriendsCapture(context, enabled)
+                            }
+                            Text("Encrypted device storage · applies to the enrolled Friends profile and respects conversation exclusions.")
+                        }
+                        var friends by remember { mutableStateOf(GuardianNotificationListener.friendsDismissalEnabled(context)) }
+                        LauncherToggle("Dismiss held Friends WhatsApp notifications", friends) { enabled ->
+                            if (GuardianNotificationListener.setFriendsDismissal(context, enabled)) friends = enabled
+                            else externalError = "The Friends WhatsApp setting could not be saved."
+                        }
+                        Text("Ordinary alerts stay with WhatsApp. Explicit quiet-collection rules still apply. Friends dismissal requires a verified Dual Messenger profile and permission to retain that conversation.")
+                        var recheck by remember { mutableStateOf<String?>(null) }
+                        var confirmReconciliation by remember { mutableStateOf(false) }
+                        OutlinedButton(enabled = status.connected, onClick = {
+                            recheck = GuardianNotificationListener.recheckMainNotifications(context)
+                            confirmReconciliation = true
+                        }) { Text("Recheck protected notifications") }
+                        recheck?.let { Text(it) }
+                        if (confirmReconciliation && automatic) {
+                            Text("Reconciliation verifies encrypted capture before requesting removal of eligible originals.")
+                            OutlinedButton(enabled = status.connected, onClick = {
+                                recheck = GuardianNotificationListener.recheckMainNotifications(context, reconcile = true)
+                                confirmReconciliation = false
+                            }) { Text("Confirm Main WhatsApp reconciliation") }
+                        }
+                        status.mainDismissal?.let { Text("Main WhatsApp · $it") }
+                        var friendsInspection by remember { mutableStateOf<String?>(null) }
+                        OutlinedButton(enabled = status.connected, onClick = {
+                            friendsInspection = GuardianNotificationListener.inspectFriendsNotifications(context)
+                        }) { Text("Check active Friends WhatsApp notifications") }
+                        friendsInspection?.let { Text(it) }
+                        status.friendsDismissal?.let { Text("Friends WhatsApp · $it") }
+                        Text("Samsung may briefly show a notification before Guardian can dismiss it.")
 
-                externalError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        externalError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                }
             }
-            HorizontalDivider()
-            GuardianCaptureControls(allowChanges = allowPermissionChanges, listenerReady = access && status.connected)
+            NovaCompactCard {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GuardianCaptureControls(allowChanges = allowPermissionChanges, listenerReady = access && status.connected)
+                }
+            }
             onOpenLauncher?.let { open ->
                 OutlinedButton(onClick = open) { Text("Open Guardian Home test launcher") }
             }

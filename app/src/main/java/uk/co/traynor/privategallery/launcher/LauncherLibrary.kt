@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -82,7 +83,7 @@ internal fun LauncherLibraryPinSettings(
     onChange: (Set<LauncherCategory>) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }) { Text("Pin categories") }
+    NovaCompactRow("Pin categories", onClick = { open = true })
     if (open) GuardianAlertDialog(
         onDismissRequest = { open = false },
         title = { Text("Pin categories") },

@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.material.icons.filled.ArrowDropDown
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -109,6 +112,7 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
     FolderChoice("Folder icon size", appearance.iconSize, listOf(null) + LauncherIconSize.entries, {
         it?.name?.lowercase()?.replaceFirstChar(Char::uppercaseChar) ?: "Match Home"
     }) { update(appearance.copy(iconSize = it)) }
+    NovaCompactDivider()
     FolderChoice("Home preview grid", appearance.previewDensity, LauncherFolderPreviewDensity.entries, LauncherFolderPreviewDensity::label) {
         update(appearance.copy(previewDensity = it))
     }
@@ -116,6 +120,7 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
         Text("Compact tiles use 2 × 2 when nine icons would be too small. Legacy-compatible layout and backup exports retain 2 × 2; select 3 × 3 again after restoring.",
             style = MaterialTheme.typography.bodySmall)
     }
+    NovaCompactDivider()
     FolderChoice("Home folder shape", appearance.tileShape, LauncherFolderTileShape.entries, LauncherFolderTileShape::label) {
         update(appearance.copy(tileShape = it))
     }
@@ -142,15 +147,16 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
         Text("These Home tile options are kept locally and in Theme presets. Legacy-compatible layout and backup exports use the default tile style; select your options again after restoring.",
             style = MaterialTheme.typography.bodySmall)
     }
-    LauncherToggle("Show folder app labels", appearance.labels) { update(appearance.copy(labels = it)) }
-    LauncherToggle("Solid folder background", appearance.opaque) { update(appearance.copy(opaque = it)) }
+    LauncherSettingsSwitch("Show folder app labels", appearance.labels) { update(appearance.copy(labels = it)) }
+    LauncherSettingsSwitch("Solid folder background", appearance.opaque) { update(appearance.copy(opaque = it)) }
 }
 
 @Composable
 private fun <T> FolderChoice(title: String, value: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }) { Text("$title · ${label(value)}") }
+    Box(Modifier.fillMaxWidth()) {
+        NovaCompactRow("$title · ${label(value)}", onClick = { open = true },
+            trailing = { Icon(Icons.Default.ArrowDropDown, null) })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(label(option)) }, onClick = { open = false; onSelect(option) })

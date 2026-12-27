@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,12 +33,15 @@ import uk.co.traynor.privategallery.core.home.HomeLayout
 ) {
  val tap=navigationHaptic()
  val modern=uk.co.traynor.privategallery.home2.LocalWorkspaceNavigation.current
- Surface(color=MaterialTheme.colorScheme.surface.copy(alpha=.96f),tonalElevation=0.dp) {
-  Row(Modifier.fillMaxWidth().novaPanel(base=MaterialTheme.colorScheme.surface).heightIn(min=60.dp).testTag("nova-app-header").padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+ val colors=MaterialTheme.colorScheme
+ val shape=RoundedCornerShape(14.dp)
+ Surface(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=3.dp),shape=shape,
+     color=colors.surfaceContainerLow,tonalElevation=0.dp,border=BorderStroke(1.dp,colors.outlineVariant)) {
+  Row(Modifier.fillMaxWidth().novaPanel(base=colors.surfaceContainerLow,shape=shape).heightIn(min=52.dp).testTag("nova-app-header").padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
    if(onBack!=null)IconButton(onClick={tap();onBack()}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")}
    if(onHome!=null && !modern)IconButton(onClick={tap();onHome()}){Icon(Icons.Default.Home,"Nova Home")}
-   Column(Modifier.weight(1f).padding(horizontal=8.dp,vertical=8.dp)) {
-    Text(title,style=if(title.length>16)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+   Column(Modifier.weight(1f).padding(horizontal=6.dp,vertical=5.dp)) {
+    Text(title,modifier=Modifier.semantics{heading()},style=if(title.length>16)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
     if(space!=null)Text(space,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
    }
    actions()
@@ -100,16 +106,18 @@ internal val LocalNovaSecurityActions=androidx.compose.runtime.staticComposition
  androidx.activity.compose.BackHandler(onBack=onDismissRequest)
  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
   Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().imePadding()) {
-   Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+   NovaCompactCard(Modifier.padding(horizontal=8.dp,vertical=4.dp)) {
+   Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
     IconButton(onClick={tap();onDismissRequest()}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")}
-    Box(Modifier.weight(1f).padding(vertical=12.dp)){title()}
+    Box(Modifier.weight(1f).padding(vertical=6.dp)){title()}
     if(security!=null) {
      IconButton(onClick={tap();security.home()}){Icon(Icons.Default.Home,"Nova Home")}
      IconButton(onClick=security.lock){Icon(Icons.Default.Lock,"Lock Space")}
      IconButton(onClick=security.panic){Icon(Icons.Default.PowerSettingsNew,"Panic Exit",tint=MaterialTheme.colorScheme.primary)}
     }
    }
-   Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {text()}
+   }
+   Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) {text()}
    FlowRow(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),horizontalArrangement=Arrangement.End) {dismissButton();confirmButton()}
    NovaNativeNavigation(onBack=onDismissRequest)
   }

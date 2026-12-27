@@ -16,7 +16,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import uk.co.traynor.privategallery.ui.NovaCompactCard
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -95,19 +97,20 @@ internal fun HiddenSpaceDashboard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                NovaCompactCard {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Hidden Space", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                        Text("Unlocked", color = Color.White.copy(alpha = 0.8f))
+                        Text("Hidden Space", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        Text("Unlocked", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(
                         onClick = { onLaunch("wallpaper") },
                         modifier = Modifier.testTag("app-wallpaper"),
-                    ) { Icon(Icons.Default.Wallpaper, "Choose wallpaper", tint = Color.White) }
-                    IconButton(onClick = onLock) { Icon(Icons.Default.Lock, "Lock Space", tint = Color.White) }
+                    ) { Icon(Icons.Default.Wallpaper, "Choose wallpaper") }
+                    IconButton(onClick = onLock) { Icon(Icons.Default.Lock, "Lock Space") }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, "Home menu", tint = Color.White)
+                            Icon(Icons.Default.MoreVert, "Home menu")
                         }
                         PanicHomeDropdownMenu(menuOpen, { menuOpen = false }) {
                             onReturnToPrimary?.let { returnToPrimary ->
@@ -123,21 +126,23 @@ internal fun HiddenSpaceDashboard(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(onClick = onDrawer, modifier = Modifier.testTag("open-apps")) {
-                        Icon(Icons.Default.Apps, "Open apps", tint = Color.White)
+                        Icon(Icons.Default.Apps, "Open apps")
                     }
                     IconButton(onClick = { onLaunch("search") }) {
-                        Icon(Icons.Default.Search, "Open Nova Search", tint = Color.White)
+                        Icon(Icons.Default.Search, "Open Nova Search")
                     }
                     IconButton(onClick = onQuick) {
-                        Icon(Icons.Default.Tune, "Open Quick Panel", tint = Color.White)
+                        Icon(Icons.Default.Tune, "Open Quick Panel")
                     }
+                }
                 }
             }
             if (reminders.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    Text("Due reminders", style = MaterialTheme.typography.titleSmall)
+                NovaCompactCard {
+                    Text("Due reminders", Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleSmall)
                     reminders.take(5).forEach { (label, record) ->
                         TextButton(onClick = { if (space.current()) onOpen(record) }) { Text(label) }
                     }

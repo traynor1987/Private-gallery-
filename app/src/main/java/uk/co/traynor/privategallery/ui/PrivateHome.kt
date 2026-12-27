@@ -50,8 +50,13 @@ import uk.co.traynor.privategallery.core.home.*
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
      Text("Make this Space yours",style=MaterialTheme.typography.headlineSmall)
      Text("Your layout is saved privately in $space.",color=palette.onSurfaceVariant)
-     GalleryCard {Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Compact spacing");Text("Fit apps closer together",style=MaterialTheme.typography.bodySmall,color=palette.onSurfaceVariant)};Switch(preferences.compact,{onChange(preferences.copy(compact=it))})}}
-     GalleryCard {Row(verticalAlignment=Alignment.CenterVertically){Text("Larger app icons",Modifier.weight(1f));Switch(preferences.largeIcons,{onChange(preferences.copy(largeIcons=it))})}}
+     NovaCompactSection("Home layout") {
+      NovaCompactRow("Compact spacing", "Fit apps closer together", Icons.Default.Dashboard,
+          trailing = { Switch(preferences.compact,{onChange(preferences.copy(compact=it))}) })
+      NovaCompactDivider()
+      NovaCompactRow("Larger app icons", icon = Icons.Default.Apps,
+          trailing = { Switch(preferences.largeIcons,{onChange(preferences.copy(largeIcons=it))}) })
+     }
      val hiddenApps=HomeLayout.Shortcut.values().filter{NovaNavigation.available(it,hidden)&&it !in preferences.layout.visible()}
      if(hiddenApps.isNotEmpty())GalleryCard {
       Text("Hidden shortcuts",style=MaterialTheme.typography.titleMedium)

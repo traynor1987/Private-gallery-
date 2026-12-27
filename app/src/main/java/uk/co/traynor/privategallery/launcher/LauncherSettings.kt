@@ -1,6 +1,11 @@
 package uk.co.traynor.privategallery.launcher
 
 import uk.co.traynor.privategallery.ui.NovaFeaturePanel
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import uk.co.traynor.privategallery.ui.NovaCompactStatus
 import uk.co.traynor.privategallery.ui.novaPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -15,6 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
@@ -102,6 +114,7 @@ internal fun LauncherSettings(
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
     var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     val tap = navigationHaptic()
 
     fun goBack() {
@@ -116,233 +129,263 @@ internal fun LauncherSettings(
                     .widthIn(max = 680.dp).fillMaxWidth().weight(1f)
                     .testTag(if (category == null) "launcher-settings-menu" else "launcher-settings-${category.route}"),
                 contentPadding = PaddingValues(bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (category == null && onNovaSystems != null) item(key = "novaos2-systems") {
-                    androidx.compose.material3.OutlinedButton(onClick = onNovaSystems, modifier = Modifier.fillMaxWidth()) {
-                        Text("NovaOS systems")
-                    }
-                }
-                if (category == null && onPermissions != null) item(key = "novaos2-permissions") {
-                    OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth()) {
-                        Text("Permissions & Access")
-                    }
-                }
                 when (category) {
-                    null -> items(LauncherSettingsCategory.entries, key = { it.route }) { entry ->
-                        Surface(
-                            onClick = { tap(); onCategory(entry) },
-                            modifier = Modifier.fillMaxWidth().testTag("launcher-settings-category-${entry.route}"),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).heightIn(min = 72.dp).padding(14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Icon(entry.icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(22.dp),
-                                        tint = MaterialTheme.colorScheme.primary)
+                    null -> {
+                        val systemsMatch = onNovaSystems != null && launcherSettingsSearchMatches(query, "NovaOS systems control centre utilities")
+                        val accessMatch = onPermissions != null && launcherSettingsSearchMatches(query, "Permissions & Access Android permission notification access")
+                        val matches = LauncherSettingsCategory.entries.filter { launcherSettingsSearchMatches(query, it.searchTerms()) }
+                        item(key = "settings-search") {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it.take(100) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("launcher-settings-search"),
+                                shape = RoundedCornerShape(24.dp),
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = if (query.isNotEmpty()) {
+                                    { IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear settings search") } }
+                                } else null,
+                                placeholder = { Text("Search settings") },
+                            )
+                        }
+                        if (systemsMatch || accessMatch) item(key = "system-settings") {
+                            NovaCompactSection("NovaOS") {
+                                if (systemsMatch && onNovaSystems != null) {
+                                    NovaCompactRow("NovaOS systems", icon = Icons.Default.Apps, onClick = { tap(); onNovaSystems() })
                                 }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                                    Text(entry.summary, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (systemsMatch && accessMatch) NovaCompactDivider()
+                                if (accessMatch && onPermissions != null) {
+                                    NovaCompactRow("Permissions & Access", icon = Icons.Default.Lock, onClick = { tap(); onPermissions() })
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             }
+                        }
+                        if (matches.isNotEmpty()) item(key = "launcher-settings-categories") {
+                            NovaCompactSection("Launcher") {
+                                matches.forEachIndexed { index, entry ->
+                                    if (index > 0) NovaCompactDivider()
+                                    NovaCompactRow(entry.title, entry.summary, entry.icon,
+                                        modifier = Modifier.testTag("launcher-settings-category-${entry.route}"),
+                                        onClick = { tap(); onCategory(entry) })
+                                }
+                            }
+                        }
+                        if (!systemsMatch && !accessMatch && matches.isEmpty()) item(key = "settings-no-results") {
+                            Text("No matching settings.", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
 
-                    LauncherSettingsCategory.HOME -> item {
-                        val context = LocalContext.current
-                        val current = if (defaultHomeUi == null) defaultHome else defaultHomeUi.isDefault
-                        val homeApp = remember(context, current, defaultHomeUi?.windowFocused) {
-                            if (current == false) resolveAndroidHome(context)?.loadLabel(context.packageManager)?.toString()
-                            else null
+                    LauncherSettingsCategory.HOME -> {
+                        item {
+                            val context = LocalContext.current
+                            val current = if (defaultHomeUi == null) defaultHome else defaultHomeUi.isDefault
+                            val homeApp = remember(context, current, defaultHomeUi?.windowFocused) {
+                                if (current == false) resolveAndroidHome(context)?.loadLabel(context.packageManager)?.toString()
+                                else null
+                            }
+                            NovaCompactStatus(
+                                "Current Android Home app",
+                                if (homeApp.isNullOrBlank()) launcherDefaultHomeStatus(current) else homeApp,
+                                Icons.Default.Home,
+                                accent = if (current == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        Text("Current Android Home app", style = MaterialTheme.typography.titleMedium)
-                        Text(if (homeApp.isNullOrBlank()) launcherDefaultHomeStatus(current) else homeApp)
-                        if (defaultHomeUi != null) {
-                            LauncherToggle("Ask to make NovaOS default", defaultHomeUi.ask, actions.setAskForDefaultHome)
-                            OutlinedButton(onClick = actions.checkDefaultHome) { Text("Check Default Launcher") }
+                        item {
+                            NovaCompactSection("Default launcher") {
+                                if (defaultHomeUi != null) {
+                                    LauncherSettingsSwitch("Ask to make NovaOS default", defaultHomeUi.ask, onChange = actions.setAskForDefaultHome)
+                                    NovaCompactDivider()
+                                    NovaCompactRow("Check Default Launcher", icon = Icons.Default.Home, onClick = actions.checkDefaultHome)
+                                    NovaCompactDivider()
+                                }
+                                NovaCompactRow("Change Default Launcher", icon = Icons.Default.Tune, onClick = actions.selectHome)
+                            }
                         }
-                        Button(onClick = actions.selectHome) { Text("Change Default Launcher") }
-                        actions.configureExitProtection?.let { configure ->
-                            OutlinedButton(onClick = configure) { Text("Launcher exit protection") }
-                        }
-                        LauncherHomeRecovery()
+                        actions.configureExitProtection?.let { configure -> item {
+                            NovaCompactCard {
+                                NovaCompactRow("Launcher exit protection", "Control protected launcher changes", Icons.Default.Shield, onClick = configure)
+                            }
+                        } }
+                        item { LauncherHomeRecovery() }
                     }
 
                     LauncherSettingsCategory.LAYOUT -> {
                         item {
-                            LauncherToggle("Separate Fold layouts", state.separateDisplays) {
-                                actions.save(state.copy(separateDisplays = it))
-                            }
-                            if (!protectedBySanctuary) {
-                                Column(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Inner display setup", style = MaterialTheme.typography.titleMedium)
-                                    Text("Choose how to set up the unfolded Home.", style = MaterialTheme.typography.bodySmall)
-                                    FoldLayoutSetup.entries.forEach { setup ->
-                                        OutlinedButton(onClick = { foldSetup = setup }, modifier = Modifier.fillMaxWidth(),
-                                            enabled = state.setupInnerDisplay(setup) != null) {
-                                            Text(setup.label)
+                            NovaCompactSection("Fold displays") {
+                                LauncherSettingsSwitch("Separate Fold layouts", state.separateDisplays, onChange = {
+                                    actions.save(state.copy(separateDisplays = it))
+                                })
+                                if (!protectedBySanctuary) {
+                                    NovaCompactDivider()
+                                    var setupOpen by remember { mutableStateOf(false) }
+                                    Box(Modifier.fillMaxWidth()) {
+                                        NovaCompactRow("Inner display setup", "Copy Cover, start blank, or arrange the inner display", Icons.Default.GridView,
+                                            onClick = { setupOpen = true }, trailing = { Icon(Icons.Default.ArrowDropDown, null) })
+                                        DropdownMenu(expanded = setupOpen, onDismissRequest = { setupOpen = false }) {
+                                            FoldLayoutSetup.entries.forEach { setup ->
+                                                DropdownMenuItem(text = { Text(setup.label) }, enabled = state.setupInnerDisplay(setup) != null,
+                                                    onClick = { setupOpen = false; foldSetup = setup })
+                                            }
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            LauncherPageThumbnail(state.homePage(false, state.layout(false).startPage), state.appearance.wallpaper,
+                                                Modifier.size(width = 45.dp, height = 76.dp))
+                                            Text("Cover", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            LauncherPageThumbnail(state.homePage(true, state.layout(true).startPage), state.appearance.wallpaper,
+                                                Modifier.size(width = 88.dp, height = 62.dp))
+                                            Text("Inner", style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                     if (state.widgets.any { it.wide }) {
-                                        Text("Inner widgets are bound to their current layout. Edit the existing layout to keep them.",
-                                            style = MaterialTheme.typography.bodySmall)
+                                        LauncherSettingsHelp("Inner widget information", "Inner widgets are bound to their current layout. Edit the existing layout to keep them.")
                                     }
                                 }
                             }
-                            LauncherToggle("Lock Home layout", state.homeOptions.layoutLocked) { locked ->
-                                actions.save(state.copy(homeOptions = state.homeOptions.copy(layoutLocked = locked)))
+                        }
+                        item {
+                            NovaCompactSection("Home") {
+                                LauncherSettingsSwitch("Lock Home layout", state.homeOptions.layoutLocked) { locked ->
+                                    actions.save(state.copy(homeOptions = state.homeOptions.copy(layoutLocked = locked)))
+                                }
+                                NovaCompactDivider()
+                                LauncherSettingsSwitch("Show launcher header", state.homeOptions.showHeader) { shown ->
+                                    actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeader = shown)))
+                                }
+                                NovaCompactDivider()
+                                LauncherSettingsSwitch("Show Home clock and date", state.homeOptions.showHeading) { shown ->
+                                    actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeading = shown)))
+                                }
+                                NovaCompactDivider()
+                                LauncherSettingsSwitch("Show Sanctuary banner on Home", state.homeOptions.showSanctuaryBanner) { shown ->
+                                    actions.save(state.copy(homeOptions = state.homeOptions.copy(showSanctuaryBanner = shown)))
+                                }
+                                NovaCompactDivider()
+                                LauncherSettingsOption("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
+                                    val appearance = state.appearance
+                                    val next = if (wide) appearance.copy(studio = appearance.studio.copy(innerGrid = it))
+                                        else appearance.copy(grid = it)
+                                    actions.save(state.copy(appearance = next))
+                                })
+                                NovaCompactDivider()
+                                NovaCompactRow("Edit Home pages, dock and widgets", icon = Icons.Default.Edit,
+                                    onClick = onEdit, enabled = !state.homeOptions.layoutLocked)
+                                if (!protectedBySanctuary) {
+                                    NovaCompactDivider()
+                                    NovaCompactRow("Widget Centre", icon = Icons.Default.GridView,
+                                        enabled = !state.homeOptions.layoutLocked, onClick = {
+                                            val inner = wide && state.separateDisplays
+                                            actions.addWidgetAt?.invoke(inner, state.layout(wide).startPage) ?: actions.addWidget(inner)
+                                        })
+                                }
                             }
-                            LauncherToggle("Show launcher header", state.homeOptions.showHeader) { shown ->
-                                actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeader = shown)))
-                            }
-                            if (!protectedBySanctuary) {
+                        }
+                        if (!protectedBySanctuary) item {
+                            NovaCompactSection("Notifications & badges") {
                                 val context = LocalContext.current
                                 val notifications = LauncherNotificationBadgePreference.observe(context)
-                                LauncherToggle("App notification badges", notifications) {
-                                    LauncherNotificationBadgePreference.set(context, it)
-                                }
-                                Text("Show app-reported numbers or a dot on Home, dock, folders and App Library. Uses existing Android notification access; protected Guardian messages never contribute a raw badge. Dismissed or disabled notifications stop contributing.",
-                                    style = MaterialTheme.typography.bodySmall)
+                                LauncherSettingsSwitch("App notification badges", notifications) { LauncherNotificationBadgePreference.set(context, it) }
+                                LauncherSettingsHelp("How app badges work", "Show app-reported numbers or a dot on Home, dock, folders and App Library. Uses existing Android notification access; protected Guardian messages never contribute a raw badge. Dismissed or disabled notifications stop contributing.")
+                                NovaCompactDivider()
                                 val badge = LauncherUnreadBadgePreference.observe(context)
-                                LauncherToggle("Unread carrier badge (What’s Up)", badge) {
-                                    LauncherUnreadBadgePreference.set(context, it)
-                                }
-                                Text("Shows local unread SMS/MMS Inbox items when the captured badge is off and Nova already holds Android’s SMS role and read permission. No messages are marked read.",
-                                    style = MaterialTheme.typography.bodySmall)
+                                LauncherSettingsSwitch("Unread carrier badge (What’s Up)", badge) { LauncherUnreadBadgePreference.set(context, it) }
+                                LauncherSettingsHelp("Carrier badge details", "Shows local unread SMS/MMS Inbox items when the captured badge is off and Nova already holds Android’s SMS role and read permission. No messages are marked read.")
+                                NovaCompactDivider()
                                 val capturedBadge = LauncherCapturedUnreadBadgePreference.observe(context)
-                                LauncherToggle("Captured safe unread badge (What’s Up)", capturedBadge) {
-                                    LauncherCapturedUnreadBadgePreference.set(context, it)
-                                }
-                                Text("Shows eligible, locally captured unread messages on Home, dock, folders and App Library. On by default; turn it off here. Protected, pending, ambiguous, paused and concealed messages remain inside the authenticated reader. This replaces the carrier badge to avoid duplicates; it is not a remote unread receipt.",
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                            LauncherToggle("Show Home clock and date", state.homeOptions.showHeading) { shown ->
-                                actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeading = shown)))
-                            }
-                            LauncherToggle("Show Sanctuary banner on Home", state.homeOptions.showSanctuaryBanner) { shown ->
-                                actions.save(state.copy(homeOptions = state.homeOptions.copy(showSanctuaryBanner = shown)))
-                            }
-                            OutlinedButton(onClick = onEdit, enabled = !state.homeOptions.layoutLocked) {
-                                Text("Edit Home pages, dock and widgets")
-                            }
-                            if (!protectedBySanctuary) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val inner = wide && state.separateDisplays
-                                        actions.addWidgetAt?.invoke(inner, state.layout(wide).startPage) ?: actions.addWidget(inner)
-                                    },
-                                    enabled = !state.homeOptions.layoutLocked,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Widget Centre") }
-                            }
-                            if (!protectedBySanctuary) reminderWidgetEnabled?.let { enabled ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .testTag("nova-reminder-widget-setting")
-                                    .toggleable(value = enabled, enabled = enabled || reminderWidgetAvailable,
-                                        role = Role.Switch, onValueChange = onReminderWidgetEnabled),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Reminders widget on Home", Modifier.weight(1f))
-                                    Switch(checked = enabled, onCheckedChange = null, enabled = enabled || reminderWidgetAvailable)
-                                }
-                                Text("Open private Tasks from the fixed start-page widget. No task titles, times or counts appear on Home. This device-only choice is not included in layout export.",
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                            LauncherOptions("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
-                                val appearance = state.appearance
-                                val next = if (wide) appearance.copy(studio = appearance.studio.copy(innerGrid = it))
-                                    else appearance.copy(grid = it)
-                                actions.save(state.copy(appearance = next))
-                            })
-                            if (!protectedBySanctuary) actions.reloadWorkspaceLayout?.let { reload ->
-                                WorkspaceLayoutOptions(actions.openWorkspace, reload)
+                                LauncherSettingsSwitch("Captured safe unread badge (What’s Up)", capturedBadge) { LauncherCapturedUnreadBadgePreference.set(context, it) }
+                                LauncherSettingsHelp("Captured badge details", "Shows eligible, locally captured unread messages on Home, dock, folders and App Library. On by default; turn it off here. Protected, pending, ambiguous, paused and concealed messages remain inside the authenticated reader. This replaces the carrier badge to avoid duplicates; it is not a remote unread receipt.")
                             }
                         }
                         item {
-                            HorizontalDivider()
-                            Text("Dock", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp))
-                            LauncherToggle("Show Dock Icon Labels", state.dockOptions.labels) {
-                                actions.save(state.copy(dockOptions = state.dockOptions.copy(labels = it)))
-                            }
-                            LauncherToggle("Lock Dock Layout", state.dockOptions.locked) {
-                                actions.save(state.copy(dockOptions = state.dockOptions.copy(locked = it)))
-                            }
-                            LauncherOptions("Dock Background", LauncherDock.entries.filter { it != LauncherDock.HIDDEN },
-                                state.appearance.dock, { actions.save(state.copy(appearance = state.appearance.copy(dock = it))) })
-                            OutlinedButton(onClick = { confirmDockReset = true }, enabled = !protectedBySanctuary) {
-                                Text("Reset Dock Layout")
+                            NovaCompactSection("Dock") {
+                                LauncherSettingsSwitch("Show Dock Icon Labels", state.dockOptions.labels) {
+                                    actions.save(state.copy(dockOptions = state.dockOptions.copy(labels = it)))
+                                }
+                                NovaCompactDivider()
+                                LauncherSettingsSwitch("Lock Dock Layout", state.dockOptions.locked) {
+                                    actions.save(state.copy(dockOptions = state.dockOptions.copy(locked = it)))
+                                }
+                                NovaCompactDivider()
+                                LauncherSettingsOption("Dock Background", LauncherDock.entries.filter { it != LauncherDock.HIDDEN },
+                                    state.appearance.dock, { actions.save(state.copy(appearance = state.appearance.copy(dock = it))) })
+                                NovaCompactDivider()
+                                NovaCompactRow("Reset Dock Layout", icon = Icons.Default.Tune,
+                                    enabled = !protectedBySanctuary, onClick = { confirmDockReset = true })
                             }
                         }
+                        if (!protectedBySanctuary && reminderWidgetEnabled != null) item {
+                            NovaCompactSection("Reminders widget") {
+                                LauncherSettingsSwitch("Reminders widget on Home", reminderWidgetEnabled, onChange = onReminderWidgetEnabled,
+                                    enabled = reminderWidgetEnabled || reminderWidgetAvailable,
+                                    modifier = Modifier.testTag("nova-reminder-widget-setting"))
+                                LauncherSettingsHelp("Widget privacy", "Open private Tasks from the fixed start-page widget. No task titles, times or counts appear on Home. This device-only choice is not included in layout export.")
+                            }
+                        }
+                        if (!protectedBySanctuary) actions.reloadWorkspaceLayout?.let { reload -> item {
+                            NovaCompactCard { WorkspaceLayoutOptions(actions.openWorkspace, reload) }
+                        } }
                     }
 
-                    LauncherSettingsCategory.GESTURES -> item {
-                        LauncherOptions("Workspace shortcut gesture", listOf(LauncherGesture.NONE, LauncherGesture.DOUBLE_TAP),
-                            state.workspaceGesture.workspaceShortcutGesture(), {
-                            actions.save(state.copy(workspaceGesture = it))
-                        })
-                        Text("Swipe down on Home or a Nova panel title for Nova Notification Centre. In App Library, pull down on the app categories for the alphabetical list; the strip above search opens Nova notifications. The system status bar stays with Android.",
-                            style = MaterialTheme.typography.bodySmall)
-                        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                        NovaNavigationHapticsSetting()
-                        onLensZoom?.let { onZoom ->
-                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                            Text("Nova Lens", style = MaterialTheme.typography.titleMedium)
-                            NovaLensZoomSetting(lensZoom, onZoom)
-                            lensHomeShortcut?.let { enabled ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .testTag("nova-lens-home-available")
-                                    .toggleable(value = enabled, enabled = enabled || armLens != null,
-                                        role = Role.Switch, onValueChange = onLensHomeShortcut),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Keep Lens shortcut on Home", Modifier.weight(1f))
-                                    Switch(checked = enabled, onCheckedChange = null, enabled = enabled || armLens != null)
-                                }
-                                Text("Hold Lens for five seconds to pause Home controls and magnify repeatedly. Hold Lens off or use Android Back to exit. Not available in other apps or on protected screens.",
-                                    style = MaterialTheme.typography.bodySmall)
+                    LauncherSettingsCategory.GESTURES -> {
+                        item {
+                            NovaCompactSection("Navigation") {
+                                LauncherSettingsOption("Workspace shortcut gesture", listOf(LauncherGesture.NONE, LauncherGesture.DOUBLE_TAP),
+                                    state.workspaceGesture.workspaceShortcutGesture(), { actions.save(state.copy(workspaceGesture = it)) })
+                                NovaCompactDivider()
+                                NovaNavigationHapticsSetting()
+                                NovaCompactDivider()
+                                LauncherSettingsHelp("Nova Notification Centre", "Swipe down on Home or a Nova panel title for Nova Notification Centre. In App Library, pull down on the app categories for the alphabetical list; the strip above search opens Nova notifications. The system status bar stays with Android.")
                             }
-                            if (armLens == null) {
-                                Text("Available on unprotected Home when screen capture is allowed.",
-                                    style = MaterialTheme.typography.bodySmall)
-                            } else OutlinedButton(onClick = armLens) { Text("Magnify Home") }
-                            Text("For magnification in other apps, use Android Settings → Accessibility → Magnification. Android controls its own shortcut; Nova Lens does not capture other apps.",
-                                style = MaterialTheme.typography.bodySmall)
-                            val settingsComponent = NovaLensSystemHandoffPolicy.select(
-                                !protectedBySanctuary && armLens != null &&
-                                    !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION,
-                                apps.filter { it.packageName == "com.android.settings" && it.profile == null }
-                                    .map { it.component },
-                            )
-                            // Use the existing launcher route, not a special Settings intent:
-                            // the existing app lock, platform and launch policy still apply.
-                            if (settingsComponent != null) OutlinedButton(
-                                onClick = { actions.launchApp(settingsComponent) },
-                                modifier = Modifier.testTag("nova-lens-android-settings"),
-                            ) { Text("Open Android Settings") }
                         }
-                        companionEnabled?.let { enabled ->
-                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                            NovaCompanionSetting(enabled, companionAvailable, onCompanionEnabled)
-                            CompanionOutsideSetting(enabled,companionAvailable)
-                        }
+                        onLensZoom?.let { onZoom -> item {
+                            NovaCompactSection("Nova Lens") {
+                                NovaLensZoomSetting(lensZoom, onZoom)
+                                lensHomeShortcut?.let { enabled ->
+                                    NovaCompactDivider()
+                                    LauncherSettingsSwitch("Keep Lens shortcut on Home", enabled, onChange = onLensHomeShortcut,
+                                        enabled = enabled || armLens != null, modifier = Modifier.testTag("nova-lens-home-available"))
+                                    LauncherSettingsHelp("Using Lens on Home", "Hold Lens for five seconds to pause Home controls and magnify repeatedly. Hold Lens off or use Android Back to exit. Not available in other apps or on protected screens.")
+                                }
+                                if (armLens == null) {
+                                    Text("Available on unprotected Home when screen capture is allowed.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                                } else NovaCompactRow("Magnify Home", icon = Icons.Default.Search, onClick = armLens)
+                                val settingsComponent = NovaLensSystemHandoffPolicy.select(
+                                    !protectedBySanctuary && armLens != null &&
+                                        !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION,
+                                    apps.filter { it.packageName == "com.android.settings" && it.profile == null }
+                                        .map { it.component },
+                                )
+                                if (settingsComponent != null) NovaCompactRow("Open Android Settings", "Android magnification", Icons.Default.Search,
+                                    modifier = Modifier.testTag("nova-lens-android-settings"), onClick = { actions.launchApp(settingsComponent) })
+                                LauncherSettingsHelp("Android magnification", "For magnification in other apps, use Android Settings → Accessibility → Magnification. Android controls its own shortcut; Nova Lens does not capture other apps.")
+                            }
+                        } }
+                        companionEnabled?.let { enabled -> item {
+                            NovaCompactSection("Nova Companion") {
+                                NovaCompanionSetting(enabled, companionAvailable, onCompanionEnabled)
+                                CompanionOutsideSetting(enabled, companionAvailable)
+                            }
+                        } }
                     }
 
                     LauncherSettingsCategory.APPEARANCE -> {
                         item {
-                            Text("Notification bar", style = MaterialTheme.typography.titleMedium)
-                            LauncherToggle("Show notification bar", showNotificationBar, onNotificationBarChange)
-                            Text("Show or hide the notification bar while on the Home screen.", style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = onGuardianSettings) { Text("Guardian Home") }
-                            OutlinedButton(onClick = { onCategory(LauncherSettingsCategory.FOLDERS) }) { Text("Folder appearance") }
+                            NovaCompactSection("Appearance") {
+                                LauncherSettingsSwitch("Show notification bar", showNotificationBar, onChange = onNotificationBarChange)
+                                LauncherSettingsHelp("Notification bar", "Show or hide the notification bar while on the Home screen.")
+                                NovaCompactDivider()
+                                NovaCompactRow("Guardian Home", icon = Icons.Default.Shield, onClick = onGuardianSettings)
+                                NovaCompactDivider()
+                                NovaCompactRow("Folder appearance", icon = Icons.Default.Apps, onClick = { onCategory(LauncherSettingsCategory.FOLDERS) })
+                            }
                         }
                         item {
-                            HorizontalDivider(Modifier.padding(bottom = 12.dp))
                             LauncherThemesStudio(
                                 appearance = state.appearance,
                                 previewApps = apps.filter { decisions.forLauncherApp(it)?.canLaunch == true }.take(5),
@@ -355,60 +398,72 @@ internal fun LauncherSettings(
                     }
 
                     LauncherSettingsCategory.FOLDERS -> {
-                        item { OutlinedButton(onClick = onLibrarySettings) { Text("App Library") } }
+                        item { NovaCompactCard { NovaCompactRow("App Library", "Manage categories and suggestions", Icons.Default.Apps, onClick = onLibrarySettings) } }
                         item {
                             val context = LocalContext.current
                             val legacy = remember(context) { LauncherFolderAppearance.read(context) }
-                            LauncherFolderAppearanceSettings(state.appearance.studio.folder ?: legacy) { next ->
-                                actions.save(state.copy(appearance = state.appearance.copy(
-                                    studio = state.appearance.studio.copy(folder = next),
-                                )))
+                            NovaCompactCard {
+                                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    LauncherFolderAppearanceSettings(state.appearance.studio.folder ?: legacy) { next ->
+                                        actions.save(state.copy(appearance = state.appearance.copy(
+                                            studio = state.appearance.studio.copy(folder = next),
+                                        )))
+                                    }
+                                }
                             }
                         }
                         item {
-                            Text("New apps", style = MaterialTheme.typography.titleMedium)
-                            LauncherToggle("Add to Home automatically", state.newAppPlacement == LauncherNewAppPlacement.HOME) {
-                                actions.save(state.copy(newAppPlacement = if (it) LauncherNewAppPlacement.HOME
-                                    else LauncherNewAppPlacement.LIBRARY_ONLY))
+                            NovaCompactSection("New apps") {
+                                LauncherSettingsSwitch("Add to Home automatically", state.newAppPlacement == LauncherNewAppPlacement.HOME) {
+                                    actions.save(state.copy(newAppPlacement = if (it) LauncherNewAppPlacement.HOME
+                                        else LauncherNewAppPlacement.LIBRARY_ONLY))
+                                }
+                                Text("When off, add new apps to App Library only.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                             }
-                            Text("When off, add new apps to App Library only.", style = MaterialTheme.typography.bodySmall)
                         }
                         item {
-                            Text("App drawer and search", style = MaterialTheme.typography.titleMedium)
-                            LauncherDrawerSettings(state.drawer) { actions.save(state.copy(drawer = it)) }
+                            NovaCompactSection("App drawer and search") {
+                                LauncherSettingsDrawer(state.drawer) { actions.save(state.copy(drawer = it)) }
+                            }
                         }
                     }
 
-                    LauncherSettingsCategory.SANCTUARY -> item {
-                        LauncherPolicySummary(apps, decisions, protectedBySanctuary, outsideProtection)
-                        LauncherToggle("Protect outside approved apps", outsideProtection, actions.setOutsideProtection)
-                        Text("Keep the Sanctuary shield over blocked apps opened outside Nova Launcher when Android permits. Standard App Guardian remains available while this is off.",
-                            style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = actions.openSanctuary) { Text("Open Sanctuary") }
-                        OutlinedButton(onClick = actions.reviewSanctuary) { Text("Review Sanctuary approved apps") }
-                        actions.configureExitProtection?.let { configure ->
-                            OutlinedButton(onClick = configure) { Text("Launcher exit protection") }
+                    LauncherSettingsCategory.SANCTUARY -> {
+                        item { LauncherPolicySummary(apps, decisions, protectedBySanctuary, outsideProtection) }
+                        item {
+                            NovaCompactSection("Sanctuary protection") {
+                                LauncherSettingsSwitch("Protect outside approved apps", outsideProtection, onChange = actions.setOutsideProtection)
+                                LauncherSettingsHelp("Persistent shield", "Keep the Sanctuary shield over blocked apps opened outside Nova Launcher when Android permits. Standard App Guardian remains available while this is off.")
+                                NovaCompactDivider()
+                                NovaCompactRow("Open Sanctuary", icon = Icons.Default.Shield, onClick = actions.openSanctuary)
+                                NovaCompactDivider()
+                                NovaCompactRow("Review Sanctuary approved apps", icon = Icons.Default.Apps, onClick = actions.reviewSanctuary)
+                                actions.configureExitProtection?.let { configure ->
+                                    NovaCompactDivider()
+                                    NovaCompactRow("Launcher exit protection", icon = Icons.Default.Lock, onClick = configure)
+                                }
+                                NovaCompactDivider()
+                                NovaCompactRow("Phone and emergency access", icon = Icons.Default.Phone, onClick = actions.emergencyPhone)
+                            }
                         }
-                        TextButton(onClick = actions.emergencyPhone) { Text("Phone and emergency access") }
                     }
 
                     LauncherSettingsCategory.RECOVERY -> {
                         if (!protectedBySanctuary) item {
-                            OutlinedButton(onClick = onNotificationCompatibility) { Text("Notification compatibility") }
+                            NovaCompactCard { NovaCompactRow("Notification compatibility", icon = Icons.Default.Notifications, onClick = onNotificationCompatibility) }
                         }
                         item {
-                            Text("Layout backup", style = MaterialTheme.typography.titleMedium)
-                            Text("Export or restore ordinary launcher layouts, folders, favourites and appearance. Android requires widgets to be added again on a new device.",
-                                style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = actions.exportLayout) { Text("Export layout") }
-                                TextButton(onClick = actions.importLayout) { Text("Restore layout") }
+                            NovaCompactSection("Layout backup") {
+                                LauncherSettingsHelp("Export and restore details", "Export or restore ordinary launcher layouts, folders, favourites and appearance. Android requires widgets to be added again on a new device.")
+                                NovaCompactRow("Export layout", icon = Icons.Default.ArrowForward, onClick = actions.exportLayout)
+                                NovaCompactDivider()
+                                NovaCompactRow("Restore layout", icon = Icons.Default.ArrowBack, onClick = actions.importLayout)
+                                NovaCompactDivider()
+                                NovaCompactRow("Reset Dock Layout", icon = Icons.Default.Tune,
+                                    enabled = !protectedBySanctuary, onClick = { confirmDockReset = true })
                             }
-                            OutlinedButton(onClick = { confirmDockReset = true }, enabled = !protectedBySanctuary) {
-                                Text("Reset Dock Layout")
-                            }
-                            LauncherHomeRecovery()
                         }
+                        item { LauncherHomeRecovery() }
                     }
                 }
             }
@@ -448,14 +503,97 @@ internal fun LauncherSettings(
 
 @Composable
 private fun LauncherHomeRecovery() {
-    NovaFeaturePanel {
-        Text("Android Home recovery", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "If the launcher cannot open, pull down Android Quick Settings and choose Settings → Apps → Default apps → Home app → One UI Home.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    NovaCompactCard {
+        LauncherSettingsHelp("Android Home recovery",
+            "If the launcher cannot open, pull down Android Quick Settings and choose Settings → Apps → Default apps → Home app → One UI Home.")
     }
+}
+
+private fun LauncherSettingsCategory.searchTerms(): String = "$title $summary " + when (this) {
+    LauncherSettingsCategory.HOME -> "default Home ask change check exit protection PIN phrase recovery"
+    LauncherSettingsCategory.LAYOUT -> "Fold cover inner display pages grid density lock clock date dock widgets notification badges unread SMS MMS reminders Sanctuary banner workspace layout"
+    LauncherSettingsCategory.GESTURES -> "workspace shortcut double tap swipe notification centre navigation haptics Lens magnification Android settings Companion floating voice outside app sessions"
+    LauncherSettingsCategory.APPEARANCE -> "Themes Studio wallpaper light dark palette schedule snowfall icon pack font typography icon size labels grid animation widget framing"
+    LauncherSettingsCategory.FOLDERS -> "App Library folder layout tiles preview colour sorting app drawer search suggestions smart app tracking pins exclusions new apps"
+    LauncherSettingsCategory.SANCTUARY -> "Sanctuary shield approved apps protection blocked phone emergency exit protection"
+    LauncherSettingsCategory.RECOVERY -> "notification compatibility listener diagnosis backup export restore reset dock Android Home recovery"
+}
+
+internal fun launcherSettingsSearchMatches(query: String, index: String): Boolean =
+    query.trim().split(Regex("\\s+")).all { it.isBlank() || index.contains(it, ignoreCase = true) }
+
+@Composable
+internal fun LauncherSettingsSwitch(
+    title: String, checked: Boolean,
+    enabled: Boolean = true, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .5f))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+// Explanatory-only disclosure. No consent, acknowledgement or policy action is performed.
+@Composable
+internal fun LauncherSettingsHelp(title: String, body: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    NovaCompactRow(title, icon = Icons.Default.Tune, onClick = { expanded = !expanded },
+        modifier = Modifier.semantics { contentDescription = if (expanded) "$title, collapse details" else "$title, expand details" },
+        trailing = { Icon(if (expanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, null) })
+    if (expanded) Text(body, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+}
+
+private fun <T : Enum<T>> launcherSettingsOptionLabel(choice: T): String = when (choice) {
+    LauncherGesture.NOTIFICATIONS -> "Swipe down · Nova Notification Centre"
+    LauncherGesture.SWIPE_DOWN -> "Swipe down · Workspace"
+    LauncherGesture.DOUBLE_TAP -> "Double tap · Workspace"
+    is LauncherGrid -> "${choice.columns(false)} × ${choice.rows}"
+    is LauncherIconStyle -> choice.label
+    is LauncherLook -> choice.label
+    is LauncherExitMode -> choice.toString()
+    else -> choice.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+internal fun <T : Enum<T>> LauncherSettingsOption(title: String, choices: List<T>, selected: T, change: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().testTag("launcher-options-$title")) {
+        NovaCompactRow(title, launcherSettingsOptionLabel(selected), onClick = { open = true },
+            trailing = { Icon(Icons.Default.ArrowDropDown, null) })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(launcherSettingsOptionLabel(choice)) },
+                    modifier = Modifier.testTag("launcher-option-$title-${choice.name}"),
+                    leadingIcon = { RadioButton(selected = choice == selected, onClick = null) },
+                    onClick = { open = false; change(choice) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherSettingsDrawer(value: LauncherDrawerOptions, change: (LauncherDrawerOptions) -> Unit) {
+    LauncherSettingsOption("Drawer direction", LauncherDrawerOrientation.entries, value.orientation, { change(value.copy(orientation = it)) })
+    NovaCompactDivider()
+    LauncherSettingsOption("Search placement", LauncherSearchPlacement.entries, value.search, { change(value.copy(search = it)) })
+    NovaCompactDivider()
+    LauncherSettingsOption("Sort apps", LauncherSort.entries, value.sort, { change(value.copy(sort = it)) })
+    NovaCompactDivider()
+    LauncherSettingsSwitch("Show folders in drawer", value.folders) { change(value.copy(folders = it)) }
+    NovaCompactDivider()
+    LauncherSettingsSwitch("Show frequently used apps", value.frequent) { change(value.copy(frequent = it)) }
+    NovaCompactDivider()
+    LauncherSettingsSwitch("Search Android app shortcuts", value.shortcutSearch) { change(value.copy(shortcutSearch = it)) }
+    if (value.shortcutSearch) LauncherSettingsHelp("Android shortcut access",
+        "Android grants shortcut access when Nova Launcher is the default Home app. Shortcut search pauses during Sanctuary protection.")
 }
 
 private data class LauncherFolderEdit(val index: Int?, val value: LauncherItem.Folder?)

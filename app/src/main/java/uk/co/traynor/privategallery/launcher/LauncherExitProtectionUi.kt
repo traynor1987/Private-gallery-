@@ -71,15 +71,15 @@ private fun LauncherExitConfiguration(protection: LauncherExitProtection) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Protected launcher changes require your Primary PIN, spoken phrase and a five-second hold.")
-                LauncherOptions("Exit protection", LauncherExitMode.entries, value.mode, { value = value.copy(mode = it) })
+                LauncherSettingsOption("Exit protection", LauncherExitMode.entries, value.mode, { value = value.copy(mode = it) })
                 Text("Android system Settings and device administration can change Home independently. Emergency calling and Android recovery remain available.")
                 OutlinedTextField(
                     value.phrase, { value = value.copy(phrase = it.take(96)) },
                     label = { Text("Confirmation phrase") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 )
-                LauncherOptions("Cooldown in minutes after three incorrect attempts", LauncherExitCooldown.entries,
+                LauncherSettingsOption("Cooldown in minutes after three incorrect attempts", LauncherExitCooldown.entries,
                     value.cooldown, { value = value.copy(cooldown = it) })
-                LauncherToggle("Allow typing the phrase for accessibility", value.allowTypedPhrase) {
+                LauncherSettingsSwitch("Allow typing the phrase for accessibility", value.allowTypedPhrase) {
                     value = value.copy(allowTypedPhrase = it)
                 }
                 Text("The typed alternative still requires the exact phrase and the five-second hold. On-device speech recognition requires microphone permission.")
