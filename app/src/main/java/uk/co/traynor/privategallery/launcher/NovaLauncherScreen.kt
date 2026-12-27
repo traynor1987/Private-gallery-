@@ -328,6 +328,22 @@ private fun LauncherRuntime(
     }
     var launcherSettingsCategory by rememberSaveable(homeGeneration) { mutableStateOf<LauncherSettingsCategory?>(null) }
     var animateDockOnReturn by remember(homeGeneration) { mutableStateOf(false) }
+    // Start drawer-return motion in the surface owner, not after the returning
+    // Home pager/footer has been subcomposed and measured by Android.
+    val drawerDockEntrance = remember(homeGeneration) { Animatable(1f) }
+    val drawerDockMotion = state.appearance.studio.motion
+    LaunchedEffect(surface, animateDockOnReturn, drawerDockMotion) {
+        when {
+            drawerDockMotion == LauncherMotion.REDUCED -> drawerDockEntrance.snapTo(1f)
+            surface == LauncherSurface.DRAWER -> drawerDockEntrance.snapTo(0f)
+            surface == LauncherSurface.HOME && animateDockOnReturn -> {
+                drawerDockEntrance.snapTo(0f)
+                drawerDockEntrance.animateTo(1f, tween(durationMillis = drawerDockMotion.milliseconds))
+                animateDockOnReturn = false
+            }
+            else -> drawerDockEntrance.snapTo(1f)
+        }
+    }
     fun showHome(animateDock: Boolean = false) {
         animateDockOnReturn = animateDock
         launcherSettingsCategory = null
@@ -775,6 +791,7 @@ private fun LauncherRuntime(
                         sanctuaryStatus = sanctuaryStatus,
                         isAppVisible = { canDisplay(it) },
                         animateDockEntrance = animateDockOnReturn,
+                        drawerDockProgress = { drawerDockEntrance.value },
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
                         onCompanionPagerGate = { companionPagerGate = it },
@@ -1209,6 +1226,7 @@ internal fun LauncherHome(
     reminderWidgetVisible: Boolean = false,
     reminderWidgetAllowed: () -> Boolean = { false },
     reminderWidgetOpen: () -> Unit = {},
+    drawerDockProgress: (() -> Float)? = null,
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -1233,9 +1251,11 @@ internal fun LauncherHome(
     val scope = rememberCoroutineScope()
     val motion = state.appearance.studio.motion
     val footerEntrance = remember { Animatable(if (animateDockEntrance && motion != LauncherMotion.REDUCED) 0f else 1f) }
-    LaunchedEffect(footerEntrance, motion) {
-        if (motion == LauncherMotion.REDUCED) footerEntrance.snapTo(1f)
-        else if (footerEntrance.value < 1f) footerEntrance.animateTo(1f, tween(durationMillis = motion.milliseconds))
+    LaunchedEffect(footerEntrance, motion, drawerDockProgress != null) {
+        if (drawerDockProgress == null) {
+            if (motion == LauncherMotion.REDUCED) footerEntrance.snapTo(1f)
+            else if (footerEntrance.value < 1f) footerEntrance.animateTo(1f, tween(durationMillis = motion.milliseconds))
+        }
     }
     val focus = LocalFocusManager.current
     val atLibrary = libraryPage != null && pager.settledPage == libraryIndex
@@ -1542,16 +1562,7 @@ internal fun LauncherHome(
                 },
                 footerContent = {
                 Column(
-                    Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
-                        // Drawer return is independent of the pager's visibility fraction.
-                        // Keep the full Home footer placed and measured from the first
-                        // frame, translating its content within this fixed clipped viewport.
-                        val footer = measurable.measure(constraints)
-                        layout(footer.width, footer.height) {
-                            val entranceOffset = (footer.height * (1f - footerEntrance.value)).roundToInt()
-                            footer.placeRelative(0, entranceOffset)
-                        }
-                    }.novaNotificationSwipe(
+                    Modifier.fillMaxWidth().clipToBounds().novaNotificationSwipe(
                         enabled = !atGuardian && !atIntelligence && !atLibrary && gestures.drag == null && gestures.menu == null,
                     ).then(
                         // The shared footer must still be measurable for offscreen Home
@@ -1615,7 +1626,21 @@ internal fun LauncherHome(
                     if (appearance.dock != LauncherDock.HIDDEN &&
                         (layout.dock.isNotEmpty() || gestures.drag != null && !state.dockOptions.locked)
                     ) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                                // Animate only the dock's own measured height. Translating the
+                                // entire footer also moves the indicator row and leaves the dock
+                                // completely clipped through the early part of its entrance.
+                                // Read progress during measurement so each frame invalidates
+                                // this viewport, without changing its size or the pager's size.
+                                val dock = measurable.measure(constraints)
+                                val progress = drawerDockProgress?.invoke() ?: footerEntrance.value
+                                val entranceOffset =
+                                    (dock.height * (1f - progress.coerceIn(0f, 1f))).roundToInt()
+                                layout(dock.width, dock.height) { dock.placeRelative(0, entranceOffset) }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             LauncherSharedDock(
                                 layout.dock, appearance, state.dockOptions, apps, decisions, compact, gestures,
                                 onItem, ::visible, smartMembers, active = !atGuardian && !atIntelligence && !atLibrary,
