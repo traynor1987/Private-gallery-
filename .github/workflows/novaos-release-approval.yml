@@ -35,7 +35,7 @@ jobs:
           test -s scripts/novaos_build110_production.py
           test -s docs/build85/verify_live_build110.py
           python3 -B -m unittest discover -s scripts/tests -p 'test_build110_production.py'
-          python3 -B -m unittest discover -s scripts/tests -p 'test_build110_stable_publication.py'
+          PYTHONPATH=scripts python3 -B -m unittest discover -s scripts/tests -p 'test_build110_stable_publication.py'
       - name: Determine whether the exact Git tree contains an owner marker
         id: route
         run: |
