@@ -468,10 +468,31 @@ class LauncherHomeLibraryPager73UiTest {
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.mainClock.advanceTimeBy(96)
+            // On Android, advancing the Compose clock does not itself run the host's
+            // measure/layout/draw pass. Synchronize each frame before inspecting real
+            // semantics bounds, especially while the Home pager is being subcomposed.
+            val intermediateTops = mutableListOf<Float>()
+            fun advanceAndSample(frames: Int) {
+                repeat(frames) {
+                    compose.mainClock.advanceTimeBy(16)
+                    compose.waitForIdle()
+                    val bounds = compose.onAllNodesWithTag("launcher-shared-dock")
+                        .fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+                    if (bounds != null && bounds.height > 0f && bounds.top > homeBounds.top) {
+                        intermediateTops += bounds.top
+                    }
+                }
+            }
+            advanceAndSample(6) // 96 ms, still within the standard 210 ms entrance
             val movingBounds = dock.fetchSemanticsNode().boundsInRoot
-            assertTrue("Dock should still be entering Home", movingBounds.top > homeBounds.top)
-            compose.mainClock.advanceTimeBy(240)
+            assertTrue("Dock should still be entering Home: $movingBounds versus $homeBounds",
+                movingBounds.top > homeBounds.top)
+            assertTrue("Dock should be partly visible during entrance: $movingBounds", movingBounds.height > 0f)
+            advanceAndSample(15) // another 240 ms, as before
+            assertTrue("Dock must occupy multiple distinct intermediate positions: $intermediateTops",
+                intermediateTops.distinct().size >= 2)
+            assertTrue("Dock must enter monotonically: $intermediateTops",
+                intermediateTops.zipWithNext().all { (previous, next) -> next <= previous })
             assertEquals(homeBounds, dock.fetchSemanticsNode().boundsInRoot)
         } finally {
             compose.mainClock.autoAdvance = true

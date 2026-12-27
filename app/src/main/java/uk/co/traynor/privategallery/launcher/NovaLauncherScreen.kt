@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -1309,7 +1310,7 @@ internal fun LauncherHome(
                     val left = (guardianIndex ?: intelligenceIndex)
                         ?.let { (position - it).coerceIn(0f, 1f) } ?: 1f
                     val right = if (libraryPage == null) 1f else (libraryIndex - position).coerceIn(0f, 1f)
-                    minOf(left, right) * footerEntrance.value
+                    minOf(left, right)
                 },
                 pagerContent = { footerHeight ->
                 HorizontalPager(
@@ -1541,7 +1542,16 @@ internal fun LauncherHome(
                 },
                 footerContent = {
                 Column(
-                    Modifier.fillMaxWidth().clipToBounds().novaNotificationSwipe(
+                    Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                        // Drawer return is independent of the pager's visibility fraction.
+                        // Keep the full Home footer placed and measured from the first
+                        // frame, translating its content within this fixed clipped viewport.
+                        val footer = measurable.measure(constraints)
+                        layout(footer.width, footer.height) {
+                            val entranceOffset = (footer.height * (1f - footerEntrance.value)).roundToInt()
+                            footer.placeRelative(0, entranceOffset)
+                        }
+                    }.novaNotificationSwipe(
                         enabled = !atGuardian && !atIntelligence && !atLibrary && gestures.drag == null && gestures.menu == null,
                     ).then(
                         // The shared footer must still be measurable for offscreen Home
