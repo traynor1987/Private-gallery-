@@ -32,6 +32,21 @@ final class CompanionOverlayPosition {
                 - origin(available, size, margin)) / (float) distance);
     }
 
+    /** Tie or invalid horizontal positions safely default to the right edge. */
+    static float snapHorizontal(float horizontal) {
+        return !Float.isFinite(horizontal) || horizontal >= .5f ? 1f : 0f;
+    }
+
+    /** Width/height in the inset-safe area; never force a panel over unavailable room. */
+    static int panelWidth(int available, int margin, int maxWidth) {
+        return Math.min(Math.max(0, maxWidth), travel(available, 0, margin));
+    }
+
+    static int panelHeight(int available, int margin, int maxHeight) {
+        int room = travel(available, 0, margin);
+        return Math.min(Math.max(0, maxHeight), (int)(room * .72f));
+    }
+
     static boolean nearerRight(int x, int available, int size, int margin) {
         return fractionAt(x, available, size, margin) >= .5f;
     }

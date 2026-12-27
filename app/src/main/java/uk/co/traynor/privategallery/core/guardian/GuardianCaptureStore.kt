@@ -11,6 +11,7 @@ import uk.co.traynor.privategallery.launcher.conversationEvidence
 import android.content.Context
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.core.companion.CompanionPracticalOfferPolicy
 import uk.co.traynor.privategallery.launcher.ConversationEvidenceKind
 import uk.co.traynor.privategallery.launcher.concern
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy
@@ -2054,6 +2055,31 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             allowed() && GuardianCapture.retention(context) == days &&
                 companionNotificationCandidates(days, now, allowed).any { matches(it.first) }
         }
+    }
+
+    /** A source-free, non-attention reminder hint. A verified low-concern AI intent
+     * and current preview/reminder eligibility are both required. No private text
+     * or identifier is returned to the floating surface. Review and save still
+     * require their independent authenticated action checks. */
+    fun companionIncomingReminderAvailable(
+        id: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): Boolean = synchronized(lock) {
+        if (!allowed()) return@synchronized false
+        fun eligible(row: GuardianInboxRow) = row.id == id && !row.reviewed && !row.whatsUpRead &&
+            row.companionReminderEligible()
+        val (row, _) = companionNotificationCandidates(days, now, allowed)
+            .singleOrNull { eligible(it.first) } ?: return@synchronized false
+        val advisory = messageAnalysisAdvisories(setOf(id), days, now, allowed)[id]
+            ?: return@synchronized false
+        val assessment = when (advisory.concern()) {
+            ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL -> CompanionIncomingAnalysis.LOWER
+            ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> CompanionIncomingAnalysis.INSUFFICIENT
+            ConversationEvidenceKind.HARMFUL -> CompanionIncomingAnalysis.HARMFUL
+            ConversationEvidenceKind.CAUTION -> CompanionIncomingAnalysis.CAUTION
+        }
+        CompanionPracticalOfferPolicy.canOffer(assessment, eligible(row), advisory.intents) &&
+            allowed() && GuardianCapture.retention(context) == days &&
+            companionNotificationCandidates(days, now, allowed).any { eligible(it.first) }
     }
 
     fun companionNotificationReviewSuggestion(

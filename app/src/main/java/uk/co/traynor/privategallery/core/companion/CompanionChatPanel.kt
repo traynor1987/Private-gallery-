@@ -2,13 +2,17 @@ package uk.co.traynor.privategallery.core.companion
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
-import android.view.Gravity
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import androidx.core.widget.doAfterTextChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -16,8 +20,14 @@ import kotlinx.coroutines.flow.collect
 import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
 import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
 import uk.co.traynor.privategallery.intelligence.ConversationMemoryCodec
+import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 
-/** Native input in the actual overlay, rather than a launcher shortcut to another screen. */
+/**
+ * Actual private conversation surface in the bounded native overlay. The host
+ * supplies only metadata-only incoming controls, never protected message text.
+ * Header and composer stay outside the single scroll area. The host remains
+ * responsible for window permissions, keyboard resizing and foreground gates.
+ */
 internal class CompanionChatPanel(
     private val context: Context,
     private val content: LinearLayout,
@@ -27,62 +37,97 @@ internal class CompanionChatPanel(
     scope: CoroutineScope,
     private val mayAct: () -> Boolean,
     private val closeAfterTransfer: () -> Unit,
+    private val onMinimize: (() -> Unit)? = null,
+    private val onVoiceRequested: (() -> Unit)? = null,
+    private val menuActions: List<Pair<String, () -> Unit>> = emptyList(),
+    private val leadingContent: View? = null,
+    private val contextLabel: String? = null,
 ) {
+    private val ink = Color.rgb(232, 244, 248)
+    private val muted = Color.rgb(170, 197, 208)
+    private val teal = Color.rgb(114, 224, 204)
+    private val card = Color.rgb(26, 46, 62)
+    private val bubbleBlue = Color.rgb(33, 54, 69)
+    private val ownerBlue = Color.rgb(17, 83, 89)
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    private fun rounded(color: Int, radius: Int = 14) = GradientDrawable().apply {
+    private fun rounded(color: Int, radius: Int = 14, border: Int? = null) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         setColor(color)
         cornerRadius = dp(radius).toFloat()
+        border?.let { setStroke(dp(1), it) }
     }
+    private fun authorised() = mayAct() && chat.active()
     private var settingsShown = false
-    private val statusLine = TextView(context).apply {
-        setTextColor(Color.LTGRAY)
-        textSize = 12f
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-        setPadding(dp(6), dp(2), dp(2), dp(2))
-        setTextIsSelectable(false)
-    }
-    private val menu = Button(context).apply {
-        text = "⋯"
-        contentDescription = "Companion options"
+    private var displayedCount = 0
+    private var draftIdentity: CompanionReminderDraft? = null
+    private var draftTitle = ""
+    private var draftDate = ""
+    private var draftTime = ""
+    private var editingReminder = false
+
+    private fun label(value: String, color: Int = ink, size: Float = 14f, bold: Boolean = false) =
+        TextView(context).apply {
+            text = value
+            setTextColor(color)
+            textSize = size
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setTextIsSelectable(false)
+        }
+    private fun control(value: String, description: String? = null, primary: Boolean = false,
+                        action: () -> Unit): Button = Button(context).apply {
+        text = value
+        description?.let { contentDescription = it }
         isAllCaps = false
-        minWidth = dp(40); minimumWidth = dp(40)
-        minHeight = dp(40); minimumHeight = dp(40)
-        setPadding(dp(8), 0, dp(8), 0)
-        setOnClickListener {
-            if (mayAct() && chat.active()) {
-                settingsShown = !settingsShown
-                render(chat.current.value)
-            }
+        setTextColor(if (primary) Color.rgb(5, 42, 45) else ink)
+        textSize = 13f
+        minWidth = dp(44); minimumWidth = dp(44)
+        minHeight = dp(48); minimumHeight = dp(48)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = rounded(if (primary) teal else card)
+        setOnClickListener { action() }
+    }
+    private val menu = control("⋯", "Companion options") {
+        if (authorised()) {
+            settingsShown = !settingsShown
+            render(chat.current.value, forceBottom = settingsShown)
         }
     }
-    private val output = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val output = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+    }
     private val scroll = ScrollView(context).apply {
         isFillViewport = true
+        clipToPadding = false
+        // A bounded window allocates spare space to the conversation, not the composer.
+        // The existing viewport parameter is retained as a practical measurement fallback.
+        minimumHeight = minOf(height, dp(120))
         addView(output)
     }
     private val input = EditText(context).apply {
         hint = "Ask Nova…"
-        setTextColor(Color.WHITE)
-        setHintTextColor(Color.LTGRAY)
+        setTextColor(ink)
+        setHintTextColor(muted)
         setTextSize(14f)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         filters = arrayOf(InputFilter.LengthFilter(ASSISTANT_QUESTION_LIMIT))
         maxLines = 3
+        minimumHeight = dp(48)
+        setPadding(dp(10), dp(6), dp(8), dp(6))
+        background = rounded(card, radius = 18, border = Color.rgb(69, 99, 115))
     }
-    private val send = Button(context).apply {
-        text = "Ask Nova"
-        isAllCaps = false
-        setOnClickListener {
-            if (mayAct() && chat.active()) {
-                val text = input.text.toString()
-                if (text.isNotBlank()) {
-                    input.text.clear()
-                    settingsShown = false
-                    chat.send(text)
-                }
+    private val microphone = control("Mic",
+        if (onVoiceRequested == null) "Voice available on Nova Home, not in this app" else "Voice input") {
+        if (authorised() && canEnter(chat.current.value)) onVoiceRequested?.invoke()
+    }
+    private val send = control("Ask Nova", "Send to Nova", primary = true) {
+        if (authorised() && canEnter(chat.current.value)) {
+            val text = input.text.toString()
+            if (text.isNotBlank()) {
+                input.text.clear()
+                settingsShown = false
+                chat.send(text)
             }
         }
     }
@@ -91,142 +136,223 @@ internal class CompanionChatPanel(
         val heading = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(statusLine, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            setPadding(dp(4), dp(2), dp(4), dp(4))
+            val avatar = label("N", teal, 19f, bold = true).apply {
+                background = rounded(ownerBlue, 24, teal)
+                gravity = Gravity.CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(8) })
+            val titles = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("Nova Companion", size = 17f, bold = true))
+                addView(label(listOfNotNull("Private chat", contextLabel).joinToString(" · "), muted, 12f).apply {
+                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+                })
+            }
+            addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
+            onMinimize?.let { minimise ->
+                addView(control("−", "Minimise Nova") { minimise() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }
         }
         val composer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(send, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            setPadding(dp(4), dp(3), dp(4), dp(2))
+            addView(microphone, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+            addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(4); marginEnd = dp(4)
+            })
+            addView(send, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
         }
-        content.addView(heading, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT))
-        content.addView(scroll, LinearLayout.LayoutParams(width, height))
-        content.addView(composer, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT))
+        content.addView(heading, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        content.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        content.addView(composer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         render(chat.current.value)
         job = scope.launch {
-            chat.current.collect { state ->
-                if (mayAct()) render(state)
-            }
+            chat.current.collect { state -> render(state) }
         }
     }
-    private fun text(value: String) {
-        output.addView(TextView(context).apply {
-            text = value
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(8, 6, 8, 6)
-            setTextIsSelectable(false)
+
+    private fun canEnter(state: CompanionChat.State) = authorised() && state.memoryReady &&
+        !state.memorySaving && !state.busy && state.review == null
+
+    private fun text(value: String, into: LinearLayout = output, color: Int = ink, bold: Boolean = false) {
+        into.addView(label(value, color, bold = bold).apply {
+            setPadding(dp(8), dp(5), dp(8), dp(5))
         })
     }
-    private fun button(label: String, act: () -> Unit) {
-        output.addView(Button(context).apply {
-            text = label
-            isAllCaps = false
-            setOnClickListener { if (mayAct() && chat.active()) act() }
-        })
+    private fun button(value: String, into: LinearLayout = output, primary: Boolean = false, act: () -> Unit) {
+        into.addView(control(value, primary = primary) {
+            if (authorised()) act()
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { setMargins(dp(4), dp(3), dp(4), dp(3)) })
+    }
+    private fun grouped(): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        background = rounded(card, 14, Color.rgb(64, 88, 104))
+        output.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { setMargins(dp(4), dp(6), dp(4), dp(6)) })
     }
     private fun bubble(value: String, owner: Boolean) {
-        val view = TextView(context).apply {
-            text = value
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            maxWidth = (this@CompanionChatPanel.width - dp(28)).coerceAtLeast(dp(80))
-            setTextIsSelectable(false)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = rounded(if (owner) Color.rgb(21, 75, 83) else Color.rgb(30, 46, 61))
+        val view = label(value).apply {
+            maxWidth = (width - dp(54)).coerceAtLeast(dp(80))
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = rounded(if (owner) ownerBlue else bubbleBlue, 16)
         }
         output.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             gravity = if (owner) Gravity.END else Gravity.START
-            setMargins(dp(6), dp(3), dp(6), dp(3))
+            setMargins(dp(6), dp(4), dp(6), dp(4))
         })
     }
-    private fun render(state: CompanionChat.State) {
+
+    private fun reminder(draft: CompanionReminderDraft) {
+        if (draftIdentity !== draft) {
+            draftIdentity = draft
+            draftTitle = draft.title
+            draftDate = draft.date?.toString().orEmpty()
+            draftTime = draft.time?.toString().orEmpty()
+            editingReminder = draftTitle.isBlank() || draftDate.isBlank() || draftTime.isBlank()
+        }
+        val form = grouped()
+        text("Reminder", form, teal, bold = true)
+        if (!editingReminder) {
+            text(draftTitle, form, bold = true)
+            text("$draftDate · $draftTime", form, muted)
+            button("Edit", form) {
+                editingReminder = true
+                render(chat.current.value, forceBottom = true)
+            }
+        } else {
+            fun field(label: String, value: String, limit: Int, update: (String) -> Unit) {
+                form.addView(EditText(context).apply {
+                    hint = label; setText(value)
+                    contentDescription = label
+                    setTextColor(ink); setHintTextColor(muted)
+                    setSingleLine(true)
+                    filters = arrayOf(InputFilter.LengthFilter(limit))
+                    imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                    doAfterTextChanged { update(it?.toString().orEmpty()) }
+                })
+            }
+            field("Title", draftTitle, 200) { draftTitle = it }
+            field("Date (YYYY-MM-DD)", draftDate, 10) { draftDate = it }
+            field("Time (HH:MM)", draftTime, 5) { draftTime = it }
+        }
+        text("Unlock Primary to save the scheduled reminder. Nothing is saved yet.", form, muted)
+        button("Add reminder", form, primary = true) {
+            val exact = CompanionReminderDraft.confirmed(draftTitle, draftDate, draftTime)
+            if (exact == null) {
+                editingReminder = true
+                render(chat.current.value, forceBottom = true)
+                Toast.makeText(context, "Choose an unambiguous future date and time.", Toast.LENGTH_SHORT).show()
+            } else if (openCompanionScheduledReminder(context, exact) {
+                    authorised() && !chat.current.value.memorySaving && chat.current.value.reminder === draft
+                }) {
+                chat.clearReminder()
+                closeAfterTransfer()
+            } else {
+                Toast.makeText(context, "Could not open secure confirmation. Nothing was saved.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        button("Dismiss", form) { chat.clearReminder() }
+    }
+
+    private fun render(state: CompanionChat.State, forceBottom: Boolean = false) {
+        val act = authorised()
+        val wasNearBottom = scroll.scrollY >= (output.height - scroll.height - dp(40)).coerceAtLeast(0)
+        val previousScroll = scroll.scrollY
+        val shouldScroll = forceBottom || (act && wasNearBottom) || state.exchanges.size > displayedCount
+        displayedCount = state.exchanges.size
         output.removeAllViews()
-        statusLine.text = "${chat.providerTitle()} · ${state.connectionStatus}"
         menu.contentDescription = if (settingsShown) "Hide Companion options" else "Companion options"
-        menu.isEnabled = state.reminder == null && state.review == null && !state.busy && !state.memorySaving
-        if (state.memorySaving) text("Checking encrypted chat memory…")
-        if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.")
+        menu.isEnabled = act && !state.busy && !state.memorySaving
+        send.isEnabled = canEnter(state)
+        input.isEnabled = send.isEnabled
+        microphone.isEnabled = canEnter(state) && onVoiceRequested != null
+        if (!act) {
+            // Never render a previous private transcript after authority loss.
+            input.text.clear()
+            settingsShown = false
+            draftIdentity = null; draftTitle = ""; draftDate = ""; draftTime = ""
+            bubble(if (state.anotherPanelOpen) "Another Nova Companion panel is open. Minimise it and reopen this one."
+                else "Hi — what can I help with?", owner = false)
+            return
+        }
+        if (state.memorySaving) text("Checking encrypted chat memory…", color = muted)
+        if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.", color = muted)
         if (state.exchanges.isEmpty() && state.review == null && !state.busy)
             bubble("Hi — what can I help with?", owner = false)
         state.exchanges.forEach { exchange ->
             bubble(exchange.question, owner = true)
             bubble(exchange.answer, owner = false)
         }
-        state.reminder?.takeIf { !state.memorySaving }?.let { draft ->
-            text("Confirm reminder · nothing is saved until you confirm and unlock Primary.")
-            fun field(label: String, value: String, limit: Int): EditText = EditText(context).apply {
-                hint = label
-                setText(value)
-                setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-                setSingleLine(true)
-                filters = arrayOf(InputFilter.LengthFilter(limit))
-                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                output.addView(this)
-            }
-            val title = field("Title", draft.title, 200)
-            val date = field("Date (YYYY-MM-DD)", draft.date?.toString().orEmpty(), 10)
-            val time = field("Time (HH:MM)", draft.time?.toString().orEmpty(), 5)
-            button("Confirm & unlock to save") {
-                val exact = CompanionReminderDraft.confirmed(title.text.toString(), date.text.toString(), time.text.toString())
-                if (exact == null) text("Choose an unambiguous future date and time.")
-                else if (openCompanionScheduledReminder(context, exact) {
-                        mayAct() && chat.active() && !chat.current.value.memorySaving && chat.current.value.reminder === draft
-                    }) {
-                    chat.clearReminder()
-                    closeAfterTransfer()
-                } else text("Could not open secure confirmation. Nothing was saved.")
-            }
-            button("Cancel reminder") { chat.clearReminder() }
+        // The host maintains this metadata-only marker and exact review lease.
+        // Reattaching does not change its visibility or extend the lease.
+        leadingContent?.let { marker ->
+            (marker.parent as? ViewGroup)?.removeView(marker)
+            output.addView(marker)
+        }
+        state.reminder?.takeIf { !state.memorySaving }?.let(::reminder)
+        if (state.reminder == null) {
+            draftIdentity = null; draftTitle = ""; draftDate = ""; draftTime = ""
         }
         state.review?.let { review ->
-            text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.\n\n${review.payload}")
-            button("Confirm send") { chat.approve(review) }
-            button("Cancel send") { chat.cancelReview() }
+            val confirmation = grouped()
+            text("Review cloud request", confirmation, teal, bold = true)
+            text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.", confirmation, muted)
+            text(review.payload, confirmation)
+            button("Confirm send", confirmation, primary = true) { chat.approve(review) }
+            button("Cancel send", confirmation) { chat.cancelReview() }
         }
         if (state.busy) {
-            text("Waiting for Nova…")
+            text("Waiting for Nova…", color = muted)
             button("Cancel request") { chat.cancelRequest() }
         }
-        send.isEnabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null
-        input.isEnabled = send.isEnabled
         if (settingsShown) {
-            // The optional memory/provider controls belong in the menu, never between
-            // the owner and a normal chat. The existing consent and authority stay unchanged.
-            text(state.connectionStatus)
+            val options = grouped()
+            text("Companion options", options, teal, bold = true)
+            text(chat.providerTitle(), options, bold = true)
+            text(state.connectionStatus, options, muted)
             if (!state.checkingConnection && !state.busy && state.review == null)
-                button("Check connection") { chat.checkConnection() }
-            if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
+                button("Check connection", options) { chat.checkConnection() }
+            if (canEnter(state)) {
                 if (state.memoryId == null) {
-                    text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup is a separate Primary opt-in.")
-                    button("Remember future chats") { chat.enableMemory() }
-                    if (state.memoryError) button("Delete saved launcher chat") { chat.disableMemory() }
+                    text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)
+                    button("Remember future chats", options) { chat.enableMemory() }
+                    if (state.memoryError) button("Delete saved launcher chat", options) { chat.disableMemory() }
                 } else {
-                    text("Remembering up to ${ConversationMemoryCodec.LIMIT} exchanges on this device. Up to ${ConversationMemoryCodec.CONTEXT_LIMIT} earlier exchanges may be included after exact review.")
-                    button("Turn off & delete memory") { chat.disableMemory() }
+                    text("Remembering up to ${ConversationMemoryCodec.LIMIT} exchanges on this device. Up to ${ConversationMemoryCodec.CONTEXT_LIMIT} earlier exchanges may be included after exact review.", options, muted)
+                    button("Turn off & delete memory", options) { chat.disableMemory() }
                 }
-                if (state.exchanges.isNotEmpty()) button("New chat") { settingsShown = false; chat.newChat() }
-                if (state.reminder == null) button("New reminder") { settingsShown = false; chat.newReminder() }
+                if (state.exchanges.isNotEmpty()) button("New chat", options) { settingsShown = false; chat.newChat() }
+                if (state.reminder == null) button("New reminder", options) { settingsShown = false; chat.newReminder() }
             }
-            // The special-use outside overlay is not a microphone FGS. Keep foreground
-            // Home voice input available without requesting background audio permissions.
-            text("Voice input is available from Nova Companion on Home. This floating chat uses typed input.")
+            if (onVoiceRequested == null) text("Voice input is available on Nova Home. This outside panel never records audio.", options, muted)
+            menuActions.forEach { (name, action) -> button(name, options, act = action) }
         }
-        // Review content remains scrollable in a bounded overlay.
-        scroll.post { scroll.smoothScrollTo(0, output.height) }
+        scroll.post {
+            if (!authorised()) return@post
+            if (shouldScroll) scroll.smoothScrollTo(0, output.height)
+            else scroll.scrollTo(0, previousScroll)
+        }
     }
-    fun restore(volatile: List<uk.co.traynor.privategallery.intelligence.IntelligenceExchange>) {
+
+    fun restore(volatile: List<IntelligenceExchange>) {
         chat.restoreRemembered(volatile)
     }
-    fun retire(): List<uk.co.traynor.privategallery.intelligence.IntelligenceExchange> {
+    fun retire(): List<IntelligenceExchange> {
         val current = chat.current.value
         val exchanges = current.takeIf { chat.active() && it.memoryReady && !it.memorySaving && it.memoryId == null }
             ?.exchanges.orEmpty()
-        job.cancel(); input.text.clear(); output.removeAllViews(); chat.retire()
+        job.cancel()
+        input.text.clear()
+        draftIdentity = null; draftTitle = ""; draftDate = ""; draftTime = ""
+        output.removeAllViews()
+        chat.retire()
         return exchanges
     }
 }
-

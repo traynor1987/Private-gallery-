@@ -1,0 +1,122 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
+import uk.co.traynor.privategallery.novaos2.captureNovaSystem
+import uk.co.traynor.privategallery.ui.BrowserViewportRule
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
+import uk.co.traynor.privategallery.ui.novaColorScheme
+import java.time.LocalDate
+import java.time.LocalTime
+
+/** Synthetic UI fixture. Only the existing on-device clock command is sent; no
+ * provider request, notification body, real account or reminder write. */
+class NovaCompanion111UiTest {
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val rules = RuleChain.outerRule(BrowserViewportRule {
+        if (it.startsWith("inner")) 800 to 880 else 398 to 880
+    }).around(compose)
+
+    @Test fun coverBottomPanelKeepsComposerPinnedAndRestoresBubble() = checkPanel("cover")
+    @Test fun innerBottomPanelKeepsComposerPinnedAndRestoresBubble() = checkPanel("inner")
+
+    private fun checkPanel(display: String) {
+        check(!java.io.File(compose.activity.noBackupFilesDir, "nova-launcher-conversation-v1.enc").exists()) {
+            "Synthetic test requires chat memory to be off"
+        }
+        val routes = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, true)) {
+                Box(Modifier.fillMaxSize().testTag("companion-fixture")) {
+                    NovaCompanion(canNavigate = { true }, onDestination = { routes.add(it.name) })
+                }
+            }
+        }
+        val bubble = compose.onNodeWithTag("nova-companion-bubble")
+        val before = bubble.fetchSemanticsNode().boundsInRoot
+        bubble.performClick()
+        val panel = compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
+        val root = compose.onNodeWithTag("companion-fixture").fetchSemanticsNode().boundsInRoot
+        val bounds = panel.fetchSemanticsNode().boundsInRoot
+        // Cover fills nearly all width, and inner also centers a responsive card.
+        assertTrue(bounds.width >= root.width * if (display == "cover") .8f else .65f)
+        assertTrue(bounds.bottom >= root.bottom - root.height * .08f)
+        val input = compose.onNodeWithTag("companion-chat-input").assertIsDisplayed()
+        val send = compose.onNodeWithTag("companion-chat-send").assertIsDisplayed()
+        compose.onNodeWithTag("companion-voice-input").assertIsDisplayed()
+        val composerY = input.fetchSemanticsNode().boundsInRoot.center.y
+        compose.onNodeWithText("Remember future chats").assertDoesNotExist()
+        compose.onNodeWithTag("companion-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Remember future chats").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
+        assertEquals(composerY, input.fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        send.assertIsDisplayed()
+        compose.onNodeWithTag("companion-menu").performClick()
+        // Keyboard may resize the panel; compose input and send remain visible.
+        input.performTextInput("What time is it?")
+        send.assertIsDisplayed().performClick()
+        compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Nova: ", substring = true).performScrollTo().assertIsDisplayed()
+        captureNovaSystem("nova-111-companion-$display-chat")
+        compose.onNodeWithTag("companion-minimize").performClick()
+        panel.assertDoesNotExist()
+        compose.waitForIdle()
+        val after = bubble.fetchSemanticsNode().boundsInRoot
+        assertEquals(before.center.x, after.center.x, 1f)
+        assertEquals(before.center.y, after.center.y, 1f)
+        bubble.performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("You: What time is it?").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertTrue(routes.isEmpty()) }
+    }
+
+    @Test fun coverEditableReminderNeverClaimsSaveBeforeConfirmation() {
+        val due = LocalDate.now().plusDays(2)
+        val draft = CompanionReminderDraft("Pick up milk", due, LocalTime.of(12, 30))
+        val permitted = mutableStateOf(true)
+        val confirmations = mutableListOf<CompanionReminderDraft>()
+        var dismissed = false
+        compose.setContent {
+            MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, true)) {
+                CompanionScheduleForm(draft, canConfirm = { permitted.value }, onConfirm = {
+                    confirmations.add(it)
+                    false  // No authenticated transition permitted in fixture.
+                }, cancel = { dismissed = true })
+            }
+        }
+        compose.onNodeWithText("Pick up milk").assertIsDisplayed()
+        compose.onNodeWithText("Nothing saved yet.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithTag("companion-reminder-title").performTextReplacement("Pick up a loaf")
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Pick up a loaf").assertIsDisplayed()
+        captureNovaSystem("nova-111-companion-reminder")
+        compose.runOnIdle { permitted.value = false }
+        compose.onNodeWithTag("companion-confirm-reminder").assertIsNotEnabled()
+        compose.runOnIdle { permitted.value = true }
+        compose.onNodeWithTag("companion-confirm-reminder").performClick()
+        compose.onNodeWithText("Could not open secure confirmation. Nothing was saved.").assertIsDisplayed()
+        compose.onNodeWithText("Dismiss").performClick()
+        compose.runOnIdle {
+            assertEquals(1, confirmations.size)
+            assertEquals("Pick up a loaf", confirmations.single().title)
+            assertTrue(dismissed)
+        }
+    }
+}

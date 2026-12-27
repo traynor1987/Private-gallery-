@@ -79,6 +79,7 @@ class NovaCompanion107UiTest {
             up()
         }
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Move to other side").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(listOf(true, false, true), swaps)
@@ -116,7 +117,7 @@ class NovaCompanion107UiTest {
         }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithTag("companion-chat-input").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("companion-chat-input").assertIsDisplayed()
     }
 
     @Test fun primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed() {
@@ -125,15 +126,15 @@ class NovaCompanion107UiTest {
         }
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("How can I help?").assertIsDisplayed()
-        compose.onNodeWithTag("companion-chat-send").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("More tools").performScrollTo().performClick()
+        compose.onNodeWithTag("companion-chat-send").assertIsDisplayed()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("New reminder").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Fewer tools").performScrollTo().performClick()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Notes").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("More tools").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("companion-menu").assertIsDisplayed()
     }
 
     @Test fun minimizingKeepsCompletedDialogueOnlyInRamUntilNewChatOrPermissionLoss() {
@@ -147,13 +148,15 @@ class NovaCompanion107UiTest {
         val input = compose.onNodeWithTag("companion-chat-input")
         fun open() {
             bubble.performClick()
+            compose.onNodeWithTag("companion-menu").performClick()
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithText("Remember future chats").fetchSemanticsNodes().isNotEmpty()
             }
+            compose.onNodeWithTag("companion-menu").performClick()
         }
         fun sendClock() {
-            input.performScrollTo().performTextInput("What time is it?")
-            compose.onNodeWithTag("companion-chat-send").performScrollTo().performClick()
+            input.performTextInput("What time is it?")
+            compose.onNodeWithTag("companion-chat-send").performClick()
             compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
         }
         open()
@@ -164,6 +167,7 @@ class NovaCompanion107UiTest {
         open()
         compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Nova: ", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("New chat").performScrollTo().performClick()
         bubble.performClick()
         open()
@@ -220,19 +224,20 @@ class NovaCompanion107UiTest {
         compose.runOnIdle { foreground.value = true }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Open full Ask Nova").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("More tools").performScrollTo().performClick()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("New reminder").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("More tools").performScrollTo().performClick()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Reminders & today").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("More tools").performScrollTo().performClick()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Held messages").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("More tools").performScrollTo().performClick()
+        compose.onNodeWithTag("companion-menu").performClick()
         compose.onNodeWithText("Review messages").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(false, startSide.value)

@@ -28,12 +28,29 @@ public final class CompanionOverlayPositionTest {
         check(CompanionOverlayPosition.fraction(-1f) == 0f);
         check(CompanionOverlayPosition.fraction(2f) == 1f);
     }
+    @org.junit.Test public void snappedEdgeAndBottomPanelGeometry() { verifySnapAndPanel(); }
+    private static void verifySnapAndPanel() {
+        check(CompanionOverlayPosition.snapHorizontal(.2f) == 0f);
+        check(CompanionOverlayPosition.snapHorizontal(.9f) == 1f);
+        check(CompanionOverlayPosition.snapHorizontal(.5f) == 1f);
+        check(CompanionOverlayPosition.snapHorizontal(Float.NaN) == 1f);
+        float snapped = CompanionOverlayPosition.snapHorizontal(CompanionOverlayPosition.fractionAt(260, 480, 60, 8));
+        check(CompanionOverlayPosition.atFraction(snapped, 480, 60, 8) == 412);
+        check(CompanionOverlayPosition.atFraction(snapped, 900, 60, 8) == 832);
+        check(CompanionOverlayPosition.panelWidth(480, 12, 760) == 456);
+        check(CompanionOverlayPosition.panelWidth(960, 12, 760) == 760);
+        check(CompanionOverlayPosition.panelWidth(15, 12, 760) == 0);
+        check(CompanionOverlayPosition.panelHeight(880, 8, 660) == (int)(864*.72f));
+        check(CompanionOverlayPosition.panelHeight(1600, 8, 660) == 660);
+        check(CompanionOverlayPosition.panelHeight(8, 8, 660) == 0);
+    }
     private static void check(boolean value) {
         if (!value) throw new AssertionError("Companion overlay geometry");
     }
     public static void main(String[] args) {
         verify();
-        System.out.println("CompanionOverlayPositionTest: 19 assertions passed");
+        verifySnapAndPanel();
+        System.out.println("CompanionOverlayPositionTest: original checks and 12 snap/panel assertions passed");
     }
 }
 

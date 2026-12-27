@@ -17,8 +17,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.ScrollView
+import android.view.View
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
@@ -31,7 +30,6 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryUsageObserver
 import uk.co.traynor.privategallery.launcher.GuardianInboxActivity
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
-import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 
 /** User-started, non-sticky, one-hour floating assistant. Only owner-entered
  * text is accepted inline; cloud sends require exact review and reminders require Primary authentication. */
@@ -39,23 +37,28 @@ class CompanionOutsideService : Service() {
     internal data class SessionStatus(val token:String,val expires:Long,val revision:Long,val paused:Boolean)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var monitor:Job?=null
-    private var permit:Permit?=null
-    private var window:LinearLayout?=null
+    @Volatile private var permit:Permit?=null
+    @Volatile private var window:LinearLayout?=null
     private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
     private var signalButton:Button?=null
+    private var signalCard:LinearLayout?=null
     private var orbDrawable:CompanionOverlayOrb?=null
-    private var foreground:String?=null
-    private var observedAt=-1L
+    private var orbButton:Button?=null
+    @Volatile private var foreground:String?=null
+    @Volatile private var observedAt=-1L
     private var receiverRegistered=false
     // Only display geometry is persisted. This does not restore or extend any session permit.
-    private val placementPrefs by lazy { getSharedPreferences("nova-companion-placement", Context.MODE_PRIVATE) }
     private var dockX=1f
-    private var dockY=.5f
+    private var dockY=.85f
     private var chatPanel:CompanionChatPanel?=null
     // Only retained for explicit minimize/reopen within this admitted surface.
     private var minimizedDialogue = emptyList<uk.co.traynor.privategallery.intelligence.IntelligenceExchange>()
     private val screenOff=object:BroadcastReceiver(){
         override fun onReceive(context:Context,intent:Intent){endSession()}
+    }
+    override fun onCreate(){
+        super.onCreate()
+        CompanionSurfaceOwnership.bindOutside(this){hide()}
     }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
@@ -74,8 +77,7 @@ class CompanionOutsideService : Service() {
         val grant=takePermit()
         if(grant==null||!CompanionOutsidePolicy.canRun(state(this,grant.expires,false))){endSession();return START_NOT_STICKY}
         permit=grant
-        dockX=CompanionOverlayPosition.fraction(runCatching { placementPrefs.getFloat("horizontal",if(placementPrefs.getBoolean("right",true))1f else 0f) }.getOrDefault(1f))
-        dockY=CompanionOverlayPosition.fraction(runCatching { placementPrefs.getFloat("vertical",.5f) }.getOrDefault(.5f))
+        loadPosition()
         val initial=SessionStatus(grant.token,grant.expires,0L,false)
         try{
             startForeground(ID,notification(initial),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -109,8 +111,9 @@ class CompanionOutsideService : Service() {
                     if(!CompanionOutsidePolicy.canRun(after))break
                     val changed=app!=foreground
                     foreground=app;observedAt=SystemClock.elapsedRealtime()
-                    if(CompanionOutsidePolicy.canShow(after,grant.apps,app)){
-                        if(window==null||changed){hide();show(false)}
+                    if(CompanionOutsidePolicy.canShow(after,grant.apps,app)&&CompanionSurfaceOwnership.canShowOutside()){
+                        if(changed){hide();loadPosition()}
+                        if(window==null){loadPosition();show(false)}
                         refreshIncomingSignal()
                     }else hide()
                     delay(350)
@@ -123,7 +126,8 @@ class CompanionOutsideService : Service() {
         val current=permit?:return false
         val status=session.value?:return false
         if(status.token!=current.token||status.expires!=current.expires)return false
-        return CompanionOutsidePolicy.canAct(state(this,current.expires,status.paused),current.apps,foreground,observedAt)
+        return CompanionSurfaceOwnership.canShowOutside()&&
+            CompanionOutsidePolicy.canAct(state(this,current.expires,status.paused),current.apps,foreground,observedAt)
     }
     private fun changePause(expected:SessionStatus,paused:Boolean){
         val current=permit?:return
@@ -153,21 +157,30 @@ class CompanionOutsideService : Service() {
     private suspend fun refreshIncomingSignal(){
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
-            signalButton?.visibility=android.view.View.GONE
+            signalCard?.visibility=View.GONE
             orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
+            orbButton?.contentDescription="Open or move Nova Companion"
             return
         }
         if(!CompanionIncomingSignal.current(signalLease))
             signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
         val incoming=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
-        // Collapsed overlay warns only for verified concern. Pending and other
-        // neutral states remain visible in the open chat panel without alerting.
-        val expanded = chatPanel != null
+        // Only an assessed caution/harmful result changes the collapsed bubble.
+        // The expanded panel may show availability and a data-free authenticated action.
+        if(!signalSurfaceAllowed())return
+        val reminder=chatPanel!=null&&incoming==CompanionIncomingAnalysis.LOWER&&
+            CompanionIncomingSignal.reminderAvailable(this,signalLease,::signalSurfaceAllowed)
+        if(!signalSurfaceAllowed())return
+        signalCard?.visibility=if((incoming.visible()&&incoming!=CompanionIncomingAnalysis.LOWER)||reminder) View.VISIBLE else View.GONE
         signalButton?.apply {
-            visibility=if(if(expanded)incoming.visible() else incoming.warning) android.view.View.VISIBLE else android.view.View.GONE
-            text=if(expanded) incoming.label + (if(incoming.reviewable) " · Unlock to review" else "") else if(incoming==CompanionIncomingAnalysis.HARMFUL) "Review potentially harmful message" else "Review caution"
+            text=when {
+                reminder -> "A message may contain a reminder · Review privately"
+                incoming==CompanionIncomingAnalysis.HARMFUL -> "Potentially harmful message · Review privately"
+                incoming==CompanionIncomingAnalysis.CAUTION -> "A new message may be upsetting · Review privately"
+                else -> incoming.label+(if(incoming.reviewable) " · Unlock to review" else "")
+            }
             contentDescription=text
-            isEnabled=incoming.reviewable
+            isEnabled=incoming.reviewable||reminder
             setTextColor(when(incoming){
                 CompanionIncomingAnalysis.HARMFUL -> Color.rgb(255,104,104)
                 CompanionIncomingAnalysis.CAUTION -> Color.rgb(255,200,92)
@@ -175,6 +188,17 @@ class CompanionOutsideService : Service() {
             })
         }
         orbDrawable?.attention(incoming)
+        orbButton?.contentDescription=when(incoming){
+            CompanionIncomingAnalysis.HARMFUL -> "Nova Companion · Potentially harmful message. Open to review"
+            CompanionIncomingAnalysis.CAUTION -> "Nova Companion · Potentially upsetting message. Open to review"
+            else -> "Open or move Nova Companion"
+        }
+    }
+
+    private fun loadPosition(){
+        val saved=runCatching { CompanionPlacementStore.load(this) }
+            .getOrElse { CompanionPlacementStore.Position(1f,.85f) }
+        dockX=saved.x;dockY=saved.y
     }
 
     // Window coordinates are relative to the system-inset fitted area. Never let a drag
@@ -185,7 +209,7 @@ class CompanionOutsideService : Service() {
             WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
         (metrics.bounds.width()-inset.left-inset.right).coerceAtLeast(0) to
             (metrics.bounds.height()-inset.top-inset.bottom).coerceAtLeast(0)
-    }.getOrElse { resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels }
+    }.getOrElse { 0 to 0 }
 
     private fun position(wm:WindowManager, content:LinearLayout, params:WindowManager.LayoutParams,
         width:Int, height:Int, freeX:Int?=null, freeY:Int?=null, update:Boolean=true) {
@@ -239,7 +263,9 @@ class CompanionOutsideService : Service() {
                         dockX=CompanionOverlayPosition.fractionAt(params.x,availableWidth,content.width,dp(8))
                         dockY=CompanionOverlayPosition.fractionAt(params.y,availableHeight,content.height,dp(8))
                         if(permitted() && window===content) {
-                            runCatching { placementPrefs.edit().putFloat("horizontal",dockX).putFloat("vertical",dockY).apply() }
+                            val snapped=runCatching { CompanionPlacementStore.save(this,dockX,dockY) }
+                                .getOrElse { CompanionPlacementStore.Position(CompanionOverlayPosition.snapHorizontal(dockX),dockY) }
+                            dockX=snapped.x;dockY=snapped.y
                             position(wm,content,params,content.width,content.height)
                         }
                     }else if(active)view.performClick()
@@ -261,94 +287,148 @@ class CompanionOutsideService : Service() {
         if(!permitted())return
         val wm=getSystemService(WindowManager::class.java)?:return
         val (availableWidth,availableHeight)=usableArea(wm)
-        val panelWidth=minOf(dp(320),(availableWidth-dp(16)).coerceAtLeast(dp(60)))
+        if(availableWidth<dp(76)||availableHeight<dp(76))return
+        val panelWidth=CompanionOverlayPosition.panelWidth(availableWidth,dp(12),dp(760))
+        val panelHeight=CompanionOverlayPosition.panelHeight(availableHeight,dp(8),dp(660))
+        if(open&&(panelWidth<dp(240)||panelHeight<dp(180)))return
         val content=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
-            isFocusableInTouchMode=true
+            isFocusableInTouchMode=open
             background=if(open)GradientDrawable().apply {
-                setColor(Color.rgb(16,38,66));cornerRadius=dp(18).toFloat()
+                setColor(Color.rgb(14,30,48));cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),Color.rgb(92,151,190))
             }else null
-        }
-        var actions=content
-        fun action(label:String,invoke:()->Unit):Button{
-            val button=Button(this).apply{
-                text=label;isAllCaps=false
-                setTextColor(Color.WHITE)
-                background=GradientDrawable().apply{setColor(Color.rgb(16,38,66));cornerRadius=dp(18).toFloat()}
-                setOnClickListener{if(permitted())invoke()else hide()}
-            }
-            actions.addView(button,LinearLayout.LayoutParams(if(open)panelWidth else dp(60),dp(48)))
-            return button
+            if(open)clipToOutline=true
         }
         var dragHandle:Button?=null
         var drawable:CompanionOverlayOrb?=null
+        var marker:Button?=null
+        var markerCard:LinearLayout?=null
         if(open){
             val current=permit?:return
             val status=session.value?:return
             val label=CompanionOutsidePolicy.foregroundContextLabel(
                 state(this,current.expires,status.paused),current.apps,foreground,observedAt)?:return
-            content.addView(TextView(this).apply {
-                text="Nova Companion · $label\nScreen content not read."
+            marker=Button(this).apply {
+                text="Review captured notification privately"
+                isAllCaps=false
+                contentDescription="Review captured notification"
                 setTextColor(Color.WHITE)
-                textSize=12f
-                gravity=Gravity.CENTER
-                setPadding(dp(8),dp(4),dp(8),dp(4))
-                maxLines=4
-            },LinearLayout.LayoutParams(panelWidth,dp(48)))
-            dragHandle=action("Move / minimize"){hide(keepSignal=true);show(false)}
-            val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-            content.addView(ScrollView(this).apply { addView(body) },
-                LinearLayout.LayoutParams(panelWidth, minOf(dp(460),(availableHeight-dp(112)).coerceAtLeast(dp(48)))))
-            actions=body
+                background=GradientDrawable().apply{
+                    setColor(Color.rgb(28,49,70));cornerRadius=dp(15).toFloat()
+                    setStroke(dp(1),Color.rgb(64,100,130))
+                }
+                setOnClickListener{
+                    if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
+                    val expected=signalLease
+                    scope.launch {
+                        val token=CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,::signalSurfaceAllowed)
+                        if(token!=null&&signalSurfaceAllowed()){
+                            val opened=openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token)}
+                            if(!opened)CompanionIncomingSignal.discardReview(token)
+                        }else{
+                            CompanionIncomingSignal.discardReview(token)
+                            signalCard?.visibility=View.GONE
+                        }
+                    }
+                }
+            }
+            markerCard=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                visibility=View.GONE
+                addView(marker,LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT))
+                addView(Button(this@CompanionOutsideService).apply {
+                    text="Dismiss"
+                    isAllCaps=false
+                    contentDescription="Dismiss this private attention marker"
+                    setTextColor(Color.rgb(114,224,204))
+                    background=GradientDrawable().apply {
+                        setColor(Color.TRANSPARENT);cornerRadius=dp(15).toFloat()
+                    }
+                    setOnClickListener{
+                        if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
+                        val expected=signalLease
+                        scope.launch {
+                            if(CompanionIncomingSignal.dismiss(this@CompanionOutsideService,expected,::signalSurfaceAllowed)&&
+                                signalSurfaceAllowed())signalCard?.visibility=View.GONE
+                        }
+                    }
+                },LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,dp(48)))
+            }
             val chat=CompanionChat(this,scope){window===content&&permitted()}
-            chatPanel=CompanionChatPanel(this,body,panelWidth,
-                (availableHeight-dp(340)).coerceIn(dp(80),dp(230)),chat,scope,
-                {window===content&&permitted()}, {hide()})
-            action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
-            action("Pause floating"){session.value?.let{changePause(it,true)}}
-            action("Stop floating"){endSession()}
-        }else {
+            chatPanel=CompanionChatPanel(this,content,panelWidth,
+                panelHeight,chat,scope,{window===content&&permitted()},{hide()},
+                onMinimize={hide(keepSignal=true);show(false)},
+                menuActions=listOf(
+                    "Pause floating" to {session.value?.let{changePause(it,true)};Unit},
+                    "Stop floating" to {endSession()}
+                ),
+                leadingContent=markerCard,
+                contextLabel="$label · Screen content not read")
+        }else{
             val orb=CompanionOverlayOrb()
             drawable=orb
-            dragHandle=action("Nova"){hide(keepSignal=true);show(true)}.apply {
+            dragHandle=Button(this).apply {
                 text=""
                 background=orb
                 contentDescription="Open or move Nova Companion"
+                minimumHeight=0
+                minimumWidth=0
+                setPadding(0,0,0,0)
+                setOnClickListener{
+                    if(permitted()){hide(keepSignal=true);show(true)}else hide()
+                }
                 layoutParams=LinearLayout.LayoutParams(dp(60),dp(60))
             }
+            content.addView(dragHandle)
         }
-        val marker=action(if(open)"Unlock to review incoming message" else "Review"){
-            if(!open){hide(keepSignal=true);show(true);return@action}
-            val expected=signalLease
-            scope.launch {
-                val token=CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,::signalSurfaceAllowed)
-                if(token!=null && signalSurfaceAllowed()){
-                    val opened=openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token)}
-                    if(!opened)CompanionIncomingSignal.discardReview(token)
-                }else{
-                    CompanionIncomingSignal.discardReview(token)
-                    signalButton?.visibility=android.view.View.GONE; orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
-                }
-            }
-        }.apply{
-            contentDescription="Review captured notification"
-            visibility=android.view.View.GONE
-        }
-        if(open){actions.removeView(marker);actions.addView(marker,0)}
-        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
+        val params=WindowManager.LayoutParams(
+            if(open)panelWidth else dp(60),if(open)panelHeight else dp(60),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             (if(open)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
-            PixelFormat.TRANSLUCENT).apply{gravity=Gravity.LEFT or Gravity.TOP;softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN}
-        position(wm,content,params,if(open)panelWidth else dp(60),if(open)minOf(dp(540),availableHeight) else dp(60),update=false)
-        content.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
-            val w=right-left;val h=bottom-top
-            if(window===content && (w!=oldRight-oldLeft || h!=oldBottom-oldTop))
-                position(wm,content,params,w,h)
+            PixelFormat.TRANSLUCENT).apply{
+                gravity=if(open) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.LEFT or Gravity.TOP
+                softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or
+                    (if(open)WindowInsets.Type.ime() else 0))
+                if(open){x=0;y=dp(8)}
+            }
+        if(open){
+            // Platform fits this overlay to the current system-bar/cutout/IME frame;
+            // when IME insets are delivered, resize the weighted conversation rather
+            // than moving or scrolling the fixed composer out of reach.
+            content.setOnApplyWindowInsetsListener { _,insets ->
+                if(window===content&&permitted()){
+                    val system=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    val ime=insets.getInsets(WindowInsets.Type.ime())
+                    val keyboard=(ime.bottom-system.bottom).coerceAtLeast(0)
+                    val (_,height)=usableArea(wm)
+                    val normal=CompanionOverlayPosition.panelHeight(height,dp(8),dp(660))
+                    val fitted=if(keyboard>0) minOf(normal,(height-keyboard-dp(16)).coerceAtLeast(1)) else normal
+                    if(fitted>0&&params.height!=fitted){
+                        params.height=fitted
+                        content.post {
+                            if(window===content&&permitted())runCatching { wm.updateViewLayout(content,params) }.onFailure { hide() }
+                        }
+                    }
+                }
+                insets
+            }
+        }else{
+            position(wm,content,params,dp(60),dp(60),update=false)
+            content.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
+                val w=right-left;val h=bottom-top
+                if(window===content&&(w!=oldRight-oldLeft||h!=oldBottom-oldTop))
+                    position(wm,content,params,w,h)
+            }
+            dragHandle?.let { bindBubbleDrag(it,wm,content,params) }
         }
-        dragHandle?.let { bindBubbleDrag(it,wm,content,params) }
         try{
-            window=content;wm.addView(content,params);signalButton=marker;orbDrawable=drawable;content.requestFocus()
-            if(open){chatPanel?.restore(minimizedDialogue);minimizedDialogue=emptyList()}
+            if(!permitted()){chatPanel?.retire();chatPanel=null;return}
+            window=content
+            CompanionSurfaceOwnership.outsideWindow(this,true)
+            wm.addView(content,params);signalButton=marker;signalCard=markerCard;orbDrawable=drawable;orbButton=dragHandle
+            if(open){content.requestFocus();chatPanel?.restore(minimizedDialogue);minimizedDialogue=emptyList()}
         }catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent):Boolean{
@@ -362,13 +442,24 @@ class CompanionOutsideService : Service() {
         if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
         else minimizedDialogue=emptyList()
         if(!keepSignal){CompanionIncomingSignal.close(signalLease);signalLease=null}
-        signalButton=null;orbDrawable=null
+        signalButton=null;signalCard=null;orbDrawable=null;orbButton=null
         val old=window;window=null
-        if(old!=null)runCatching{getSystemService(WindowManager::class.java)?.removeViewImmediate(old)}
+        if(old!=null){
+            // Hide immediately even if WindowManager removal errors; Home cannot
+            // race a still-visible foreign window on the same UI thread.
+            old.visibility=View.GONE
+            runCatching{getSystemService(WindowManager::class.java)?.removeViewImmediate(old)}
+        }
+        CompanionSurfaceOwnership.outsideWindow(this,false)
     }
-    override fun onConfigurationChanged(newConfig:android.content.res.Configuration){super.onConfigurationChanged(newConfig);hide()}
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration){
+        super.onConfigurationChanged(newConfig)
+        // Refit the same shared bubble; do not extend session scope or permission.
+        hide(keepSignal=permitted())
+        loadPosition()
+    }
     override fun onDestroy(){
-        permit=null;scope.cancel();hide()
+        permit=null;scope.cancel();hide();CompanionSurfaceOwnership.unbindOutside(this)
         if(receiverRegistered)runCatching{unregisterReceiver(screenOff)}
         sessionState.value=null
         running.value=false
@@ -378,7 +469,7 @@ class CompanionOutsideService : Service() {
     private fun notification(status:SessionStatus):Notification{
         val manager=checkNotNull(getSystemService(NotificationManager::class.java))
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"Nova Companion session",NotificationManager.IMPORTANCE_LOW).apply{
-            description="Visible while the temporary outside-app shortcut runs";lockscreenVisibility=Notification.VISIBILITY_SECRET
+            description="Visible while the temporary outside-app assistant runs";lockscreenVisibility=Notification.VISIBILITY_SECRET
         })
         check(manager.getNotificationChannel(CHANNEL).importance!=NotificationManager.IMPORTANCE_NONE)
         val stop=PendingIntent.getService(this,17291,Intent(this,CompanionOutsideService::class.java).setAction(STOP),
@@ -388,7 +479,7 @@ class CompanionOutsideService : Service() {
         val pause=PendingIntent.getService(this,17292,pauseActionIntent(this,status,!status.paused),
             PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Nova Companion").setContentText(if(status.paused)"Temporary floating shortcut paused" else "Temporary floating shortcut running")
+            .setContentTitle("Nova Companion").setContentText(if(status.paused)"Temporary floating assistant paused" else "Temporary floating assistant running")
             .setVisibility(Notification.VISIBILITY_SECRET).setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true).addAction(Notification.Action.Builder(null,if(status.paused)"Resume" else "Pause",pause).build())
             .addAction(Notification.Action.Builder(null,"Stop",stop).build())
@@ -414,15 +505,19 @@ class CompanionOutsideService : Service() {
             val now=SystemClock.elapsedRealtime()
             val optedIn=runCatching{context.getSharedPreferences("nova-companion",Context.MODE_PRIVATE).getBoolean("enabled",false)}.getOrDefault(false)
             val manager=context.getSystemService(NotificationManager::class.java)
+            val keyguard=context.getSystemService(KeyguardManager::class.java)
+            val driving=uk.co.traynor.privategallery.novaos2.working.WorkingState.decode(
+                uk.co.traynor.privategallery.novaos2.NovaSystemConfig(context.applicationContext,"working-mode").read()?.let { org.json.JSONObject(it) }
+            ).active?.driving==true
             CompanionOutsidePolicy.State(
                 optedIn&&!BuildConfig.NOVAOS_TEST_EDITION,
                 SanctuaryGuardian.hasUsageAccess(context)&&Settings.canDrawOverlays(context),
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED&&
                     manager?.areNotificationsEnabled()==true&&manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE,
-                context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false&&
+                keyguard!=null&&!keyguard.isDeviceLocked&&!keyguard.isKeyguardLocked&&
                     context.getSystemService(UserManager::class.java)?.isUserUnlocked==true,
                 context.getSystemService(PowerManager::class.java)?.isInteractive==true,
-                normalLauncherMode(context)&&intelligencePrivateAllowed(context)&&SanctuaryStore.get(context).current.value==null,
+                normalLauncherMode(context)&&!driving&&intelligencePrivateAllowed(context)&&SanctuaryStore.get(context).current.value==null,
                 SanctuaryGuardian.resolvedHomePackage(context)==context.packageName,
                 expires,now,paused)
         }.getOrElse { CompanionOutsidePolicy.State(false,false,false,false,false,false,false,0L,0L,true) }
