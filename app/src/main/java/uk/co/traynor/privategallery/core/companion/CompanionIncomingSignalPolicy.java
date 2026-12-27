@@ -16,6 +16,7 @@ public final class CompanionIncomingSignalPolicy {
         private final String sourceId;
         private final long started;
         private boolean unavailable;
+        private boolean assessedForDisplay;
         private Candidate(String sourceId, long started) { this.sourceId = sourceId; this.started = started; }
         String sourceId() { return sourceId; }
     }
@@ -68,6 +69,17 @@ public final class CompanionIncomingSignalPolicy {
         if (expected == null || candidate(lease,now,allowed) != expected) return false;
         if (!eligible) { pending = null; return false; }
         return true;
+    }
+    /** Only a marker previously checked by the current visible host can be acted on.
+     * A new arrival in the same lease must pass its own check first. */
+    public synchronized boolean presented(Lease lease,Candidate expected,long now,boolean allowed) {
+        if (!verify(lease,expected,now,allowed,true)) return false;
+        expected.assessedForDisplay = true;
+        return true;
+    }
+    public synchronized Candidate displayed(Lease lease,long now,boolean allowed) {
+        Candidate live = candidate(lease,now,allowed);
+        return live != null && live.assessedForDisplay ? live : null;
     }
     public synchronized boolean consume(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
         if (!verify(lease,expected,now,allowed,eligible)) return false;

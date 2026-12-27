@@ -179,6 +179,23 @@ internal class CompanionChat(
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
+        // A short follow-up belongs to the displayed draft. Never turn it into a
+        // paid question, implicitly approve the task, or reconstruct a retired draft.
+        val followUp = text.lowercase(Locale.ROOT).trimEnd('!', '.').replace(",", "").trim()
+        if (state.value.reminder != null) {
+            when (followUp) {
+                "yes", "yes please", "add it", "add it please", "add reminder", "save it",
+                "save it please", "set it", "set it please", "confirm" -> {
+                    append(IntelligenceExchange(text, "Check the reminder below and tap Add reminder to confirm. Nothing has been saved yet."))
+                    return
+                }
+                "dismiss", "dismiss it", "no thanks", "cancel reminder", "cancel this reminder" -> {
+                    clearReminder()
+                    append(IntelligenceExchange(text, "Draft dismissed. No reminder was created."))
+                    return
+                }
+            }
+        }
         state.value = state.value.copy(reminder = null)
         val reminder = CompanionReminderDraft.fromOwnerText(text)
         if (reminder != null) {

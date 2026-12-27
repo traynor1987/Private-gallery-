@@ -19,6 +19,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
+import uk.co.traynor.privategallery.core.brain.CloudLesson
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 
@@ -370,5 +373,83 @@ class CompanionReminderReview107UiTest {
         compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
         compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, routeRequests) }
+    }
+
+    @Test fun contextualOfferRequiresMatchingSavedLowerAssessmentAndFreshExactSource() {
+        val row = companionRow("synthetic-reminder", 100L)
+        val status = mutableStateOf(CompanionIncomingAnalysis.PENDING)
+        val allowed = mutableStateOf(true)
+        val reads = java.util.concurrent.atomic.AtomicInteger(0)
+        val transfers = java.util.concurrent.atomic.AtomicInteger(0)
+        val date = java.time.LocalDate.now().plusDays(1).toString()
+        compose.setContent {
+            CompanionNotificationReviewPane(
+                authenticated = true, canReview = { allowed.value }, unlock = {}, close = {},
+                sourceLabel = { "Synthetic only" }, load = { listOf(row) },
+                claimAttention = { row.id },
+                loadAnalysisStatus = { id, stillSelected ->
+                    check(id == row.id && stillSelected())
+                    status.value
+                },
+                loadAdvisories = { ids, stillSelected ->
+                    check(ids == setOf(row.id) && stillSelected())
+                    mapOf(row.id to ScopedMessageAdvisory(
+                        CloudLesson("LOW_RISK", emptyList(), "LOW", "Synthetic shopping request.", null),
+                        setOf("SHOPPING")))
+                },
+                prepare = { selected, stillSelected ->
+                    check(selected.id == row.id)
+                    if (!stillSelected()) null else {
+                        reads.incrementAndGet()
+                        CompanionMessageReminderPolicy.suggestSelectedNotification(true,true,true,true,false) {
+                            "Can you buy bread?"
+                        }.orElse(null)
+                    }
+                },
+                open = { _, _ -> error("Legacy Tasks route must not be used") },
+                openScheduled = { draft, stillAllowed ->
+                    check(stillAllowed())
+                    assertEquals("buy bread", draft.title)
+                    assertEquals(date, draft.date.toString())
+                    assertEquals("12:30", draft.time.toString())
+                    transfers.incrementAndGet()
+                    true
+                },
+            )
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("companion-incoming-analysis-status").fetchSemanticsNodes().isNotEmpty()
+        }
+        val form = compose.onNodeWithTag("companion-schedule-form")
+        val confirm = compose.onNodeWithTag("companion-confirm-reminder")
+        form.assertDoesNotExist()
+        assertEquals(0, reads.get())
+        compose.runOnIdle { status.value = CompanionIncomingAnalysis.LOWER }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("companion-schedule-form").fetchSemanticsNodes().isNotEmpty()
+        }
+        confirm.performScrollTo().assertIsNotEnabled()
+        assertEquals(0, transfers.get())
+        // A new inconclusive state retires the automatically derived draft even if
+        // the old cached advisory still mentions shopping.
+        compose.runOnIdle { status.value = CompanionIncomingAnalysis.INSUFFICIENT }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("companion-schedule-form").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(0, transfers.get())
+        compose.runOnIdle { status.value = CompanionIncomingAnalysis.LOWER }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("companion-schedule-form").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("companion-reminder-date").performScrollTo().performTextInput(date)
+        compose.onNodeWithTag("companion-reminder-time").performScrollTo().performTextInput("12:30")
+        confirm.performScrollTo().assertIsEnabled()
+        val before = reads.get()
+        assertEquals(0, transfers.get())
+        confirm.performClick()
+        compose.waitUntil(10_000) { transfers.get() == 1 }
+        assertEquals(before + 1, reads.get())
+        compose.runOnIdle { allowed.value = false }
+        form.assertDoesNotExist()
     }
 }

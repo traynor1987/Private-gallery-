@@ -119,7 +119,7 @@ internal class CompanionChatPanel(
     }
     private val microphone = control("Mic",
         if (onVoiceRequested == null) "Voice available on Nova Home, not in this app" else "Voice input") {
-        if (authorised() && canEnter(chat.current.value)) onVoiceRequested?.invoke()
+        if (canStartVoice(chat.current.value)) onVoiceRequested?.invoke()
     }
     private val send = control("Ask Nova", "Send to Nova", primary = true) {
         if (authorised() && canEnter(chat.current.value)) {
@@ -169,6 +169,7 @@ internal class CompanionChatPanel(
         content.addView(heading, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         content.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         content.addView(composer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        input.doAfterTextChanged { microphone.isEnabled = canStartVoice(chat.current.value) }
         render(chat.current.value)
         job = scope.launch {
             chat.current.collect { state -> render(state) }
@@ -177,6 +178,9 @@ internal class CompanionChatPanel(
 
     private fun canEnter(state: CompanionChat.State) = authorised() && state.memoryReady &&
         !state.memorySaving && !state.busy && state.review == null
+
+    private fun canStartVoice(state: CompanionChat.State) = onVoiceRequested != null &&
+        canEnter(state) && state.reminder == null && input.text.length < ASSISTANT_QUESTION_LIMIT - 1
 
     private fun text(value: String, into: LinearLayout = output, color: Int = ink, bold: Boolean = false) {
         into.addView(label(value, color, bold = bold).apply {
@@ -272,7 +276,7 @@ internal class CompanionChatPanel(
         menu.isEnabled = act && !state.busy && !state.memorySaving
         send.isEnabled = canEnter(state)
         input.isEnabled = send.isEnabled
-        microphone.isEnabled = canEnter(state) && onVoiceRequested != null
+        microphone.isEnabled = canStartVoice(state)
         if (!act) {
             // Never render a previous private transcript after authority loss.
             input.text.clear()
@@ -332,6 +336,7 @@ internal class CompanionChatPanel(
                 if (state.reminder == null) button("New reminder", options) { settingsShown = false; chat.newReminder() }
             }
             if (onVoiceRequested == null) text("Voice input is available on Nova Home. This outside panel never records audio.", options, muted)
+            else text("Voice opens a private foreground screen for on-device transcription. Returning only edits your draft; sending requires separate review.", options, muted)
             menuActions.forEach { (name, action) -> button(name, options, act = action) }
         }
         scroll.post {
@@ -341,8 +346,15 @@ internal class CompanionChatPanel(
         }
     }
 
-    fun restore(volatile: List<IntelligenceExchange>) {
+    /** Owner-entered draft only, and only from an active editable panel. */
+    fun draftForVoice(): String? = if (canStartVoice(chat.current.value)) input.text.toString() else null
+
+    fun restore(volatile: List<IntelligenceExchange>, voiceDraft: String? = null) {
         chat.restoreRemembered(volatile)
+        if (voiceDraft != null && authorised()) {
+            input.setText(voiceDraft.take(ASSISTANT_QUESTION_LIMIT))
+            input.setSelection(input.text.length)
+        }
     }
     fun retire(): List<IntelligenceExchange> {
         val current = chat.current.value

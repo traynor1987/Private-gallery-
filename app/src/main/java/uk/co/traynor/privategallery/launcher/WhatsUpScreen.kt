@@ -673,7 +673,9 @@ private fun <T> WhatsUpSettingsDropdown(value: T, values: List<T>, label: (T) ->
             Text(label(value), style = MaterialTheme.typography.labelLarge)
             Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp))
         }
-        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+        // Keep the authenticated Activity focused. Real focus loss still locks What’s Up.
+        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = false)) {
             values.forEach { option ->
                 DropdownMenuItem(text = { Text(label(option)) },
                     leadingIcon = if (option == value) ({ Icon(Icons.Outlined.Check, "Selected") }) else null,
@@ -752,7 +754,9 @@ private fun WhatsUpTrustedRow(entry: WhatsUpConversationEntry, canChange: () -> 
                 modifier = Modifier.testTag("whats-up-trusted-menu-${entry.stableId}")) {
                 Icon(Icons.Outlined.MoreVert, "Trusted contact actions")
             }
-            DropdownMenu(expanded = menu && canChange(), onDismissRequest = { menu = false }) {
+            // Keep the authenticated Activity focused. Real focus loss still locks What’s Up.
+            DropdownMenu(expanded = menu && canChange(), onDismissRequest = { menu = false },
+                properties = PopupProperties(focusable = false)) {
                 DropdownMenuItem(text = { Text("Remove trust") }, onClick = {
                     menu = false
                     if (canChange()) onUntrust()

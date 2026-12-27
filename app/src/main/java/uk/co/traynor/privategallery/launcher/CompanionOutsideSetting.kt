@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import android.content.Intent
+import android.content.Context
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -36,9 +39,30 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
 import uk.co.traynor.privategallery.core.companion.CompanionOutsidePolicy
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
+
+/** Only exact known safe catalogue entries are inspected. Unrecognised apps
+ * are never queried, displayed, or admitted by an owner-entered package string. */
+internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):String? {
+    if(pkg !in CompanionOutsidePolicy.SUPPORTED)return "Not supported for floating sessions"
+    return try {
+        @Suppress("DEPRECATION")
+        val app=context.packageManager.getApplicationInfo(pkg,0)
+        when {
+            !app.enabled -> "Disabled in Android"
+            context.packageManager.getLaunchIntentForPackage(pkg)==null -> "No launchable activity in this profile"
+            else -> null
+        }
+    }catch(_:PackageManager.NameNotFoundException){
+        "Not installed or unavailable in this Android profile"
+    }catch(_:Exception){
+        "Android could not verify this app"
+    }
+}
 
 @Composable internal fun CompanionOutsideSetting(enabled:Boolean,available:Boolean){
     if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION){
@@ -51,6 +75,14 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
     var remaining by remember{mutableIntStateOf(0)}
     var minutes by remember(enabled){mutableIntStateOf(60)}
     var selected by remember(enabled){mutableStateOf(emptySet<String>())}
+    var catalogueQuery by remember{mutableStateOf("")}
+    fun appAvailability()=CompanionOutsidePolicy.CATALOGUE.associate {
+        it.packageName() to companionOutsideAppUnavailableReason(context,it.packageName())
+    }
+    var appStatuses by remember(context){mutableStateOf(CompanionOutsidePolicy.CATALOGUE.associate {
+        it.packageName() to ("Checking availability…" as String?)
+    })}
+    var refreshCatalogue by remember(context){mutableIntStateOf(0)}
     var ready by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     var reviewed by remember{mutableStateOf<CompanionOutsidePolicy.StartSelection?>(null)}
@@ -60,18 +92,41 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
         attached=true
         val observer=LifecycleEventObserver { _,event ->
             if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)reviewed=null
+            if(event==Lifecycle.Event.ON_RESUME)refreshCatalogue++
         }
         lifecycle.addObserver(observer)
         onDispose{attached=false;reviewed=null;lifecycle.removeObserver(observer)}
     }
     fun canReviewNow()=attached&&enabled&&available&&ready&&!active&&
-        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&CompanionOutsideService.available(context)
-    LaunchedEffect(reviewed,enabled,available,ready,active,selected,minutes){
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&CompanionOutsideService.available(context)&&
+        CompanionOutsidePolicy.validApps(selected)&&selected.all{appStatuses.containsKey(it)&&appStatuses[it]==null}
+    // Recheck the exact chosen packages at the explicit Review/Confirm clicks,
+    // not from a repeated composition or the live 1-second permission refresh.
+    fun selectedInstalled()=selected.all{companionOutsideAppUnavailableReason(context,it)==null}
+    LaunchedEffect(reviewed,enabled,available,ready,active,selected,minutes,appStatuses){
         val current=reviewed
         if(current!=null&&(!canReviewNow()||current.apps()!=selected||current.minutes()!=minutes))reviewed=null
     }
     LaunchedEffect(enabled,available){
-        while(true){ready=enabled&&available&&CompanionOutsideService.available(context);delay(1_000)}
+        while(true){
+            ready=enabled&&available&&CompanionOutsideService.available(context)
+            delay(1_000)
+        }
+    }
+    // Refresh the small catalogue only on entry/resume, explicit refresh or
+    // session completion. Avoid repeated PackageManager calls on the UI thread.
+    LaunchedEffect(context,enabled,active,refreshCatalogue){
+        if(enabled&&!active){
+            val verified=withContext(Dispatchers.IO){appAvailability()}
+            appStatuses=verified
+            val remainingSelected=selected.filterTo(mutableSetOf()){
+                verified.containsKey(it)&&verified[it]==null
+            }
+            if(remainingSelected!=selected){
+                selected=remainingSelected
+                reviewed=null
+            }
+        }
     }
     LaunchedEffect(session){
         val current=session
@@ -85,7 +140,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
     if(!enabled&&!active)return
     Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text("Floating Companion outside Home",style=MaterialTheme.typography.titleMedium)
-        Text("Choose media apps for a temporary 15, 30 or 60 minute session. Uses Android usage access to identify the foreground app, never reads the screen. Pause suspends foreground queries; resume requires explicit approval and does not extend the session. Stops at lock, Sanctuary, Driving/Desktop Mode, permission loss or expiry.",style=MaterialTheme.typography.bodySmall)
+        Text("Choose installed, supported apps for a temporary 15, 30 or 60 minute session. Uses Android usage access to identify the foreground package, never reads the screen. Stops at lock, Sanctuary, Driving/Desktop Mode, permission loss or expiry.",style=MaterialTheme.typography.bodySmall)
         if(active){
             val current=session
             Text(if(current?.paused==true)"Outside-app session paused" else "Outside-app session running")
@@ -99,15 +154,43 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
             OutlinedButton(onClick={CompanionOutsideService.stop(context)}){Text("Stop floating Companion")}
             if(failed)Text("Session changed or unavailable. Check permissions and try again.",color=MaterialTheme.colorScheme.error)
         }else{
-            listOf("YouTube" to "com.google.android.youtube","YouTube Music" to "com.google.android.apps.youtube.music").forEach{(label,pkg)->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text("Approved apps · ${selected.size} selected",style=MaterialTheme.typography.titleSmall,
+                    modifier=Modifier.weight(1f))
+                TextButton(enabled=enabled&&available,onClick={refreshCatalogue++}){Text("Refresh")}
+            }
+            OutlinedTextField(
+                value=catalogueQuery,onValueChange={catalogueQuery=it.take(60)},singleLine=true,
+                label={Text("Find supported apps")},modifier=Modifier.fillMaxWidth().testTag("companion-app-search"),
+                enabled=enabled&&available
+            )
+            val matching=CompanionOutsidePolicy.CATALOGUE.filter { app ->
+                val q=catalogueQuery.trim()
+                q.isEmpty()||app.label().contains(q,ignoreCase=true)||app.category().contains(q,ignoreCase=true)
+            }
+            if(matching.isEmpty()){
+                Text("No supported apps match your search.",style=MaterialTheme.typography.bodySmall)
+            }else matching.sortedBy{appStatuses[it.packageName()]!=null}.forEach{app->
+                val pkg=app.packageName()
+                val reason=appStatuses[pkg]
+                val selectable=enabled&&available&&reason==null
                 Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
-                    .toggleable(value=pkg in selected, enabled=enabled&&available, role=Role.Checkbox, onValueChange={ yes ->
-                        selected=if(yes)selected+pkg else selected-pkg
-                    }), verticalAlignment=Alignment.CenterVertically) {
-                    Checkbox(checked=pkg in selected,enabled=enabled&&available,onCheckedChange=null)
-                    Text(label)
+                    .testTag("companion-app-$pkg")
+                    .toggleable(value=pkg in selected,enabled=selectable,role=Role.Checkbox,onValueChange={yes->
+                        if(selectable){
+                            selected=if(yes)selected+pkg else selected-pkg
+                            reviewed=null
+                        }
+                    }),verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=pkg in selected,enabled=selectable,onCheckedChange=null)
+                    Column(Modifier.weight(1f)){
+                        Text(app.label())
+                        Text(reason?:app.category(),style=MaterialTheme.typography.bodySmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+            Text("Messaging, browser, banking, system and unknown apps are unavailable to protect sensitive screens. Unsupported app packages cannot be added manually.",style=MaterialTheme.typography.bodySmall)
             if(!ready&&enabled&&available){
                 Text("Requires Nova as Home, Android usage access, overlay access and notifications.",style=MaterialTheme.typography.bodySmall)
                 TextButton(onClick={SanctuaryGuardian.openUsageSettings(context)}){Text("Usage access")}
@@ -127,8 +210,12 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
                     }
                 }
             }
-            OutlinedButton(enabled=ready&&enabled&&available&&selected.isNotEmpty()&&reviewed==null,onClick={
-                if(canReviewNow())reviewed=CompanionOutsidePolicy.reviewSelection(selected,minutes)
+            OutlinedButton(enabled=ready&&enabled&&available&&CompanionOutsidePolicy.validApps(selected)&&
+                selected.all{appStatuses[it]==null}&&reviewed==null,onClick={
+                if(canReviewNow()){
+                    if(selectedInstalled())reviewed=CompanionOutsidePolicy.reviewSelection(selected,minutes)
+                    else {failed=true;refreshCatalogue++}
+                }
             },modifier=Modifier.testTag("companion-outside-review-start")){Text("Review floating session · $minutes min")}
             reviewed?.let{review->
                 CompanionOutsideStartReview(review,
@@ -137,8 +224,10 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
                     onConfirm={
                         if(reviewed===review&&canReviewNow()&&review.apps()==selected&&review.minutes()==minutes){
                             reviewed=null
-                            failed=!CompanionOutsideService.startReviewed(context,review,selected,minutes)
-                            if(!failed)selected=emptySet()
+                            if(selectedInstalled()){
+                                failed=!CompanionOutsideService.startReviewed(context,review,selected,minutes)
+                                if(!failed)selected=emptySet()
+                            }else{failed=true;refreshCatalogue++}
                         }
                     })
             }
@@ -147,7 +236,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
     }
 }
 
-/** Displays only known media-app labels and exact duration; no grant until the owner confirms. */
+/** Displays only exact supported catalogue labels and duration; no grant until the owner confirms. */
 @Composable internal fun CompanionOutsideStartReview(
     reviewed:CompanionOutsidePolicy.StartSelection,
     allowed:()->Boolean,
@@ -163,15 +252,14 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
         attached=true
         onDispose{attached=false}
     }
-    val labels=listOf("YouTube" to "com.google.android.youtube","YouTube Music" to "com.google.android.apps.youtube.music")
-        .filter{it.second in reviewed.apps()}.joinToString(", "){it.first}
+    val labels=CompanionOutsidePolicy.CATALOGUE.filter{it.packageName() in reviewed.apps()}.joinToString(", "){it.label()}
     // Inline review preserves the Home activity's normal foreground and authority checks.
     Card(Modifier.fillMaxWidth().testTag("companion-outside-start-review")){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Confirm floating session",style=MaterialTheme.typography.titleSmall)
             Text("Apps: $labels",modifier=Modifier.testTag("companion-start-reviewed-apps"))
             Text("Duration: ${reviewed.minutes()} minutes",modifier=Modifier.testTag("companion-start-reviewed-duration"))
-            Text("Only these media apps. The floating shortcut stops at lock, Driving/Desktop Mode, Sanctuary, permission loss or expiry. It does not read the screen or grant a private session.",style=MaterialTheme.typography.bodySmall)
+            Text("Only these selected supported apps. The floating assistant stops at lock, Driving/Desktop Mode, Sanctuary, permission loss or expiry. It does not read the screen or grant a private session. Pausing suspends foreground checks; resuming requires confirmation and never extends the expiry.",style=MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 TextButton(onClick={if(attached&&liveReview===reviewed)liveDismiss()}){Text("Cancel")}
                 OutlinedButton(enabled=attached&&allowed(),

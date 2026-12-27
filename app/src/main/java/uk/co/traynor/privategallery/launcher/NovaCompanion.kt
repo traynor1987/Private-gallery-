@@ -371,10 +371,10 @@ internal fun NovaCompanion(
                                 color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Possible reminder", style = MaterialTheme.typography.titleSmall)
-                                    Text("A completed AI assessment suggests a practical request. Review privately to see and edit the details.",
+                                    Text("A completed AI assessment suggests a practical request. Unlock to review the exact request, edit the reminder and confirm it.",
                                         style = MaterialTheme.typography.bodySmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review privately") }
+                                        Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review reminder") }
                                         TextButton(onClick = ::dismissReminder) { Text("Dismiss") }
                                     }
                                 }
@@ -688,7 +688,7 @@ internal fun CompanionScheduleForm(
                     Text(title, style = MaterialTheme.typography.bodyLarge)
                     Text("$date · $time", style = MaterialTheme.typography.bodySmall)
                 }
-                Text("Nothing saved yet. Confirming opens the secure Primary reminder confirmation.",
+                Text("Nothing saved yet. Unlock Primary to save and receive the confirmation with Undo inside Nova.",
                     style = MaterialTheme.typography.bodySmall)
                 if (exact == null) Text("Choose an unambiguous future date and time.", style = MaterialTheme.typography.bodySmall)
                 if (failure) Text("Could not open secure confirmation. Nothing was saved.", style = MaterialTheme.typography.bodySmall)

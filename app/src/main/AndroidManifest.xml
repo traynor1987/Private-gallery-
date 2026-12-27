@@ -20,6 +20,7 @@
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -95,10 +96,15 @@
         android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
       <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
     </service>
+    <activity android:name=".core.companion.CompanionOutsideVoiceActivity"
+        android:label="Nova voice input"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:taskAffinity="${applicationId}.companionvoice" />
     <service android:name=".core.companion.CompanionOutsideService" android:exported="false"
         android:stopWithTask="true" android:foregroundServiceType="specialUse">
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-          android:value="Explicit temporary floating Nova shortcut in selected media apps" />
+          android:value="Explicit temporary floating Nova Companion in selected supported apps" />
     </service>
     <service android:name=".core.sanctuary.SanctuaryGuardianService" android:exported="false"
         android:stopWithTask="false" android:foregroundServiceType="specialUse">

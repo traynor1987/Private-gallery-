@@ -120,6 +120,44 @@ public final class CompanionOutsidePolicyTest {
             check(CompanionOutsidePolicy.foregroundContextLabel(denied,selected,"com.google.android.youtube",50)==null);
         }
     }
+    @org.junit.Test public void expandedCatalogueRequiresExactReviewAndRejectsSensitiveApps(){verifyCatalogue();}
+    public static void verifyCatalogue(){
+        var supported=CompanionOutsidePolicy.SUPPORTED;
+        check(supported.size()==CompanionOutsidePolicy.CATALOGUE.size());
+        check(supported.size()>2);
+        check(supported.contains("com.spotify.music"));
+        check(supported.contains("org.wikipedia"));
+        for(var app:CompanionOutsidePolicy.CATALOGUE){
+            check(supported.contains(app.packageName()));
+            check(app.label().equals(CompanionOutsidePolicy.appLabel(app.packageName())));
+            check(!app.label().isBlank() && !app.category().isBlank());
+        }
+        var session=new CompanionOutsidePolicy.State(true,true,true,true,true,true,true,10000,100);
+        var selected=Set.of("com.spotify.music","org.wikipedia");
+        var reviewed=CompanionOutsidePolicy.reviewSelection(selected,15);
+        check(reviewed!=null);
+        check(CompanionOutsidePolicy.canConfirmStart(session,reviewed,selected,15,true));
+        check(!CompanionOutsidePolicy.canConfirmStart(session,reviewed,Set.of("com.spotify.music","com.netflix.mediaclient"),15,true));
+        check(!CompanionOutsidePolicy.canConfirmStart(session,reviewed,selected,30,true));
+        check(CompanionOutsidePolicy.canShow(session,selected,"org.wikipedia"));
+        check("Spotify".equals(CompanionOutsidePolicy.foregroundContextLabel(session,selected,"com.spotify.music",50)));
+        check("Wikipedia".equals(CompanionOutsidePolicy.foregroundContextLabel(session,selected,"org.wikipedia",50)));
+        check(!CompanionOutsidePolicy.canShow(session,selected,"com.netflix.mediaclient"));
+        check(CompanionOutsidePolicy.foregroundContextLabel(session,selected,"com.netflix.mediaclient",50)==null);
+        for(String denied:new String[]{"com.whatsapp","com.whatsapp.w4b","com.facebook.orca",
+            "com.android.chrome","com.sec.android.app.sbrowser","com.android.settings","com.android.systemui",
+            "com.google.android.permissioncontroller","com.android.packageinstaller","com.paypal.android.p2pmobile",
+            "uk.co.traynor.privategallery","com.spotify.music.fake","Com.Spotify.music","unknown.app",""}){
+            check(!CompanionOutsidePolicy.validApps(Set.of(denied)));
+            check(CompanionOutsidePolicy.appLabel(denied)==null);
+            check(CompanionOutsidePolicy.reviewSelection(Set.of("com.spotify.music",denied),15)==null);
+            check(!CompanionOutsidePolicy.canShow(session,selected,denied));
+        }
+        try {supported.add("unknown.app");throw new AssertionError("Catalogue must be immutable");}
+        catch(UnsupportedOperationException expected){}
+        try {CompanionOutsidePolicy.CATALOGUE.clear();throw new AssertionError("Catalogue must be immutable");}
+        catch(UnsupportedOperationException expected){}
+    }
     private static void check(boolean value){if(!value)throw new AssertionError("Outside Companion policy");}
-    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();verifyStartReview();verifyContext();System.out.println("Outside Companion policy assertions passed");}
+    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();verifyStartReview();verifyContext();verifyCatalogue();System.out.println("Outside Companion policy assertions passed");}
 }

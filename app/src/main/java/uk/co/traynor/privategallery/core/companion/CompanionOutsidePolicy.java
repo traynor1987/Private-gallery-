@@ -1,11 +1,39 @@
 package uk.co.traynor.privategallery.core.companion;
 
 import java.util.Set;
+import java.util.List;
+import java.util.stream.Collectors;
 
-/** Ephemeral generic shortcut overlay; no message access or automatic action. */
+/** Temporary private assistant overlay, restricted to explicitly reviewed, supported
+ * app package IDs. Never treats a user-entered or unknown package as approved. */
 public final class CompanionOutsidePolicy {
     private CompanionOutsidePolicy() {}
-    public static final Set<String> SUPPORTED=Set.of("com.google.android.youtube","com.google.android.apps.youtube.music");
+    /** One exact, immutable catalogue for admission, settings, review and foreground labels.
+     * Exclude messaging, web browsers, financial, system and other unknown/sensitive
+     * apps. Package admission is not permission to read screen content. */
+    public record SupportedApp(String packageName, String label, String category) {}
+    public static final List<SupportedApp> CATALOGUE=List.of(
+        new SupportedApp("com.google.android.youtube","YouTube","Video"),
+        new SupportedApp("com.google.android.apps.youtube.music","YouTube Music","Audio"),
+        new SupportedApp("com.spotify.music","Spotify","Audio"),
+        new SupportedApp("com.netflix.mediaclient","Netflix","Video"),
+        new SupportedApp("org.videolan.vlc","VLC","Video"),
+        new SupportedApp("com.apple.android.music","Apple Music","Audio"),
+        new SupportedApp("com.bbc.sounds","BBC Sounds","Audio"),
+        new SupportedApp("tv.twitch.android.app","Twitch","Video"),
+        new SupportedApp("au.com.shiftyjelly.pocketcasts","Pocket Casts","Audio"),
+        new SupportedApp("com.audible.application","Audible","Audio"),
+        new SupportedApp("com.amazon.kindle","Kindle","Reading"),
+        new SupportedApp("com.google.android.apps.books","Google Play Books","Reading"),
+        new SupportedApp("org.wikipedia","Wikipedia","Reference")
+    );
+    public static final Set<String> SUPPORTED=CATALOGUE.stream().map(SupportedApp::packageName)
+        .collect(Collectors.toUnmodifiableSet());
+    public static String appLabel(String app){
+        if(app==null)return null;
+        return CATALOGUE.stream().filter(item->item.packageName().equals(app))
+            .map(SupportedApp::label).findFirst().orElse(null);
+    }
     public static final long SESSION_MILLIS=60*60_000L;
     public static final Set<Integer> SUPPORTED_MINUTES=Set.of(15,30,60);
     public record State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
@@ -61,11 +89,7 @@ public final class CompanionOutsidePolicy {
      * accessibility text, activity metadata, notification or message content is observed. */
     public static String foregroundContextLabel(State current,Set<String> apps,String foreground,long observedAt){
         if(!canAct(current,apps,foreground,observedAt))return null;
-        return switch(foreground){
-            case "com.google.android.youtube" -> "YouTube";
-            case "com.google.android.apps.youtube.music" -> "YouTube Music";
-            default -> null;
-        };
+        return appLabel(foreground);
     }
     public static boolean canAct(State s,Set<String> apps,String foreground,long observedAt){
         return canShow(s,apps,foreground)&&observedAt>=0&&s.now>=observedAt&&s.now-observedAt<=1_000L;

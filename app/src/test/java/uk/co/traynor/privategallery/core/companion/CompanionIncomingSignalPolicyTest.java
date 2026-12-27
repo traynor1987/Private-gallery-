@@ -86,9 +86,29 @@ public final class CompanionIncomingSignalPolicyTest {
         s.markUnavailable("second",17+CompanionIncomingSignalPolicy.TTL_MS);
         require(!s.unavailable(next,newer,17+CompanionIncomingSignalPolicy.TTL_MS,true));
     }
+    @org.junit.Test public void expiredCardCannotActOnUncheckedReplacementInSameLease() {
+        var s=new CompanionIncomingSignalPolicy();
+        var lease=s.open(true);
+        require(s.offer(s.capture(1,true),"first",2,true,true,true));
+        var first=s.candidate(lease,3,true);
+        require(s.displayed(lease,3,true)==null);
+        require(s.presented(lease,first,4,true));
+        require(s.displayed(lease,5,true)==first);
+        long next=10+CompanionIncomingSignalPolicy.TTL_MS;
+        require(s.offer(s.capture(next,true),"second",next,true,true,true));
+        require(s.displayed(lease,next,true)==null);
+        require(!s.presented(lease,first,next,true));
+        require(!s.consume(lease,first,next,true,true));
+        var second=s.candidate(lease,next,true);
+        require(s.presented(lease,second,next,true));
+        require(s.displayed(lease,next,true)==second);
+        require(s.displayed(lease,next,false)==null);
+        require(!s.current(lease));
+    }
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
+        t.expiredCardCannotActOnUncheckedReplacementInSameLease();
         t.defaultDeniedAndNoReplayOutsideExactVisibleLease();
         t.onlyNewDurableEligibleSourceAndOneGenericMarker();
         t.expirySourceRevocationAndProtectionRetireMarker();

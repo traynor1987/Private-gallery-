@@ -17,6 +17,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.Toast
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -51,6 +52,7 @@ class CompanionOutsideService : Service() {
     private var dockX=1f
     private var dockY=.85f
     private var chatPanel:CompanionChatPanel?=null
+    private var voiceTicket:CompanionVoiceHandoff.Ticket?=null
     // Only retained for explicit minimize/reopen within this admitted surface.
     private var minimizedDialogue = emptyList<uk.co.traynor.privategallery.intelligence.IntelligenceExchange>()
     private val screenOff=object:BroadcastReceiver(){
@@ -58,7 +60,7 @@ class CompanionOutsideService : Service() {
     }
     override fun onCreate(){
         super.onCreate()
-        CompanionSurfaceOwnership.bindOutside(this){hide()}
+        CompanionSurfaceOwnership.bindOutside(this){cancelVoiceHandoff();hide()}
     }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
@@ -98,7 +100,7 @@ class CompanionOutsideService : Service() {
                         // Resume requires fresh foreground evidence; never reuse pre-pause history.
                         observer.suspendTracking()
                         lastRevision=current.revision
-                        foreground=null;observedAt=-1L;hide()
+                        foreground=null;observedAt=-1L;cancelVoiceHandoff();hide()
                     }
                     if(current.paused){
                         // Keep only the existing session lifetime checks; no usage query during pause.
@@ -111,6 +113,10 @@ class CompanionOutsideService : Service() {
                     if(!CompanionOutsidePolicy.canRun(after))break
                     val changed=app!=foreground
                     foreground=app;observedAt=SystemClock.elapsedRealtime()
+                    if(continueVoiceHandoff(app)){
+                        delay(350)
+                        continue
+                    }
                     if(CompanionOutsidePolicy.canShow(after,grant.apps,app)&&CompanionSurfaceOwnership.canShowOutside()){
                         if(changed){hide();loadPosition()}
                         if(window==null){loadPosition();show(false)}
@@ -137,6 +143,7 @@ class CompanionOutsideService : Service() {
             if(!CompanionOutsidePolicy.canRun(live)){endSession()}
             return
         }
+        cancelVoiceHandoff()
         hide()
         foreground=null;observedAt=-1L
         val updated=expected.copy(revision=expected.revision+1L,paused=paused)
@@ -149,10 +156,72 @@ class CompanionOutsideService : Service() {
     }
     private fun endSession(){
         // A queued command must not revive a session after stop or a failed notice update.
+        cancelVoiceHandoff()
         permit=null;sessionState.value=null;foreground=null;observedAt=-1L
         hide();stopSelf()
     }
     private fun signalSurfaceAllowed()=window!=null&&permitted()
+
+    /** The foreground Activity receives no outside-app privileges. It may only
+     * produce a local transcript while this exact original service grant lives. */
+    private fun voiceAuthority(expected:SessionStatus,origin:String):Boolean{
+        val current=permit?:return false
+        if(session.value!=expected||expected.paused||current.token!=expected.token||
+            current.expires!=expected.expires||!current.apps.contains(origin))return false
+        return CompanionSurfaceOwnership.canShowOutside()&&CompanionOutsidePolicy.validApps(current.apps)&&
+            CompanionOutsidePolicy.canRun(state(this,current.expires,false))
+    }
+    private fun openVoice(){
+        val expected=session.value?:return
+        val origin=foreground?:return
+        val panel=chatPanel?:return
+        if(voiceTicket!=null||window==null||!permitted())return
+        val draft=panel.draftForVoice()?:return
+        val ticket=companionOutsideVoiceHandoff.issue(origin,expected.expires,draft){
+            voiceAuthority(expected,origin)
+        }?:return
+        voiceTicket=ticket
+        // Start from the real visible overlay on an explicit tap. Remove it
+        // immediately afterwards, before the protected foreground UI records.
+        val started=runCatching{
+            startActivity(CompanionOutsideVoiceActivity.intent(this,ticket))
+        }.isSuccess
+        if(!started){
+            cancelVoiceHandoff()
+            Toast.makeText(this,"Could not open private voice input. Typing is available.",Toast.LENGTH_SHORT).show()
+            return
+        }
+        CompanionIncomingSignal.close(signalLease);signalLease=null
+        hide(keepSignal=true)
+    }
+    private fun cancelVoiceHandoff(){
+        voiceTicket?.let(companionOutsideVoiceHandoff::invalidate)
+        voiceTicket=null
+    }
+    /** While the one-shot Activity is in use, expose no outside bubble, and
+     * do not re-open a draft until Activity onStop + fresh exact origin evidence. */
+    private fun continueVoiceHandoff(app:String?):Boolean{
+        val ticket=voiceTicket?:return false
+        val phase=companionOutsideVoiceHandoff.phase(ticket)
+        val wrongReturnApp=(phase==CompanionVoiceHandoff.Phase.WAITING||phase==CompanionVoiceHandoff.Phase.READY||
+            phase==CompanionVoiceHandoff.Phase.RETURNING)&&app!=null&&app!=ticket.origin&&app!=packageName
+        if(phase==null||wrongReturnApp){
+            cancelVoiceHandoff()
+            hide()
+            return false
+        }
+        if(phase==CompanionVoiceHandoff.Phase.READY&&app==ticket.origin&&permitted()){
+            val result=companionOutsideVoiceHandoff.take(ticket,ticket.origin)
+            voiceTicket=null
+            if(result==null){hide();return false}
+            loadPosition()
+            show(true,result.draft)
+            if(window==null)hide()
+            return true
+        }
+        if(window!=null)hide(keepSignal=true)
+        return true
+    }
 
     private suspend fun refreshIncomingSignal(){
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
@@ -283,7 +352,7 @@ class CompanionOutsideService : Service() {
     }
 
     @android.annotation.SuppressLint("RtlHardcoded") // Physical drag coordinates, not logical layout start/end.
-    private fun show(open:Boolean){
+    private fun show(open:Boolean,voiceDraft:String?=null){
         if(!permitted())return
         val wm=getSystemService(WindowManager::class.java)?:return
         val (availableWidth,availableHeight)=usableArea(wm)
@@ -359,6 +428,7 @@ class CompanionOutsideService : Service() {
             chatPanel=CompanionChatPanel(this,content,panelWidth,
                 panelHeight,chat,scope,{window===content&&permitted()},{hide()},
                 onMinimize={hide(keepSignal=true);show(false)},
+                onVoiceRequested={openVoice()},
                 menuActions=listOf(
                     "Pause floating" to {session.value?.let{changePause(it,true)};Unit},
                     "Stop floating" to {endSession()}
@@ -428,7 +498,7 @@ class CompanionOutsideService : Service() {
             window=content
             CompanionSurfaceOwnership.outsideWindow(this,true)
             wm.addView(content,params);signalButton=marker;signalCard=markerCard;orbDrawable=drawable;orbButton=dragHandle
-            if(open){content.requestFocus();chatPanel?.restore(minimizedDialogue);minimizedDialogue=emptyList()}
+            if(open){content.requestFocus();chatPanel?.restore(minimizedDialogue,voiceDraft);minimizedDialogue=emptyList()}
         }catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent):Boolean{
@@ -455,10 +525,11 @@ class CompanionOutsideService : Service() {
     override fun onConfigurationChanged(newConfig:android.content.res.Configuration){
         super.onConfigurationChanged(newConfig)
         // Refit the same shared bubble; do not extend session scope or permission.
-        hide(keepSignal=permitted())
+        if(voiceTicket==null)hide(keepSignal=permitted()) else if(window!=null)hide(keepSignal=true)
         loadPosition()
     }
     override fun onDestroy(){
+        cancelVoiceHandoff()
         permit=null;scope.cancel();hide();CompanionSurfaceOwnership.unbindOutside(this)
         if(receiverRegistered)runCatching{unregisterReceiver(screenOff)}
         sessionState.value=null
