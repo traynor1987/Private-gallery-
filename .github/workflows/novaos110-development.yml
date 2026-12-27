@@ -1,33 +1,32 @@
-name: NovaOS 110 development compiler
+name: NovaOS 110 contextual consent and encrypted migration review
 on:
   push:
-    branches: [build-110-nova-first]
+    branches: [review/novaos110-context-consent]
     paths:
       - 'app/**'
       - 'scripts/**'
       - 'gradle/**'
       - '*.gradle.kts'
       - '.github/workflows/novaos110-development.yml'
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: novaos110-compiler-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   compiler:
-    if: github.ref == 'refs/heads/build-110-nova-first'
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos110-context-consent' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && !github.event.forced && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.gradle/caches
@@ -40,6 +39,23 @@ jobs:
         run: free -h
       - name: Verify fixture process ownership regression
         run: python3 -B scripts/tests/test_ci_onion_probe_recovery.py
+      - name: Verify the pinned Tesseract model before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
       - name: Compile source and tests without signing
         run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=2 --no-daemon --console=plain
       - name: Run focused JVM regressions
@@ -54,12 +70,12 @@ jobs:
         run: python3 -B -m unittest test_protocol test_server
   focused:
     needs: compiler
-    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/build-110-nova-first' && github.event_name == 'push'
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos110-context-consent' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && !github.event.forced && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut,uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen,uk.co.traynor.privategallery.launcher.AssistantProvider105UiTest#selectsGatewayChecksStatusWithoutSendingAndReturnsToLocalOnly,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage,uk.co.traynor.privategallery.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages,uk.co.traynor.privategallery.launcher.ConversationSpectrum110UiTest#needleStatesExposeNoEvidenceEmpathyNeutralAndAccumulatedHarm,uk.co.traynor.privategallery.launcher.CompanionIncoming110UiTest#pendingDoesNotPreviewAndSavedLowerConcernIsNeutral,uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#dashboardShowsRealFixtureTotalsAndBudgetWithoutGrantingOrSending,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#allHistoryDrainsAcrossConversationsAndDoesNotResendAnUnconfirmedClaim,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#capturedBadgeDefaultsOnButPreservesAnExplicitOwnerOptOut,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#foldLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#minimizingKeepsCompletedDialogueOnlyInRamUntilNewChatOrPermissionLoss,uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder,uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerEightRestoresAllExpandedTurnsWithoutReplacingOrCrossingSpaces,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected,uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy70Test#deviceCredentialAuthorisesOnlyTheWorkspacePause,uk.co.traynor.privategallery.core.backup.BackupUi62Test#recoveryInputDoesNotSurviveActualActivityRecreation,uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible,uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.guardian.GuardianContextConsent110Test#legacyGrantsCannotSendContextAndEncryptedReceiptsSurviveReconsent,uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut,uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen,uk.co.traynor.privategallery.launcher.AssistantProvider105UiTest#selectsGatewayChecksStatusWithoutSendingAndReturnsToLocalOnly,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage,uk.co.traynor.privategallery.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages,uk.co.traynor.privategallery.launcher.ConversationSpectrum110UiTest#needleStatesExposeNoEvidenceEmpathyNeutralAndAccumulatedHarm,uk.co.traynor.privategallery.launcher.CompanionIncoming110UiTest#pendingDoesNotPreviewAndSavedLowerConcernIsNeutral,uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#dashboardShowsRealFixtureTotalsAndBudgetWithoutGrantingOrSending,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows,uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#allHistoryDrainsAcrossConversationsAndDoesNotResendAnUnconfirmedClaim,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#capturedBadgeDefaultsOnButPreservesAnExplicitOwnerOptOut,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#foldLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#minimizingKeepsCompletedDialogueOnlyInRamUntilNewChatOrPermissionLoss,uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder,uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerEightRestoresAllExpandedTurnsWithoutReplacingOrCrossingSpaces,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected,uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy70Test#deviceCredentialAuthorisesOnlyTheWorkspacePause,uk.co.traynor.privategallery.core.backup.BackupUi62Test#recoveryInputDoesNotSurviveActualActivityRecreation,uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible,uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -98,6 +114,23 @@ jobs:
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/focused-110-receipt/android17-sdk.json"
+      - name: Verify the pinned Tesseract model before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
       - name: Compile exact debug app and instrumentation, no release signer or APK upload
         shell: bash
         run: |

@@ -545,7 +545,7 @@ private fun WhatsUpCloudReviewWizard(
                     activeScope?.persistentBudgetOnly == true -> "Automatic consent saved for ${activeScope.conversationIds.size} conversations until you revoke it or provider/capture access changes."
                     activeScope != null -> "Older limited consent expires ${DateFormat.getDateTimeInstance().format(Date(activeScope.expiresAtMillis))}. Replace consent to use your configured spending cap only."
                     current?.scope != null -> "Inactive: provider/capture access changed or older limited consent expired."
-                    else -> "Off. Nothing is sent automatically without your separate consent."
+                    else -> "Off. Earlier permissions do not cover conversation context. Review and confirm below to turn on automatic analysis."
                 }, Modifier.testTag("whats-up-cloud-consent-status"))
                 if (current?.scope != null) OutlinedButton(enabled = !busy && canReview(), onClick = {
                     updating = true
@@ -617,7 +617,7 @@ private fun WhatsUpCloudReviewWizard(
                         grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet(), targeted == LocalHistoryScope.ALL) }
                     },
                         modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
-                    Text(if (targeted == LocalHistoryScope.ALL) "I allow eligible captures from all authorised current and future conversations to be analysed by my selected provider within my spending cap, until I revoke consent." else "I allow eligible future captures in the selected conversations until I revoke consent, subject to the configured spending cap.")
+                    Text(if (targeted == LocalHistoryScope.ALL) "I allow my provider to analyse eligible new messages from all authorised current and future conversations, with up to three earlier eligible messages from the same conversation captured after consent, within my spending cap until I revoke consent." else "I allow my provider to analyse eligible new messages in the selected conversations, with up to three earlier eligible messages from the same conversation captured after consent, within my spending cap until I revoke consent.")
                 }
                 Button(enabled = !busy && canReview() && grantConfirmed && current?.configured == true && (grantTargets.isNotEmpty() || targeted == LocalHistoryScope.ALL),
                     onClick = {

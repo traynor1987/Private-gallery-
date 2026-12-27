@@ -999,6 +999,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             require(values.distinct().size == values.size)
             return values.toSet()
         }
+        // Pre-context grants authorised individual captures only. Discard the authority
+        // on read, including after a restart, but still verify and retain every receipt.
+        // Only the explicit grant path can create a new scope in an inactive ledger.
         val scope = rows[0].optJSONObject("scope")?.let { value ->
             AutomaticMessageAnalysisScope(
                 value.getString("id"), AssistantProvider.valueOf(value.getString("provider")),
@@ -1006,6 +1009,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 value.getLong("expiresAtMillis"), strings(value.getJSONArray("conversationIds")),
                 value.getInt("maxRequests"), value.getLong("maxReservationMicroUsd"),
                 value.optBoolean("allConversations", false))
+                .takeIf { value.opt("contextConsentScopeV1") == it.id }
         }
         val receiptRows = if (version == 1) rows.drop(1) else
             GuardianAnalysisReceiptPaging.pages(rows[0]).flatMap { readAnalysisReceiptPage(it) }
@@ -1099,6 +1103,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .put("expiresAtMillis", it.expiresAtMillis).put("conversationIds", JSONArray(it.conversationIds.sorted()))
                 .put("maxRequests", it.maxRequests).put("maxReservationMicroUsd", it.maxReservationMicroUsd)
                 .put("allConversations", it.allConversations)
+                .put("contextConsentScopeV1", it.id)
         }
         return listOf(JSONObject().put("version", 1).put("scope", scope ?: JSONObject.NULL)
             .put("grantedWall", if (scope != null) grantedWall else 0L)
