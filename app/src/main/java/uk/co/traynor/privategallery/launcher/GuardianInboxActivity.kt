@@ -1545,7 +1545,7 @@ class GuardianInboxActivity : ComponentActivity() {
                                             val exact = currentCompanionSuggestion(row, source, sourceThread.stableId, automatic, ::allowed)
                                             val confirmed = CompanionReminderDraft.confirmed(draft.title, draft.date?.toString().orEmpty(), draft.time?.toString().orEmpty())
                                             exact?.excerpt() == excerpt && confirmed == draft && allowed() &&
-                                                openCompanionScheduledReminder(this, draft, ::allowed)
+                                                openCompanionScheduledReminder(this@GuardianInboxActivity, draft, ::allowed)
                                         }
                                     },
                                     onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
