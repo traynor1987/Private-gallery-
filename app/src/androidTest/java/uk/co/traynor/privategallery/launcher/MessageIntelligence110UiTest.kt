@@ -45,14 +45,19 @@ class MessageIntelligence110UiTest {
                     initialDestination = MessageIntelligenceDestination.DASHBOARD)
             }
         }
-        compose.onNodeWithTag("whats-up-intelligence-retained").assertTextEquals("2")
-        val list = compose.onNodeWithTag("whats-up-intelligence-dashboard-list")
+        compose.onNodeWithTag("whats-up-intelligence-tab-history").performClick()
+        // Without an approved scope the local number is labelled listed, not eligible.
+        compose.onNodeWithTag("whats-up-intelligence-retained").assertTextEquals("2 listed")
+        val list = compose.onNodeWithTag("whats-up-cloud-review-list")
         list.performScrollToNode(hasTestTag("whats-up-spending-ceiling"))
-        compose.onNodeWithTag("whats-up-spending-ceiling").assertTextEquals("\$99")
+        compose.onNodeWithTag("whats-up-spending-ceiling").assertTextEquals("\$99 spending ceiling")
+        list.performScrollToNode(hasTestTag("whats-up-cloud-history-start"))
+        compose.onNodeWithTag("whats-up-cloud-history-start").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(1, statusReads); assertEquals(0, grants) }
-        list.performScrollToNode(hasTestTag("whats-up-automatic-analysis-toggle"))
-        compose.onNodeWithTag("whats-up-automatic-analysis-toggle").assertIsOff().performClick()
-        compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag("whats-up-cloud-grant"))
+        compose.onNodeWithTag("whats-up-intelligence-tab-automatic").performClick()
+        list.performScrollToNode(hasTestTag("whats-up-cloud-grant-consent"))
+        compose.onNodeWithTag("whats-up-cloud-grant-consent").assertIsOff()
+        list.performScrollToNode(hasTestTag("whats-up-cloud-grant"))
         compose.onNodeWithTag("whats-up-cloud-grant").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(0, grants) }
     }

@@ -132,7 +132,13 @@ internal object GuardianMessageAnalysisScheduler {
                     uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.unavailable(candidate.captureId)
                     return
                 }
-                ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> return
+                ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> {
+                    // A source can become stale between peek and exact dispatch. Do not
+                    // strand every later conversation behind it; do not discard a still
+                    // eligible item after an unexplained authority/connection failure.
+                    if (!store.discardDeferredIncomingIfIneligible(scope, choice, candidate, days,
+                            guardianInboxClock(app), ::authorized)) return
+                }
             }
         }
         // This is a scheduling slice, not a quota: drain another slice only after progress.

@@ -308,16 +308,6 @@ internal fun NovaCompanion(
                         if (attached && canNavigate(destination) && onDestination(destination)) collapse()
                         else unavailable = true
                     }
-                    if (onMessageAssistant != null && !signalShown) {
-                        OutlinedButton(enabled = attached && canNavigate(CompanionPolicy.Destination.MESSAGES),
-                            onClick = {
-                                if (attached && canNavigate(CompanionPolicy.Destination.MESSAGES) &&
-                                    runCatching { onMessageAssistant() }.getOrDefault(false)) collapse()
-                                else unavailable = true
-                            }, modifier = Modifier.fillMaxWidth().testTag("companion-message-assistant")) {
-                            Text("Review with Nova")
-                        }
-                    }
                     FloatingCompanionConversation(
                         allowed = { expanded && mayChat() },
                         takeMinimizedDialogue = {
@@ -328,15 +318,24 @@ internal fun NovaCompanion(
                         onPanelChat = { panelChat = it },
                         onTransferred = ::collapse,
                     )
+                    if (onMessageAssistant != null && !signalShown) {
+                        OutlinedButton(enabled = attached && canNavigate(CompanionPolicy.Destination.MESSAGES),
+                            onClick = {
+                                if (attached && canNavigate(CompanionPolicy.Destination.MESSAGES) &&
+                                    runCatching { onMessageAssistant() }.getOrDefault(false)) collapse()
+                                else unavailable = true
+                            }, modifier = Modifier.fillMaxWidth().testTag("companion-message-assistant")) {
+                            Text("Review with Nova")
+                        }
+                    }
                     TextButton(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
                         onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) },
                         modifier = Modifier.fillMaxWidth()) { Text("Open full Ask Nova") }
-                    val destinations = listOf(
+                    val destinations = if (moreTools) listOf(
                         "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
                         "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
                         "Held messages" to CompanionPolicy.Destination.HELD,
                         "Review messages" to CompanionPolicy.Destination.MESSAGES,
-                    ) + if (moreTools) listOf(
                         "Guardian" to CompanionPolicy.Destination.GUARDIAN,
                         "Notes" to CompanionPolicy.Destination.NOTES,
                         "Tasks" to CompanionPolicy.Destination.TASKS,
@@ -357,7 +356,7 @@ internal fun NovaCompanion(
                     TextButton(onClick = { moreTools = !moreTools }) {
                         Text(if (moreTools) "Fewer tools" else "More tools")
                     }
-                    if (liveSignalReview != null) {
+                    if (moreTools && liveSignalReview != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Incoming attention", style = MaterialTheme.typography.labelMedium)
@@ -464,31 +463,31 @@ private fun FloatingCompanionConversation(
         voice.retire()
         chat.retire()
     }
-    Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium)
-    Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
-    TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
-        onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) {
-        Text("Check connection")
+    var chatSettings by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = { chatSettings = !chatSettings }) { Text(if (chatSettings) "Hide settings" else "Chat settings") }
     }
+    Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
+    if (chatSettings) TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
+        onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) { Text("Check connection") }
     if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
     if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
-    if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
-        if (state.memoryId == null) {
-            Text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup is a separate Primary opt-in.",
-                style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
-            if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
-        } else {
-            Text("Remembering up to 32 exchanges on this device.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
-        }
-        if (state.exchanges.isNotEmpty()) TextButton(onClick = chat::newChat) { Text("New chat") }
-    }
+    if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null && state.exchanges.isNotEmpty())
+        TextButton(onClick = chat::newChat) { Text("New chat") }
     state.exchanges.forEach { exchange ->
-        Text("You: ${exchange.question}", style = MaterialTheme.typography.bodySmall)
-        Text("Nova: ${exchange.answer}", style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.End) {
+            Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.medium,modifier=Modifier.widthIn(max=258.dp)) {
+                Text("You: ${exchange.question}",modifier=Modifier.padding(9.dp),style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.Start){
+            Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=MaterialTheme.shapes.medium,modifier=Modifier.widthIn(max=258.dp)){
+                Text("Nova: ${exchange.answer}",modifier=Modifier.padding(9.dp),style=MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
-    if (state.reminder == null) TextButton(enabled = canEnter(), onClick = chat::newReminder,
+    if (chatSettings && state.reminder == null) TextButton(enabled = canEnter(), onClick = chat::newReminder,
         modifier = Modifier.testTag("companion-create-reminder")) { Text("Create reminder here") }
     state.reminder?.let { draft ->
         CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
@@ -533,6 +532,16 @@ private fun FloatingCompanionConversation(
             chat.send(text)
         }
     }, modifier = Modifier.fillMaxWidth().testTag("companion-chat-send")) { Text("Ask Nova") }
+    if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
+        if (state.memoryId == null) {
+            Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Primary. Backup requires separate opt-in.", style=MaterialTheme.typography.labelSmall)
+            TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
+            if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
+        } else {
+            Text("Memory on · up to 32 exchanges", style = MaterialTheme.typography.labelSmall)
+            if(chatSettings) TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
+        }
+    }
 }
 
 

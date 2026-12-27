@@ -128,6 +128,7 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("companion-chat-send").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("New reminder").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Fewer tools").performScrollTo().performClick()
         compose.onNodeWithText("Notes").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
@@ -222,12 +223,16 @@ class NovaCompanion107UiTest {
         compose.onNodeWithText("Open full Ask Nova").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("New reminder").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("Reminders & today").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("Held messages").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("Review messages").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(false, startSide.value)
@@ -236,4 +241,3 @@ class NovaCompanion107UiTest {
         }
     }
 }
-

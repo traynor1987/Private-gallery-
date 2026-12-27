@@ -80,4 +80,21 @@ class WhatsUpHistoryReviewPolicyTest {
         assertEquals(1, targets.ids.size)
         assertEquals(0, targets.cached)
     }
+    @Test fun historicalRangeKeepsExactEligibleIdsAndNeverAddsUnconsentedRows() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val today = java.time.LocalDate.of(2026, 12, 27)
+        fun at(daysAgo: Long) = today.minusDays(daysAgo).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val first = row("today", "MAIN_WHATSAPP").copy(time = at(0))
+        val second = first.copy(id = "week", time = at(5))
+        val older = first.copy(id = "older", time = at(29))
+        val entries = whatsUpConversationEntries(listOf(first, second, older), false)
+        val exact = HistoryReviewPlan(linkedMapOf("today" to HistoryCaptureStatus.OUTSIDE_SCOPE,
+            "week" to HistoryCaptureStatus.READY, "older" to HistoryCaptureStatus.CLAIMED))
+        val week = cloudHistoryRangePlan(exact, entries, NovaAnalysisRange.WEEK, today, zone, null, null)
+        assertEquals(setOf("today", "week"), week.statusById.keys)
+        assertEquals(listOf("week"), week.pending)
+        assertEquals(listOf("week"), cloudHistoryRangePlan(exact, entries, NovaAnalysisRange.MONTH, today, zone, null, null).pending)
+        assertTrue(cloudHistoryRangePlan(exact, entries, NovaAnalysisRange.TODAY, today, zone, null, null).pending.isEmpty())
+    }
+
 }

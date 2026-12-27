@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 import uk.co.traynor.privategallery.core.guardian.companionReminderEligible
 import uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
@@ -77,7 +78,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationSource
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
-import uk.co.traynor.privategallery.core.guardian.eligibleLocalHistoryReview
+import uk.co.traynor.privategallery.core.guardian.eligibleMessageAdvisoryDisplay
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
@@ -143,6 +144,7 @@ internal fun WhatsUpScreen(
     loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>?)? = null,
     onShowSendersChanged: ((Boolean) -> Unit)? = null,
     onLockReader: (() -> Unit)? = null,
+    scheduleMessageReminder: (suspend (GuardianInboxRow, String, String, CompanionReminderDraft, Boolean, () -> Boolean) -> Boolean)? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -294,6 +296,7 @@ internal fun WhatsUpScreen(
                     canReviewReminderSuggestion = canReviewReminderSuggestion,
                     prepareReminderSuggestion = prepareReminderSuggestion,
                     openReminderSuggestion = openReminderSuggestion,
+                    scheduleMessageReminder = scheduleMessageReminder,
                     automaticReminderAllowed = automaticReminderAllowed,
                     automaticSourceReady = automaticSourceReady,
                     prepareAutomaticReminder = prepareAutomaticReminder,
@@ -1040,6 +1043,7 @@ private fun WhatsUpThread(
     canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)?,
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)?,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
+    scheduleMessageReminder: (suspend (GuardianInboxRow, String, String, CompanionReminderDraft, Boolean, () -> Boolean) -> Boolean)?,
     automaticReminderAllowed: () -> Boolean,
     automaticSourceReady: (String) -> Boolean,
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
@@ -1061,6 +1065,7 @@ private fun WhatsUpThread(
     val latestCanReviewReminder by rememberUpdatedState(canReviewReminderSuggestion)
     val latestPrepareReminder by rememberUpdatedState(prepareReminderSuggestion)
     val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
+    val latestScheduleReminder by rememberUpdatedState(scheduleMessageReminder)
     val latestAutomaticAllowed by rememberUpdatedState(automaticReminderAllowed)
     val latestAutomaticSourceReady by rememberUpdatedState(automaticSourceReady)
     val latestAutoPrepare by rememberUpdatedState(prepareAutomaticReminder)
@@ -1105,14 +1110,14 @@ private fun WhatsUpThread(
     }
     val advisoryWindow = visible.drop((advisoryPage * 64 - 64).coerceAtLeast(0)).take(192)
     val advisoryIds = if (advisoryForeground && advisoryRenderAllowed && loadMessageAdvisories != null) advisoryWindow.asSequence()
-        .filter { eligibleLocalHistoryReview(it) && it.id in bodies && it.id != revealed?.first }
+        .filter { eligibleMessageAdvisoryDisplay(it) && it.id in bodies && it.id != revealed?.first }
         .map { it.id }.toSet() else emptySet()
     val liveAdvisoryIds by rememberUpdatedState(advisoryIds)
     val advisorySources = visible.filter { it.id in advisoryIds }
     val advisories = rememberScopedMessageAdvisories(advisoryIds, thread.key to advisorySources,
         advisoryForeground && advisoryRenderAllowed, allowed = {
             advisoryAllowed() && advisoryIds == liveAdvisoryIds && advisoryIds.all { id ->
-                id in currentBodies && latestVisible.any { it.id == id && eligibleLocalHistoryReview(it) }
+                id in currentBodies && latestVisible.any { it.id == id && eligibleMessageAdvisoryDisplay(it) }
             }
         }, load = loadMessageAdvisories)
     // The meter has an independent aggregate-only reader over the complete conversation.
@@ -1190,32 +1195,31 @@ private fun WhatsUpThread(
         LaunchedEffect(link) { selectedLink = null }
     }
     Column(modifier.fillMaxHeight().imePadding().testTag("whats-up-thread")) {
-        Row(Modifier.fillMaxWidth().padding(start = if (split) 14.dp else 4.dp, end = 12.dp, top = 6.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = if (split) 14.dp else 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             if (!split) IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to conversations")
             }
-            WhatsUpAvatar(thread)
+            WhatsUpAvatar(thread, compact = true)
             Column(Modifier.weight(1f)) {
                 Text(thread.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(accountLabel(thread.accountBucket()), color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(accountLabel(thread.accountBucket()), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    if (thread.trustKeys.isNotEmpty()) Surface(
+                        modifier = Modifier.clickable { onTrust(!trusted) },
+                        shape = RoundedCornerShape(14.dp), color = colors.surface,
+                        border = BorderStroke(1.dp, if (trusted) colors.primary else colors.outlineVariant)) {
+                        Row(Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Shield, null, Modifier.size(12.dp), tint = colors.primary)
+                            Text(if (trusted) "Trusted contact" else "Trust contact", color = if (trusted) colors.primary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (thread.trustKeys.isNotEmpty()) {
-                FilterChip(selected = trusted, onClick = { onTrust(!trusted) },
-                    label = {
-                        Text(if (trusted) "Trusted contact" else "Trust contact", maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }, modifier = Modifier.weight(1f, fill = false))
-            }
-            Spacer(Modifier.weight(1f))
             val eligible = thread.messages.filter { it.mayOpenInWhatsUpThread() }
             val canReveal = eligible.any { row ->
                 row.id != revealed?.first && (concealed || (!row.mayShowWhatsUpBody() && row.id !in opened))
@@ -1230,10 +1234,13 @@ private fun WhatsUpThread(
                     modifier = Modifier.testTag("whats-up-visibility")) {
                     Icon(Icons.Outlined.MoreVert, "Message visibility")
                 }
-                DropdownMenu(
-                    expanded = showVisibility, onDismissRequest = { showVisibility = false },
-                    properties = PopupProperties(focusable = false),
-                ) {
+                DropdownMenu(expanded = showVisibility, onDismissRequest = { showVisibility = false },
+                    properties = PopupProperties(focusable = false)) {
+                    if (thread.trustKeys.isNotEmpty()) DropdownMenuItem(
+                        text = { Text(if (trusted) "Remove trusted contact" else "Trust contact") },
+                        leadingIcon = { Icon(Icons.Outlined.Shield, null) },
+                        onClick = { showVisibility = false; onTrust(!trusted) },
+                    )
                     DropdownMenuItem(
                         text = { Text("Reveal all") }, enabled = canReveal,
                         leadingIcon = { Icon(Icons.Outlined.Visibility, null) },
@@ -1248,21 +1255,21 @@ private fun WhatsUpThread(
                         text = { Text("Reassess saved messages on device") },
                         onClick = { showVisibility = false; onReassess() },
                     )
+                    if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
+                        DropdownMenuItem(
+                            text = { Column {
+                                Text(if (autoReminders) "Pause automatic reminder offers" else "Enable automatic reminder offers")
+                                Text("This open conversation only · on-device", style = MaterialTheme.typography.labelSmall)
+                            } }, modifier = Modifier.testTag("whats-up-companion-auto"),
+                            onClick = { showVisibility = false; autoReminders = sessionAllowed() && !autoReminders },
+                        )
+                    }
                 }
             }
         }
         if (!concealed) {
             val verified = cloudEvidence.takeIf { advisoryForeground && advisoryRenderAllowed }
             ConversationConcernMeter(thread.messages, verified.orEmpty(), remoteEvidenceChecked = verified != null)
-        }
-        if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(selected = autoReminders, onClick = {
-                    if (sessionAllowed()) autoReminders = !autoReminders else autoReminders = false
-                }, label = { Text("Companion reminder offers") }, modifier = Modifier.testTag("whats-up-companion-auto"))
-            }
-            if (autoReminders) Text("On-device, in this open conversation only. Nova checks visible, safe messages for possible reminders. Nothing is saved automatically.",
-                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
         }
         val guarded = thread.messages.filter { !it.mayOpenInWhatsUpThread() && it.id != revealed?.first }
         if (guarded.isNotEmpty()) {
@@ -1308,6 +1315,11 @@ private fun WhatsUpThread(
                                         prepareAutomatic = { latestAutoPrepare?.invoke(row, source) { autoAllowed(row, source) } },
                                         recheckAutomatic = { latestAutoRecheck?.invoke(row, source) { autoAllowed(row, source) } == true },
                                         openAutomatic = { excerpt -> latestAutoOpen?.invoke(row, source, excerpt) { autoAllowed(row, source) } == true },
+                                        scheduleApproved = if (scheduleMessageReminder != null) ({ excerpt, draft, automatic ->
+                                            fun allowed() = !latestConcealed && latestNovaAccess() &&
+                                                latestCanReviewReminder?.invoke(row, source) == true && (!automatic || autoAllowed(row, source))
+                                            latestScheduleReminder?.invoke(row, source, excerpt, draft, automatic, ::allowed) == true
+                                        }) else null,
                                     )
                                 }
                             }) else null,
@@ -1367,109 +1379,102 @@ internal val ConversationNeedlePosition = SemanticsPropertyKey<Float>("Conversat
 /** Compact evidence meter. Neither neutral nor unassessed counts can shrink the concern bar. */
 @Composable
 internal fun ConversationConcernMeter(messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>, remoteEvidenceChecked: Boolean = true) {
-    val totals = remember(messages, cloudEvidence) {
-        conversationEvidenceTotals(messages, cloudEvidence, System.currentTimeMillis())
-    }
+    val now = System.currentTimeMillis()
+    val totals = remember(messages, cloudEvidence) { conversationEvidenceTotals(messages, cloudEvidence, now) }
+    val trend = remember(messages, cloudEvidence) { conversationRecentTrend(messages, cloudEvidence, now) }
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val caution = conversationEvidenceColor(ConversationEvidenceKind.CAUTION)
     val harmful = conversationEvidenceColor(ConversationEvidenceKind.HARMFUL)
     val empathy = conversationEvidenceColor(ConversationEvidenceKind.EMPATHETIC)
-    val position = conversationSpectrumPosition(totals).takeIf { remoteEvidenceChecked || totals.all.points > 0 }
+    val position = trend.needle.takeIf { remoteEvidenceChecked }
     val needle by animateFloatAsState(position ?: .5f, label = "Conversation spectrum needle")
+    val headline = when {
+        !remoteEvidenceChecked -> "AI assessment not verified"
+        totals.cloudReviewed == 0 && totals.reviewed > 0 -> "On-device only · insufficient AI evidence"
+        position == null || trend.sparseOverall -> "Insufficient AI evidence"
+        trend.score!! > 0 -> "Recent concern cues"
+        trend.score!! < 0 -> "Recent supportive cues"
+        else -> "Recent neutral cues"
+    }
     val spectrumState = when {
         !remoteEvidenceChecked -> "AI evidence unavailable or checking · local evidence only"
-        position == null && totals.reviewed == 0 -> "Not analysed"
-        position == null -> "Inconclusive analysis"
-        totals.all.points > 0 -> "${totals.all.points} accumulated concern points"
-        position < .5f -> "Explicit empathetic evidence, no concern points"
-        else -> "Neutral analysed evidence, no concern points"
+        position == null -> "Insufficient AI evidence for recent trend"
+        else -> "Recent seven-day score: ${trend.score} of −500 to +500"
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-        .clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainerHigh).padding(14.dp)
-        .testTag("whats-up-conversation-meter"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
-            Spacer(Modifier.width(6.dp))
-            Text("Conversation health", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
-        }
-        val headline = when {
-            !remoteEvidenceChecked -> "AI assessment not verified"
-            totals.cloudReviewed == 0 && totals.reviewed > 0 -> "On-device assessment only"
-            position == null -> spectrumState
-            totals.harmfulPoints > 0 -> "Harmful communication cues"
-            totals.all.points >= 100 -> "Accumulated concern cues"
-            totals.all.points > 0 -> "Potentially upsetting communication"
-            position < .5f -> "Supportive communication"
-            else -> "Neutral communication"
-        }
-        // Keep the score outside the clickable header so it remains independently
-        // visible and accessible. The headline can wrap on narrow Fold cover screens.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(headline, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, color = when {
-                    totals.harmfulPoints > 0 || totals.all.points >= 100 -> harmful
-                    totals.all.points > 0 -> caution
-                    position != null && position < .5f -> empathy
-                    else -> colors.onSurface
-                })
-            Text("${totals.all.points} concern pts", style = MaterialTheme.typography.labelMedium,
-                color = when { totals.harmfulPoints > 0 -> harmful; totals.cautionPoints > 0 -> caution; else -> colors.onSurfaceVariant },
-                modifier = Modifier.testTag("whats-up-conversation-points"))
-        }
-        Canvas(Modifier.fillMaxWidth().height(26.dp).testTag("whats-up-conversation-spectrum")
-            .semantics {
-                contentDescription = "Conversation evidence spectrum: Empathetic, Neutral, Harmful"
-                stateDescription = spectrumState
-                if (position != null) this[ConversationNeedlePosition] = needle.coerceIn(0f, 1f)
-            }) {
-            val margin = 9.dp.toPx()
-            val left = margin
-            val right = (size.width - margin).coerceAtLeast(left)
-            val centre = size.height * .65f
-            drawLine(brush = Brush.horizontalGradient(0f to empathy, .5f to colors.outline, .67f to caution, 1f to harmful,
-                startX = left, endX = right), start = Offset(left, centre), end = Offset(right, centre),
-                strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
-            if (position != null) {
-                val x = left + (right - left) * needle.coerceIn(0f, 1f)
-                val markColor = when {
-                    needle < .48f -> empathy
-                    needle > .83f -> harmful
-                    needle > .52f -> caution
-                    else -> colors.outline
-                }
-                drawCircle(markColor, radius = 8.dp.toPx(), center = Offset(x, centre))
-                drawCircle(colors.onSurface, radius = 5.dp.toPx(), center = Offset(x, centre))
-                drawPath(androidx.compose.ui.graphics.Path().apply {
-                    moveTo(x - 5.dp.toPx(), 0f)
-                    lineTo(x + 5.dp.toPx(), 0f)
-                    lineTo(x, 8.dp.toPx())
-                    close()
-                }, colors.onSurface)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)
+            .testTag("whats-up-conversation-meter"),
+        shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
+                Spacer(Modifier.width(6.dp))
+                Text("Conversation health", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Empathetic", color = empathy, style = MaterialTheme.typography.labelSmall)
-            Text("Neutral", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            Text("Harmful", color = harmful, style = MaterialTheme.typography.labelSmall)
-        }
-        Text("${totals.count(ConversationEvidenceKind.EMPATHETIC)} empathetic · ${totals.count(ConversationEvidenceKind.NEUTRAL)} neutral · " +
-            "${totals.count(ConversationEvidenceKind.CAUTION)} concern · ${totals.count(ConversationEvidenceKind.HARMFUL)} potential harm",
-            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        if (!remoteEvidenceChecked) Text(spectrumState, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        Text("${totals.cloudReviewed}/${totals.retained} AI analysed · ${totals.reviewed} assessed including on-device · ${totals.count(ConversationEvidenceKind.UNASSESSED)} not analysed · ${totals.count(ConversationEvidenceKind.INCONCLUSIVE)} inconclusive",
-            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
-            modifier = Modifier.testTag("whats-up-cloud-meter"))
-        if (expanded) {
-            Text("Last 7 days: ${totals.last7.points} points · ${totals.last7.concerning} concerning messages")
-            Text("Previous 7 days: ${totals.previous7.points} points · ${totals.previous7.concerning} concerning messages")
-            Text("Last 30 days: ${totals.last30.points} points · ${totals.last30.concerning} concerning messages")
-            Text("${totals.cloudReviewed} eligible saved AI results. Empathetic, neutral and inconclusive messages add no concern points. " +
-                "The needle moves right as concern accumulates (100 points reaches the end; higher totals are still counted). Without concern, explicit empathetic results move it left. Ordinary or supportive messages never cancel concern points. Owner decisions take precedence. Predictions may be wrong, protected bodies remain hidden, and points are not a diagnosis or a relationship score.",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(headline, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant)
+                Text("${totals.all.points} concern pts", style = MaterialTheme.typography.labelMedium,
+                    color = if (totals.harmfulPoints > 0) harmful else if (totals.cautionPoints > 0) caution else colors.onSurfaceVariant,
+                    modifier = Modifier.testTag("whats-up-conversation-points"))
+            }
+            Canvas(Modifier.fillMaxWidth().height(16.dp).testTag("whats-up-conversation-spectrum")
+                .semantics {
+                    contentDescription = "Recent conversation trend: Empathetic −500, Neutral 0, Harmful +500"
+                    stateDescription = spectrumState
+                    if (position != null) this[ConversationNeedlePosition] = needle.coerceIn(0f, 1f)
+                }) {
+                val left = 8.dp.toPx()
+                val right = (size.width - left).coerceAtLeast(left)
+                val centre = size.height / 2f
+                drawLine(brush = Brush.horizontalGradient(0f to empathy, .5f to colors.outline, .72f to caution, 1f to harmful,
+                    startX = left, endX = right), start = Offset(left, centre), end = Offset(right, centre),
+                    strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+                if (position != null) {
+                    val x = left + (right - left) * needle.coerceIn(0f, 1f)
+                    drawCircle(colors.onSurface, radius = 6.dp.toPx(), center = Offset(x, centre))
+                    drawCircle(colors.surfaceContainerHigh, radius = 3.5.dp.toPx(), center = Offset(x, centre))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Empathetic", color = empathy, style = MaterialTheme.typography.labelSmall)
+                Text("Neutral", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                Text("Harmful", color = harmful, style = MaterialTheme.typography.labelSmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("−500", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(position?.let { (trend.score ?: 0).let { score -> if (score > 0) "+$score" else score.toString() } } ?: "—",
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("+500", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${totals.cloudReviewed}/${totals.retained} AI analysed · ${totals.count(ConversationEvidenceKind.INCONCLUSIVE)} inconclusive",
+                    modifier = Modifier.weight(1f).testTag("whats-up-cloud-meter"),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp),
+                    modifier = Modifier.testTag("whats-up-conversation-details")) {
+                    Text(if (expanded) "Hide details" else "Details")
+                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        if (expanded) "Hide assessment details" else "Show assessment details")
+                }
+            }
+            if (expanded) {
+                Text("Cumulative concern · ${totals.all.points} points", style = MaterialTheme.typography.titleSmall)
+                Text("Last 7 days: ${totals.last7.points} points · ${totals.last7.concerning} concerning messages")
+                Text("Previous 7 days: ${totals.previous7.points} points · ${totals.previous7.concerning} concerning messages")
+                Text("Last 30 days: ${totals.last30.points} points · ${totals.last30.concerning} concerning messages")
+                Text("${totals.reviewed} assessed including on-device · ${totals.count(ConversationEvidenceKind.UNASSESSED)} not analysed")
+                Text("${totals.count(ConversationEvidenceKind.EMPATHETIC)} empathetic · ${totals.count(ConversationEvidenceKind.NEUTRAL)} neutral · " +
+                    "${totals.count(ConversationEvidenceKind.CAUTION)} concern · ${totals.count(ConversationEvidenceKind.HARMFUL)} potential harm")
+                Text("Recent trend: ${trend.recentDecisive}/${trend.recentRetained} decisive AI results in the last seven days. " +
+                    "At least 60% decisive coverage is needed for a recent score. Empathetic cues add −25, ordinary messages zero, and distinct concern families add positive weights up to +150 per message. " +
+                    "The score is bounded to −500…+500; cumulative concern never subtracts supportive messages. Interpretations may be wrong, protected bodies stay hidden, and this is not a diagnosis.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1509,7 +1514,7 @@ private fun MessageBubble(
     val currentSelection by rememberUpdatedState(onSelectForNova)
     val localConcern = localConversationEvidence(row).kind
     val visibleAdvisory = advisory.takeIf { showNovaTag && body != null && revealed == null &&
-        canShowSafe && eligibleLocalHistoryReview(row) }
+        canShowSafe && eligibleMessageAdvisoryDisplay(row) }
     val base = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
     // A saved cloud reassessment supersedes a provisional local color for readable
     // messages. Owner labels and actual protection remain independent and unchanged.
@@ -1614,9 +1619,10 @@ private fun MessageBubble(
                     protected -> "Guardian · Protected"
                     row.ownerLabel == GuardianAssessment.UPSETTING -> "Guardian · Owner marked upsetting"
                     row.ownerLabel == GuardianAssessment.LOW_RISK -> "Guardian · Owner marked low risk"
+                    visibleAdvisory != null -> "Nova AI · ${displayConcern.label}"
                     else -> "Guardian · ${localConcern.label}"
                 }
-                val tagColor = if (protected) colors.onSurfaceVariant else conversationEvidenceColor(localConcern)
+                val tagColor = if (protected) colors.onSurfaceVariant else conversationEvidenceColor(if (visibleAdvisory != null) displayConcern else localConcern)
                 Row(Modifier.testTag("whats-up-nova-tag-${row.id}")
                     .clip(RoundedCornerShape(6.dp)).background(tagColor.copy(alpha = .10f))
                     .clickable { tagExpanded = !tagExpanded }.padding(horizontal = 5.dp, vertical = 2.dp),

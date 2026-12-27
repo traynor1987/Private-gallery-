@@ -829,8 +829,8 @@ class WhatsUpLauncherTest {
             waitForLockScreen()
             unlock()
             selectConversation("Date range fixture")
-            compose.onNodeWithTag("whats-up-nova-settings").performClick()
-            compose.onNodeWithText("Choose analysis range").performClick()
+            compose.onNodeWithTag("whats-up-nova-review-messages").performClick()
+            compose.onNodeWithTag("whats-up-nova-range-menu").performClick()
             compose.onNodeWithText("Custom date range").performClick()
             val open = compose.onNodeWithTag("whats-up-nova-date-range")
             open.performClick()
@@ -872,17 +872,20 @@ class WhatsUpLauncherTest {
                 .performTouchInput { longClick() }
             compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertIsSelected()
             compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-range-menu").performClick()
             compose.onNodeWithText("Custom date range").performClick()
             compose.onNodeWithTag("whats-up-nova-date-range").performClick()
             compose.onNodeWithTag("whats-up-nova-date-picker").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-date-cancel").performClick()
-            compose.onNodeWithText("Choose analysis range").performClick()
+            compose.onNodeWithText("Cancel", substring = false).performClick()
             val question = "What is a kind boundary?"
             compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
             compose.onNodeWithTag("whats-up-nova-review").performClick()
             compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("whats-up-nova-payload").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("whats-up-nova-preview-expand").fetchSemanticsNodes().isNotEmpty()
                 }
+                compose.onNodeWithTag("whats-up-nova-approve").assertIsNotEnabled()
+                compose.onNodeWithTag("whats-up-nova-preview-expand").performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextContains(body, substring = true)
             compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
             val providers = AssistantProviderSelection(context)
@@ -898,8 +901,10 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-nova-input").assertTextContains(question)
                 compose.onNodeWithTag("whats-up-nova-review").performClick()
                 compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("whats-up-nova-payload").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("whats-up-nova-preview-expand").fetchSemanticsNodes().isNotEmpty()
                 }
+                compose.onNodeWithTag("whats-up-nova-approve").assertIsNotEnabled()
+                compose.onNodeWithTag("whats-up-nova-preview-expand").performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextContains(body, substring = true)
                 compose.onNodeWithText("Cancel", substring = false).performClick()
             } finally {
@@ -1145,8 +1150,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
                 compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-history-open"))
                 compose.onNodeWithTag("whats-up-history-open").performClick()
-                compose.onNodeWithTag("whats-up-cloud-wizard").assertIsDisplayed().performClick()
                 compose.onNodeWithTag("whats-up-cloud-review").assertIsDisplayed()
+                compose.onNodeWithText("Automatic", substring = false).performClick()
                 compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag("whats-up-cloud-grant"))
                 compose.onNodeWithTag("whats-up-cloud-grant").assertIsNotEnabled()
                 compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasText("Cloud consent needs a configured remote provider", substring = true))
@@ -1192,6 +1197,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-message-select-gesture-${first.id}", useUnmergedTree = true)
                     .performScrollTo().assertIsDisplayed().performTouchInput { longClick() }
                 compose.onNodeWithTag("whats-up-nova-review").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("whats-up-nova-approve").assertIsNotEnabled()
+                compose.onNodeWithTag("whats-up-nova-preview-expand").performScrollTo().performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                 compose.onNodeWithTag("whats-up-nova-source-dates").assertTextEquals("[E1] $date")
                 compose.onNodeWithTag("whats-up-nova-approve").performClick()
@@ -1463,7 +1470,8 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("Analyse with Nova").performScrollTo().performClick()
             val approve = compose.onNodeWithTag("whats-up-nova-approve")
             val payload = compose.onNodeWithTag("whats-up-nova-payload")
-            approve.performScrollTo().assertIsDisplayed()
+            approve.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            compose.onNodeWithTag("whats-up-nova-preview-expand").performScrollTo().performClick()
             payload.assertTextContains(body, substring = true)
             payload.assertTextContains("without diagnosing anyone", substring = true)
             compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
@@ -1499,7 +1507,9 @@ class WhatsUpLauncherTest {
                     fun review() {
                         val approve = compose.onNodeWithText("Review on this device")
                         approve.performScrollTo().assertIsDisplayed()
-                        compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
+                        compose.onNodeWithTag("whats-up-nova-approve").assertIsNotEnabled()
+                compose.onNodeWithTag("whats-up-nova-preview-expand").performScrollTo().performClick()
+                compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                         compose.onNodeWithText("Send to Nova").assertDoesNotExist()
                         approve.performClick()
                     }

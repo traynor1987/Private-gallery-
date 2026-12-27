@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -345,7 +346,10 @@ private fun FolderListApp(
     onLaunch: () -> Unit,
 ) {
     val label = app.profileLabel?.let { "${app.label} · $it" } ?: app.label
-    val description = if (blocked) "$label, blocked by Sanctuary" else label
+    val badge = if (blocked) null else launcherTileBadge(listOf(app), LocalLauncherUnreadCounts.current,
+        LocalLauncherNotificationBadges.current, LocalLauncherCapturedUnreadMode.current)
+    val description = if (blocked) "$label, blocked by Sanctuary" else
+        if (badge != null) "$label, ${badge.description}" else label
     val size = (60.dp * appearance.iconSize.previewScale)
     Row(
         Modifier.fillMaxWidth().testTag("launcher-folder-app-${app.component}")
@@ -354,7 +358,13 @@ private fun FolderListApp(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LauncherArtworkIcon(app, appearance, Modifier.size(size))
+        BadgedBox(badge = {
+            badge?.let { mark ->
+                val modifier = Modifier.testTag(mark.tag)
+                if (mark.label == null) Badge(modifier, Color(0xFFB51E38), Color.White)
+                else Badge(modifier, Color(0xFFB51E38), Color.White) { Text(mark.label.orEmpty()) }
+            }
+        }) { LauncherArtworkIcon(app, appearance, Modifier.size(size)) }
         if (appearance.labels) Text(label, Modifier.weight(1f).clearAndSetSemantics {},
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (blocked) Icon(Icons.Default.Lock, null)

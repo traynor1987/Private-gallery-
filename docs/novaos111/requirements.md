@@ -19,3 +19,29 @@ Base: released 2.6.7 / 110, `b575b62397ac9aaf5549bfc669a9cc51607d88fe`. Developm
 - Keep existing passing certification evidence as provenance; changed executable surface requires exact-candidate focused tests and normal certification admission before any production release.
 - Freeze one integrated source only once workstream corrections are reviewed and compiled. Unsigned candidate with approved model assets; test-only installation needs separate existing test signing controls. Record exact SHA, artifact digest, results and screenshots; no invented passing evidence.
 - Nova Store Calculator pilot intentionally follows these core fixes, as requested by the owner.
+
+## Integrated development checkpoint (not a release candidate)
+
+- Guardian: new separate opt-in for eligible unflagged low-context incoming captures, never a trust override. Explicit holds, cooling, concealment, sensitive/unsupported text, unverified provenance and paused content remain excluded. Old consent stays narrow. Exact encrypted durable result can finalize an interrupted receipt locally, without a second provider submission. Live Luna configuration, complimentary tokens, quota, ledger and cache remain untouched; upstream/Android live settlement on the owner's real conversation is not yet proven.
+- Conversation: signed recent seven-day trend from distinct assessed behaviours, with a 60% decisive-evidence coverage threshold; cumulative concern remains independent. These provisional design constants need owner acceptance. Compact review uses the exact previewed eligible message IDs and payload size limits; full historical review is a distinct per-capture queue. Message-specific reminder confirmation uses the existing authenticated in-app creation route and Undo.
+- Companion: chat-first input, tools collapsed, authorised on-device memory still limited to 32 exchanges. Home voice entry retained; outside-app input remains typed. Existing protected boundaries and session permissions unchanged. No live chat test.
+- Launcher: seven exact local synthetic Java notification badge policy checks passed. Android badge rendering/notification delivery, music session controls and Fold screenshots remain unverified. Counts are reliable active notification counts, not fabricated unread counts. What’s Up retains its independent unread inventory.
+- Photo sorter: existing admitted model asset pins retained, thumbnail grid and swipe preview use ephemeral memory only. Hidden review remains read-only; transfers preserve current authenticated destination/source checks. Actual model inference and secure transfer acceptance not yet executed.
+- VPN: official provider portal opened using a regular external browser, then Android file picker imports a bounded, validated WireGuard profile atomically. No automated credential capture, VPN lockdown bypass or live provider login test.
+- Intelligence: safe immediate visual card preview replaces blank swipe placeholder; real private data is still loaded only following activation. Performance needs device assessment.
+- Legacy protected-scope failure: released Build 110 [run 52143928537, job 161239044457](https://github.com/traynor1987/Private-gallery-/actions/runs/52143928537/job/161239044457), reports "Unexpected protected backup wiring: .../core/home2/SpacePreferences.kt" at scripts/verify_sanctuary_browser_scope.py line 182. Old Build 99/code 81 baseline is stale; a separate exact-scope security review is required before updating it. No bypass or arbitrary rebaseline included.
+- Legacy Kotlin heap failure: [run 52143928559, job 161239045384](https://github.com/traynor1987/Private-gallery-/actions/runs/52143928559/job/161239045384), compileDebugKotlin Java heap space. Development workflow now explicitly configures 6 GiB Kotlin daemon and one worker; verification outstanding.
+
+### Evidence checklist at integration
+
+- [x] Exact release base and isolated development branch
+- [x] Source implementation for all eight workstreams; focused fixtures authored
+- [x] Local badge-policy harness (7/7)
+- [ ] Independent cross-workstream review and exact compiler/JVM results
+- [ ] Focused Android synthetic acceptance, including original regression inventory
+- [ ] Real untrusted conversation / gateway / encrypted receipt round trip (separate approval for any paid requests)
+- [ ] Real cover and Fold screenshots, photo model execution, notification and VPN device checks
+- [ ] Independent protected-scope correction/review and exact-candidate certification
+- [ ] Frozen unsigned Build 111 package for physical acceptance
+
+Owner-authorised focused synthetic checks can be triggered by an ordinary owner commit to this development-only ledger. No production action is implied.

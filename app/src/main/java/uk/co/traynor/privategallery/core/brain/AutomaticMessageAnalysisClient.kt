@@ -22,6 +22,9 @@ internal data class AutomaticMessageAnalysisScope(
     val maxRequests: Int,
     val maxReservationMicroUsd: Long,
     val allConversations: Boolean = false,
+    // Explicit Build 111 consent: unflagged low-context captures whose previews stay hidden.
+    // Old grants decode false; this never widens protected, held or sensitive sources.
+    val includeUnflaggedLowContext: Boolean = false,
 ) {
     init {
         require(UUID.fromString(id).toString() == id)
@@ -30,6 +33,7 @@ internal data class AutomaticMessageAnalysisScope(
         require(expiresAtMillis > 0 && (conversationIds.isNotEmpty() || allConversations) &&
             conversationIds.all { it.isNotBlank() && it.length <= 256 })
         require(!allConversations || persistentBudgetOnly)
+        require(!includeUnflaggedLowContext || persistentBudgetOnly)
         require(persistentBudgetOnly || (maxRequests in 1..100_000 && maxReservationMicroUsd in 1L..100_000_000L && expiresAtMillis != Long.MAX_VALUE))
     }
     /** Existing finite grants stay finite; only explicit new consent creates this policy. */
@@ -48,9 +52,10 @@ internal data class AutomaticMessageAnalysisScope(
 
     companion object {
         fun persistent(id: String, provider: AssistantProvider, selectionRevision: String,
-            connectionRevision: String, conversationIds: Set<String>, allConversations: Boolean = false) = AutomaticMessageAnalysisScope(
+            connectionRevision: String, conversationIds: Set<String>, allConversations: Boolean = false,
+            includeUnflaggedLowContext: Boolean = false) = AutomaticMessageAnalysisScope(
             id, provider, selectionRevision, connectionRevision, Long.MAX_VALUE, conversationIds.toSet(),
-            Int.MAX_VALUE, Long.MAX_VALUE, allConversations)
+            Int.MAX_VALUE, Long.MAX_VALUE, allConversations, includeUnflaggedLowContext)
     }
 }
 

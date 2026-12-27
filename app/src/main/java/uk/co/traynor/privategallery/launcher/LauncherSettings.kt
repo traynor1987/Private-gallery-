@@ -205,6 +205,12 @@ internal fun LauncherSettings(
                             }
                             if (!protectedBySanctuary) {
                                 val context = LocalContext.current
+                                val notifications = LauncherNotificationBadgePreference.observe(context)
+                                LauncherToggle("App notification badges", notifications) {
+                                    LauncherNotificationBadgePreference.set(context, it)
+                                }
+                                Text("Show app-reported numbers or a dot on Home, dock, folders and App Library. Uses existing Android notification access; protected Guardian messages never contribute a raw badge. Dismissed or disabled notifications stop contributing.",
+                                    style = MaterialTheme.typography.bodySmall)
                                 val badge = LauncherUnreadBadgePreference.observe(context)
                                 LauncherToggle("Unread carrier badge (What’s Up)", badge) {
                                     LauncherUnreadBadgePreference.set(context, it)

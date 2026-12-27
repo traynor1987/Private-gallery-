@@ -75,6 +75,7 @@ import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
 import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
 import uk.co.traynor.privategallery.core.messaging.currentSmsComposeTarget
@@ -1536,6 +1537,17 @@ class GuardianInboxActivity : ComponentActivity() {
                                             canReviewCompanionWhatsUp(it, row, source)
                                         } } == true
                                     },
+                                    scheduleMessageReminder = { row, source, excerpt, draft, automatic, stillSelected ->
+                                        val sourceThread = thread
+                                        if (sourceThread == null) false else {
+                                            fun allowed() = stillSelected() && canReviewCompanionWhatsUp(sourceThread, row, source) &&
+                                                (!automatic || (GuardianCapture.isEnabled(applicationContext) && GuardianNotificationListener.hasAccess(applicationContext)))
+                                            val exact = currentCompanionSuggestion(row, source, sourceThread.stableId, automatic, ::allowed)
+                                            val confirmed = CompanionReminderDraft.confirmed(draft.title, draft.date?.toString().orEmpty(), draft.time?.toString().orEmpty())
+                                            exact?.excerpt() == excerpt && confirmed == draft && allowed() &&
+                                                openCompanionScheduledReminder(this, draft, ::allowed)
+                                        }
+                                    },
                                     onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
                                     prepareNovaExcerpts = { ids -> thread?.let { prepareWhatsUpNova(it, ids) }.orEmpty() },
                                     sendToNova = { request, consent ->
@@ -1952,7 +1964,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 .mapTo(hashSetOf()) { it.stableId }
             if (!current.containsAll(ids)) return@runCatching false
             val granted = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), expected.provider,
-                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids, allConversations)
+                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids, allConversations, includeUnflaggedLowContext = true)
             store.grantMessageAnalysisScope(granted, now.wall) {
                 authorized() && remoteMessageConnection() == connection &&
                     GuardianWhatsUpPause.current(ctx) == pause && store.whatsUpConcealedConversations() == concealed

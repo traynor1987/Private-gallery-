@@ -1,6 +1,14 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.ui.window.PopupProperties
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -60,8 +68,8 @@ internal fun WhatsUpHistoryReviewWizard(
     remote: RemoteMessageReviewActions? = null,
     initialDestination: MessageIntelligenceDestination = MessageIntelligenceDestination.HISTORY,
 ) {
-    var page by remember { mutableStateOf(if (initialDestination == MessageIntelligenceDestination.HISTORY)
-        IntelligenceReviewPage.LOCAL else IntelligenceReviewPage.DASHBOARD) }
+    var page by remember { mutableStateOf(if (remote != null) IntelligenceReviewPage.CLOUD
+        else if (initialDestination == MessageIntelligenceDestination.HISTORY) IntelligenceReviewPage.LOCAL else IntelligenceReviewPage.DASHBOARD) }
     var cloudTarget by remember { mutableStateOf(LocalHistoryScope.ALL) }
     if (page == IntelligenceReviewPage.DASHBOARD) {
         MessageIntelligenceDashboard(entries, canReview, remote, onBack,
@@ -70,11 +78,14 @@ internal fun WhatsUpHistoryReviewWizard(
         return
     }
     if (page == IntelligenceReviewPage.CLOUD && remote != null) {
-        WhatsUpCloudReviewWizard(entries, canReview, remote, cloudTarget) { page = IntelligenceReviewPage.DASHBOARD }
+        WhatsUpCloudReviewWizard(entries, canReview, remote, cloudTarget,
+            startOnHistory = initialDestination == MessageIntelligenceDestination.HISTORY,
+            onBack = onBack, showLocal = { page = IntelligenceReviewPage.LOCAL })
         return
     }
     fun backFromLocal() {
-        if (initialDestination == MessageIntelligenceDestination.HISTORY) onBack() else page = IntelligenceReviewPage.DASHBOARD
+        if (remote != null) page = IntelligenceReviewPage.CLOUD
+        else if (initialDestination == MessageIntelligenceDestination.HISTORY) onBack() else page = IntelligenceReviewPage.DASHBOARD
     }
     val jobScope = rememberCoroutineScope()
     var selectedScope by remember { mutableStateOf(LocalHistoryScope.ALL) }
@@ -276,7 +287,8 @@ private fun budgetMoney(microUsd: Long?): String = microUsd?.let {
 private fun MessageIntelligenceCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(18.dp), color = if (colors.surface.luminance() < .35f)
-        Color(0xFF151F36) else colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Color(0xFF152530) else colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()
@@ -406,23 +418,89 @@ private fun MessageIntelligenceDashboard(
         }) { Text("Turn off") } }, dismissButton = { TextButton(onClick = { revokeDialog = false }) { Text("Cancel") } })
 }
 
+private enum class CloudReviewTab { AUTOMATIC, HISTORY }
+
+internal fun cloudHistoryRangePlan(plan: HistoryReviewPlan, entries: List<WhatsUpConversationEntry>,
+    range: NovaAnalysisRange, today: LocalDate, zone: ZoneId, from: LocalDate?, to: LocalDate?): HistoryReviewPlan {
+    if (range == NovaAnalysisRange.ALL) return plan
+    val ids = range.rows(entries.flatMap { it.messages }.distinctBy { it.id }, emptySet(), today, zone, from, to).mapTo(hashSetOf()) { it.id }
+    return HistoryReviewPlan(plan.statusById.filterKeys { it in ids })
+}
+
+@Composable
+private fun <T> IntelligenceDropdown(value: T, choices: List<T>, label: (T) -> String,
+    enabled: Boolean, tag: String, change: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { open = true }, enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag(tag)) {
+            Text(label(value), Modifier.weight(1f))
+            Icon(Icons.Outlined.ExpandMore, "Choose")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false },
+            properties = PopupProperties(focusable = false)) {
+            choices.forEach { item -> DropdownMenuItem(text = { Text(label(item)) }, onClick = {
+                open = false; change(item)
+            }) }
+        }
+    }
+}
+
+@Composable
+private fun IntelligenceScopeChoices(entries: List<WhatsUpConversationEntry>, target: LocalHistoryScope,
+    selected: Set<String>, enabled: Boolean, change: (Set<String>) -> Unit) {
+    if (target == LocalHistoryScope.SERVICES) {
+        entries.mapNotNull { it.captureAccount }.distinct().forEach { account ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(account in selected, enabled = enabled, onCheckedChange = { change(if (it) selected + account else selected - account) })
+                Text(when (account) { "MAIN_WHATSAPP" -> "WhatsApp"; "DUAL_MESSENGER" -> "WhatsApp FE"; "MESSENGER" -> "Messenger"; else -> account })
+            }
+        }
+    } else if (target == LocalHistoryScope.CONVERSATIONS) {
+        // Independent selection list has a bounded viewport on the cover display.
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+            items(entries, key = { it.stableId }) { entry ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(entry.stableId in selected, enabled = enabled,
+                        onCheckedChange = { change(if (it) selected + entry.stableId else selected - entry.stableId) })
+                    Text(entry.title, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun WhatsUpCloudReviewWizard(
     entries: List<WhatsUpConversationEntry>,
     canReview: () -> Boolean,
     remote: RemoteMessageReviewActions,
     initialTarget: LocalHistoryScope,
+    startOnHistory: Boolean,
     onBack: () -> Unit,
+    showLocal: () -> Unit,
 ) {
     val coroutine = rememberCoroutineScope()
     val latestCanReview by rememberUpdatedState(canReview)
     val latestRemote by rememberUpdatedState(remote)
+    val colors = MaterialTheme.colorScheme
+    var tab by remember { mutableStateOf(if (startOnHistory) CloudReviewTab.HISTORY else CloudReviewTab.AUTOMATIC) }
     var current by remember { mutableStateOf<RemoteMessageReviewStatus?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    var budget by remember { mutableStateOf<RemoteMessageReviewBudget?>(null) }
+    var checkingBudget by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf(false) }
-    var targeted by remember { mutableStateOf(initialTarget) }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
+    // Draft selection is NOT the saved grant. History has its own independent selection.
+    var grantTarget by remember { mutableStateOf(initialTarget) }
+    var grantSelected by remember { mutableStateOf(emptySet<String>()) }
+    var grantFuture by remember { mutableStateOf(false) }
     var grantConsent by remember { mutableStateOf<RemoteGrantSelection?>(null) }
+    var historyTarget by remember { mutableStateOf(initialTarget) }
+    var historySelected by remember { mutableStateOf(emptySet<String>()) }
+    var historyRange by remember { mutableStateOf(NovaAnalysisRange.ALL) }
+    var historyFrom by remember { mutableStateOf<LocalDate?>(null) }
+    var historyTo by remember { mutableStateOf<LocalDate?>(null) }
+    var datePickerOpen by remember { mutableStateOf(false) }
     var historyConsent by remember { mutableStateOf<RemoteHistorySelection?>(null) }
     var includeProtected by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf<HistoryReviewPlan?>(null) }
@@ -436,33 +514,57 @@ private fun WhatsUpCloudReviewWizard(
     var unavailable by remember { mutableIntStateOf(0) }
     var unconfirmed by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var grantDetails by remember { mutableStateOf(false) }
+    var budgetDetails by remember { mutableStateOf(false) }
+    var eligibilityDetails by remember { mutableStateOf(false) }
+    var historyDetails by remember { mutableStateOf(false) }
     val running = run != null
     val busy = updating || running
     val activeScope = current?.scope?.takeIf { current?.active == true }
     val choice = current?.choice
-    val selectedEntries = entries.filter { entry -> when (targeted) {
+    fun targets(target: LocalHistoryScope, selected: Set<String>) = entries.filter { entry -> when (target) {
         LocalHistoryScope.ALL -> true
         LocalHistoryScope.SERVICES -> entry.captureAccount?.let { it in selected } == true
         LocalHistoryScope.CONVERSATIONS -> entry.stableId in selected
-    } }
-    val grantTargets = selectedEntries.mapTo(linkedSetOf()) { it.stableId }
+    } }.mapTo(linkedSetOf()) { it.stableId }
+    val grantTargets = targets(grantTarget, grantSelected)
+    val allFuture = grantTarget == LocalHistoryScope.ALL && grantFuture
+    val historyTargetsByConversation = targets(historyTarget, historySelected)
     val historyTargets = plan?.pending.orEmpty()
-    val grantConfirmed = grantConsent?.matches(choice, grantTargets, targeted == LocalHistoryScope.ALL) == true
+    val grantConfirmed = grantConsent?.matches(choice, grantTargets, allFuture) == true
     val historyConfirmed = historyConsent?.includesProtected == includeProtected &&
         historyConsent?.matches(activeScope?.id, historyTargets, queue) == true
 
     suspend fun refresh() {
-        current = latestRemote.status()
+        current = latestRemote.status().takeIf { latestCanReview() }
         loaded = true
     }
-    LaunchedEffect(Unit) { refresh() }
-    LaunchedEffect(activeScope?.id, grantTargets, targeted, includeProtected, planRefresh) {
+    suspend fun refreshBudget() {
+        budget = null
+        val expected = current?.choice ?: return
+        val read = latestRemote.budget ?: return
+        if (current?.configured != true || !latestCanReview()) return
+        checkingBudget = true
+        try { budget = read(expected) { latestCanReview() }?.takeIf { latestCanReview() && current?.choice == expected } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { budget = null }
+        finally { checkingBudget = false }
+    }
+    LaunchedEffect(Unit) { refresh(); refreshBudget() }
+    LaunchedEffect(activeScope?.id, historyTargetsByConversation, historyTarget, includeProtected,
+        historyRange, historyFrom, historyTo, planRefresh) {
         if (running) return@LaunchedEffect
         plan = null
         val scope = activeScope ?: return@LaunchedEffect
+        if (historyRange == NovaAnalysisRange.CUSTOM &&
+            !NovaCapturedDateRangePolicy.valid(historyFrom, historyTo, LocalDate.now())) return@LaunchedEffect
         planLoading = true
         try {
-            plan = latestRemote.plan(scope, grantTargets, targeted == LocalHistoryScope.ALL, includeProtected) { latestCanReview() }
+            val exact = latestRemote.plan(scope, historyTargetsByConversation,
+                historyTarget == LocalHistoryScope.ALL, includeProtected) { latestCanReview() }
+            if (latestCanReview() && activeScope?.id == scope.id) plan = exact?.let {
+                cloudHistoryRangePlan(it, entries, historyRange, LocalDate.now(), ZoneId.systemDefault(), historyFrom, historyTo)
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { plan = null }
         finally { planLoading = false }
@@ -473,14 +575,14 @@ private fun WhatsUpCloudReviewWizard(
         refresh()
     }
     DisposableEffect(Unit) { onDispose { run?.set(false) } }
-    BackHandler { run?.set(false); onBack() }
+    BackHandler { if (datePickerOpen) datePickerOpen = false else { run?.set(false); onBack() } }
 
-    fun resetSelection() {
-        grantConsent = null
+    fun resetHistorySelection() {
         historyConsent = null
         plan = null
         queue = emptyList()
         total = 0
+        saved = 0; skipped = 0; unavailable = 0; unconfirmed = 0
         notice = null
     }
 
@@ -490,21 +592,19 @@ private fun WhatsUpCloudReviewWizard(
         if (queue.isEmpty()) {
             queue = historyConsent?.captures.orEmpty()
             total = queue.size
-            saved = 0
-            skipped = 0
-            unavailable = 0
-            unconfirmed = 0
+            saved = 0; skipped = 0; unavailable = 0; unconfirmed = 0
         }
         if (queue.isEmpty()) return
         val lease = AtomicBoolean(true)
+        val approvedProtected = historyConsent?.includesProtected == true
         run = lease
         notice = null
         coroutine.launch {
             try {
                 var consecutiveUnconfirmed = 0
                 while (queue.isNotEmpty() && lease.get() && latestCanReview()) {
-                    // Each request is separately rechecked, claimed once, and persisted.
-                    val result = latestRemote.review(scope, queue.first(), historyConsent?.includesProtected == true) { lease.get() && latestCanReview() }
+                    // Existing dispatcher rechecks every ID, claims it exactly once and persists.
+                    val result = latestRemote.review(scope, queue.first(), approvedProtected) { lease.get() && latestCanReview() }
                     val outcome = result.outcome
                     when (outcome) {
                         ScopedMessageDispatchOutcome.SAVED -> saved++
@@ -520,7 +620,8 @@ private fun WhatsUpCloudReviewWizard(
                         break
                     }
                 }
-                if (queue.isEmpty() && notice == null) notice = if (skipped + unconfirmed == 0) "Eligible historical queue completed." else "Eligible queue checked with $skipped skipped and $unconfirmed unconfirmed. Review the refreshed inventory; no unconfirmed charge is retried."
+                if (queue.isEmpty() && notice == null) notice = if (skipped + unconfirmed == 0) "Eligible historical queue completed."
+                    else "Eligible queue checked: $skipped skipped · $unconfirmed unconfirmed. Claimed requests are not retried."
                 else if (notice == null) notice = "Paused. Saved results and spent reservations are retained."
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { notice = "Historical review unavailable. Check your connection." }
@@ -528,164 +629,236 @@ private fun WhatsUpCloudReviewWizard(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp).testTag("whats-up-cloud-review"),
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("whats-up-cloud-review"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Message Intelligence", style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f))
-            TextButton(onClick = { run?.set(false); onBack() }) { Text("Back") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { run?.set(false); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            Column(Modifier.weight(1f)) {
+                Text("Message Intelligence", style = MaterialTheme.typography.titleLarge)
+                Text(choice?.provider?.title ?: if (loaded) "Provider unavailable" else "Checking provider…",
+                    color = if (current?.configured == true) colors.primary else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium)
+            }
         }
-        LazyColumn(Modifier.weight(1f).testTag("whats-up-cloud-review-list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                Text("Automatic analysis", style = MaterialTheme.typography.titleMedium)
-                Text(when {
-                    !loaded -> "Checking saved consent…"
-                    current == null -> "Consent is unavailable. Unlock and reopen to check."
-                    activeScope?.allConversations == true -> "Automatic analysis on for all eligible current and future conversations until consent or access changes."
-                    activeScope?.persistentBudgetOnly == true -> "Automatic consent saved for ${activeScope.conversationIds.size} conversations until you revoke it or provider/capture access changes."
-                    activeScope != null -> "Older limited consent expires ${DateFormat.getDateTimeInstance().format(Date(activeScope.expiresAtMillis))}. Replace consent to use your configured spending cap only."
-                    current?.scope != null -> "Inactive: provider/capture access changed or older limited consent expired."
-                    else -> "Off. Earlier permissions do not cover conversation context. Review and confirm below to turn on automatic analysis."
-                }, Modifier.testTag("whats-up-cloud-consent-status"))
-                if (current?.scope != null) OutlinedButton(enabled = !busy && canReview(), onClick = {
-                    updating = true
-                    coroutine.launch {
-                        try {
-                            notice = if (latestRemote.revoke()) "Automatic scope revoked; saved results and prior reservations retained."
-                                else "Could not revoke. Reopen settings and try again."
-                            queue = emptyList()
-                            total = 0
-                            historyConsent = null
-                            grantConsent = null
-                            refresh()
-                        } finally { updating = false }
-                    }
-                }, modifier = Modifier.testTag("whats-up-cloud-revoke")) { Text("Revoke cloud consent") }
-                Text("Provider: ${choice?.provider?.title ?: "Unavailable"}")
-                choice?.let { Text("Data recipients: ${it.provider.dataRecipients}.") }
-                if (current?.configured != true) Text("Cloud consent needs a configured remote provider with permission to review, an authenticated private reader, and active capture access. Remote submission is unavailable in test edition.")
-                Text("Automatic analysis covers eligible future captures in the approved scope, with up to three eligible messages captured after consent as context. History requires separate consent. Protected, concealed, paused and sensitive messages are excluded.")
-                var details by remember { mutableStateOf(false) }
-                TextButton(onClick = { details = !details }) { Text(if (details) "Hide consent details" else "How consent and spending work") }
-                if (details) {
-                    Text("All-conversation consent includes future eligible conversations; a restricted selection covers only the approved existing conversations. While locked, eligible captures may wait in the encrypted local queue; remote analysis resumes only when unlocked and connected. Source capture or retention changes revoke consent. AI interpretations may be wrong; protection decisions stay unchanged.")
-                    Text("No NovaOS request quota or consent expiry for new grants. The gateway verifies and enforces your configured monetary budget before every request. Actual provider billing is not independently verified. If the gateway cannot confirm budget-only operation, nothing is sent. Revocation cannot recall data already sent.")
-                }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(CloudReviewTab.AUTOMATIC to "Automatic", CloudReviewTab.HISTORY to "History").forEach { (value, title) ->
+                val tabModifier = Modifier.weight(1f).testTag(
+                    if (value == CloudReviewTab.AUTOMATIC) "whats-up-intelligence-tab-automatic" else "whats-up-intelligence-tab-history")
+                if (tab == value) Button(onClick = {}, modifier = tabModifier) { Text(title) }
+                else OutlinedButton(onClick = { tab = value }, enabled = !busy, modifier = tabModifier) { Text(title) }
             }
-            items(LocalHistoryScope.entries) { option ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = targeted == option, enabled = !busy, onClick = {
-                        targeted = option; selected = emptySet(); resetSelection()
-                    })
-                    Text(when (option) {
-                        LocalHistoryScope.ALL -> "All listed conversations"
-                        LocalHistoryScope.SERVICES -> "Specific messaging services"
-                        LocalHistoryScope.CONVERSATIONS -> "Specific conversations"
-                    })
+        }
+        if (datePickerOpen) {
+            NovaCapturedDatePicker(historyFrom, historyTo, onApply = { from, to ->
+                if (latestCanReview() && NovaCapturedDateRangePolicy.valid(from, to, LocalDate.now())) {
+                    historyFrom = from; historyTo = to; resetHistorySelection()
                 }
-            }
-            if (targeted == LocalHistoryScope.SERVICES) {
-                items(entries.mapNotNull { it.captureAccount }.distinct()) { account ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(account in selected, enabled = !busy, onCheckedChange = {
-                            selected = if (it) selected + account else selected - account
-                            resetSelection()
-                        })
-                        Text(when (account) {
-                            "MAIN_WHATSAPP" -> "WhatsApp"
-                            "DUAL_MESSENGER" -> "WhatsApp FE"
-                            "MESSENGER" -> "Messenger"
-                            else -> account
-                        })
-                    }
-                }
-            } else if (targeted == LocalHistoryScope.CONVERSATIONS) {
-                items(entries, key = { it.stableId }) { entry ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(entry.stableId in selected, enabled = !busy, onCheckedChange = {
-                            selected = if (it) selected + entry.stableId else selected - entry.stableId
-                            resetSelection()
-                        })
-                        Text(entry.title)
-                    }
-                }
-            }
-            item {
-                Text("${grantTargets.size} selected conversations", Modifier.testTag("whats-up-cloud-target-count"))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(grantConfirmed, enabled = !busy, onCheckedChange = { checked ->
-                        grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet(), targeted == LocalHistoryScope.ALL) }
-                    },
-                        modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
-                    Text(if (targeted == LocalHistoryScope.ALL) "I allow my provider to analyse eligible new messages from all authorised current and future conversations, with up to three earlier eligible messages from the same conversation captured after consent, within my spending cap until I revoke consent." else "I allow my provider to analyse eligible new messages in the selected conversations, with up to three earlier eligible messages from the same conversation captured after consent, within my spending cap until I revoke consent.")
-                }
-                Button(enabled = !busy && canReview() && grantConfirmed && current?.configured == true && (grantTargets.isNotEmpty() || targeted == LocalHistoryScope.ALL),
-                    onClick = {
-                        val expected = choice ?: return@Button
-                        val ids = grantTargets.toSet()
-                        val all = targeted == LocalHistoryScope.ALL
-                        val lease = AtomicBoolean(true)
-                        updating = true
-                        coroutine.launch {
-                            try {
-                                notice = if (latestRemote.grant(expected, ids, all) { lease.get() && latestCanReview() })
-                                    "Cloud scope saved. Eligible new captures may now be submitted."
-                                else "Consent could not be saved; provider or access may have changed."
-                                grantConsent = null
-                                historyConsent = null
-                                queue = emptyList()
-                                total = 0
-                                refresh()
-                            } finally { lease.set(false); updating = false }
+                datePickerOpen = false
+            }, onCancel = { datePickerOpen = false })
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f).testTag("whats-up-cloud-review-list"),
+            verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            if (tab == CloudReviewTab.AUTOMATIC) {
+                item {
+                    MessageIntelligenceCard(if (activeScope != null) "Consent active" else "Automatic analysis") {
+                        Text(when {
+                            !loaded -> "Checking saved consent…"
+                            current == null -> "Consent unavailable. Unlock and reopen."
+                            activeScope?.allConversations == true -> "All authorised current and future conversations"
+                            activeScope != null -> "${activeScope.conversationIds.size} authorised conversations"
+                            current?.scope != null -> "Inactive · access or provider changed"
+                            else -> "Off · explicit consent required"
+                        }, Modifier.testTag("whats-up-cloud-consent-status"), style = MaterialTheme.typography.bodyMedium)
+                        if (activeScope != null && !activeScope.includeUnflaggedLowContext) {
+                            Text("Earlier consent excludes unflagged messages hidden from previews. Save fresh consent to expand coverage.",
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
-                    }, modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-grant")) {
-                    Text(if (current?.scope != null) "Replace cloud consent" else "Grant automatic cloud consent")
+                        if (current?.scope != null) OutlinedButton(enabled = !busy && canReview(), onClick = {
+                            updating = true
+                            coroutine.launch {
+                                try {
+                                    notice = if (latestRemote.revoke()) "Consent revoked. Saved results and reservations retained."
+                                        else "Could not revoke. Reopen settings and try again."
+                                    resetHistorySelection(); grantConsent = null; refresh()
+                                } finally { updating = false }
+                            }
+                        }, modifier = Modifier.testTag("whats-up-cloud-revoke")) { Text("Revoke") }
+                    }
                 }
-                HorizontalDivider()
-                Text("Historical cloud review", style = MaterialTheme.typography.titleMedium)
-                Text("Review previous captured messages only on request and within the same saved conversation scope and configured spending cap. Granting automatic consent does not send history.")
-                Text(when {
-                    activeScope == null -> "Grant cloud consent to inspect eligibility without submitting data."
-                    planLoading -> "Checking retained archive eligibility…"
-                    plan == null -> "Eligibility unavailable. Recheck privacy, source access and provider."
-                    else -> "${plan!!.statusById.size} retained captures · ${historyTargets.size} ready to submit."
-                })
-                plan?.counts?.filterKeys { it != HistoryCaptureStatus.READY }?.forEach { (reason, count) ->
-                    Text("$count · ${reason.label}", style = MaterialTheme.typography.labelSmall)
+                item {
+                    MessageIntelligenceCard("Analysis scope") {
+                        IntelligenceDropdown(grantTarget, LocalHistoryScope.entries, { target -> when (target) {
+                            LocalHistoryScope.ALL -> "All conversations"
+                            LocalHistoryScope.SERVICES -> "Specific messaging services"
+                            LocalHistoryScope.CONVERSATIONS -> "Specific conversations"
+                        } }, !busy, "whats-up-cloud-draft-scope") {
+                            grantTarget = it; grantSelected = emptySet(); grantFuture = false; grantConsent = null
+                        }
+                        IntelligenceScopeChoices(entries, grantTarget, grantSelected, !busy) { grantSelected = it; grantConsent = null }
+                        Text("${grantTargets.size} selected · draft, not saved consent", Modifier.testTag("whats-up-cloud-target-count"),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        if (grantTarget == LocalHistoryScope.ALL) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Current + future conversations", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(grantFuture, enabled = !busy, onCheckedChange = { grantFuture = it; grantConsent = null },
+                                modifier = Modifier.testTag("whats-up-cloud-grant-future"))
+                        }
+                        HorizontalDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(grantConfirmed, enabled = !busy && current?.configured == true, onCheckedChange = { checked ->
+                                grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet(), allFuture) }
+                            }, modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
+                            Column {
+                                Text("Allow eligible new messages and up to 3 earlier messages as context", style = MaterialTheme.typography.bodyMedium)
+                                Text("Includes eligible unflagged low-context messages hidden from previews. Held, protected, concealed, paused and sensitive messages excluded.",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        TextButton(onClick = { grantDetails = !grantDetails }) { Text(if (grantDetails) "Hide full consent details" else "Full consent & data sharing details") }
+                        if (grantDetails) {
+                            Text("Send eligible new messages to ${choice?.provider?.dataRecipients ?: "the selected provider"} in the saved scope, including up to three earlier eligible captures after consent. " +
+                                "Only the selected scope is authorised; all future conversations require the explicit switch. Historical review needs separate consent. " +
+                                "The encrypted queue can wait while locked; submission resumes only when unlocked and connected. Consent persists until revoked or provider/capture access changes. " +
+                                "The gateway checks the configured spending ceiling on every request; no NovaOS request quota. Cached results and previous reservations remain after revocation. " +
+                                "Revocation cannot recall data already sent. AI interpretations may be wrong; protection decisions stay unchanged.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (current?.configured != true) Text("Cloud consent needs a configured remote provider with permission to review, an authenticated private reader and capture access. Test Edition cannot submit.",
+                            style = MaterialTheme.typography.bodySmall)
+                        Text("Shares only the authorised scope with ${choice?.provider?.dataRecipients ?: "selected provider"} within your spending cap until revoke.", style = MaterialTheme.typography.labelSmall)
+                        Button(enabled = !busy && canReview() && grantConfirmed && current?.configured == true && (grantTargets.isNotEmpty() || allFuture),
+                            onClick = {
+                                val expected = choice ?: return@Button
+                                val ids = grantTargets.toSet()
+                                val all = allFuture
+                                val lease = AtomicBoolean(true)
+                                updating = true
+                                coroutine.launch {
+                                    try {
+                                        notice = if (latestRemote.grant(expected, ids, all) { lease.get() && latestCanReview() })
+                                            "Cloud scope saved. Eligible new captures may now be submitted."
+                                        else "Consent could not be saved; provider or access may have changed."
+                                        grantConsent = null; resetHistorySelection(); refresh()
+                                    } finally { lease.set(false); updating = false }
+                                }
+                            }, modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-grant")) { Text("Save consent") }
+                    }
                 }
-                OutlinedButton(enabled = !busy && activeScope != null, onClick = { planRefresh++ }) { Text("Refresh eligibility") }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(includeProtected, enabled = !busy && queue.isEmpty(), onCheckedChange = {
-                        includeProtected = it; historyConsent = null; plan = null
-                    }, modifier = Modifier.testTag("whats-up-cloud-protected-history-consent"))
-                    Text("Separately allow the selected provider to analyse otherwise hidden captures that are not held, cooling, concealed, paused, incomplete or sensitive. This does not reveal, release or change protection.")
+            } else {
+                item {
+                    MessageIntelligenceCard("Historical review") {
+                        Text(if (plan == null) "${entries.sumOf { it.count }} listed" else "${plan!!.statusById.size} retained",
+                            style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("whats-up-intelligence-retained"))
+                        if (activeScope == null) Text("Save provider consent in Automatic first. No messages submitted.", style = MaterialTheme.typography.bodySmall)
+                        else if (planLoading) Text("Checking retained archive…", style = MaterialTheme.typography.bodySmall)
+                        else if (plan == null) Text("Eligibility unavailable. Refresh and check access.", style = MaterialTheme.typography.bodySmall)
+                        val counts = plan?.counts
+                        if (counts != null) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column { Text((counts[HistoryCaptureStatus.READY] ?: 0).toString(), style = MaterialTheme.typography.titleMedium); Text("Ready") }
+                                Column { Text((counts[HistoryCaptureStatus.SAVED] ?: 0).toString(), style = MaterialTheme.typography.titleMedium); Text("Analysed") }
+                                Column { Text((counts[HistoryCaptureStatus.OUTSIDE_SCOPE] ?: 0).toString(), style = MaterialTheme.typography.titleMedium); Text("Outside consent") }
+                            }
+                            TextButton(onClick = { eligibilityDetails = !eligibilityDetails }) { Text(if (eligibilityDetails) "Hide eligibility details" else "Eligibility details") }
+                            if (eligibilityDetails) counts.filterKeys { it != HistoryCaptureStatus.READY }.forEach { (reason, count) ->
+                                Text("$count · ${reason.label}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(historyConfirmed, enabled = !busy && activeScope != null && plan != null, onCheckedChange = { checked ->
-                        historyConsent = activeScope?.takeIf { checked }?.let { RemoteHistorySelection(it.id, historyTargets.toList(), includeProtected) }
-                    },
-                        modifier = Modifier.testTag("whats-up-cloud-history-consent"))
-                    Text("I allow the exact eligible previous captures shown above to be assessed within my spending cap. Up to three authorised earlier messages in the same conversation may be used as context, including already reviewed messages. Saved and claimed captures are not separately charged again.")
+                item {
+                    MessageIntelligenceCard("Review scope") {
+                        val adjustable = !busy && queue.isEmpty()
+                        IntelligenceDropdown(historyTarget, LocalHistoryScope.entries, { target -> when (target) {
+                            LocalHistoryScope.ALL -> "All authorised conversations"
+                            LocalHistoryScope.SERVICES -> "Specific messaging services"
+                            LocalHistoryScope.CONVERSATIONS -> "Specific conversations"
+                        } }, adjustable, "whats-up-history-scope") {
+                            historyTarget = it; historySelected = emptySet(); resetHistorySelection()
+                        }
+                        IntelligenceScopeChoices(entries, historyTarget, historySelected, adjustable) { historySelected = it; resetHistorySelection() }
+                        IntelligenceDropdown(historyRange, NovaAnalysisRange.entries.filter { it != NovaAnalysisRange.RECENT && it != NovaAnalysisRange.SELECTED },
+                            { it.label }, adjustable, "whats-up-history-range") { historyRange = it; resetHistorySelection() }
+                        if (historyRange == NovaAnalysisRange.CUSTOM) OutlinedButton(onClick = { datePickerOpen = true }, enabled = adjustable) {
+                            Text(if (historyFrom == null || historyTo == null) "Choose dates"
+                                else "${NovaCapturedDateRangePolicy.label(historyFrom)} – ${NovaCapturedDateRangePolicy.label(historyTo)}")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Refresh eligibility", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                            IconButton(enabled = !busy && activeScope != null, onClick = { planRefresh++ }) { Icon(Icons.Outlined.Refresh, "Refresh eligibility") }
+                        }
+                        HorizontalDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(includeProtected, enabled = adjustable, onCheckedChange = { includeProtected = it; resetHistorySelection() },
+                                modifier = Modifier.testTag("whats-up-cloud-protected-history-consent"))
+                            Column {
+                                Text("Include eligible hidden captures", style = MaterialTheme.typography.bodyMedium)
+                                Text("Held, cooling, concealed, paused, incomplete and sensitive messages remain excluded.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(historyConfirmed, enabled = adjustable && activeScope != null && plan != null,
+                                onCheckedChange = { checked ->
+                                    historyConsent = activeScope?.takeIf { checked }?.let { RemoteHistorySelection(it.id, historyTargets.toList(), includeProtected) }
+                                }, modifier = Modifier.testTag("whats-up-cloud-history-consent"))
+                            Column {
+                                Text("Allow this selected history to be analysed within my spending cap", style = MaterialTheme.typography.bodyMedium)
+                                Text("Up to 3 earlier authorised messages may be included. Recipient: ${choice?.provider?.dataRecipients ?: "selected provider"}.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        TextButton(onClick = { historyDetails = !historyDetails }) { Text(if (historyDetails) "Hide exact scope & data sharing" else "Review exact scope & data sharing") }
+                        if (historyDetails) Text("${historyTargets.size} eligible captures currently in selection. " +
+                            "Send only the exact authorised captures to ${choice?.provider?.dataRecipients ?: "selected provider"}, with up to three earlier authorised messages in that conversation as context, including already reviewed messages. " +
+                            "History never changes a hold or reveals a protected body. Already saved and claimed captures are not separately charged again. " +
+                            "Budget checked before every dispatch. Paused/unconfirmed outcomes are preserved; no automatic repeat of a claimed capture.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (running) OutlinedButton(onClick = { run?.set(false) }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
+                        else Button(enabled = !busy && canReview() && activeScope != null && historyConfirmed && (queue.isNotEmpty() || historyTargets.isNotEmpty()),
+                            onClick = ::startHistory, modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-history-start")) {
+                            Text(if (queue.isNotEmpty()) "Resume analysis" else "Analyse eligible messages")
+                        }
+                        if (total > 0) {
+                            val processed = (total - queue.size).coerceIn(0, total)
+                            Text("$processed of $total checked · $saved saved · $skipped skipped · $unavailable unavailable · $unconfirmed unconfirmed",
+                                Modifier.testTag("whats-up-cloud-history-progress"), style = MaterialTheme.typography.bodySmall)
+                            LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+                        }
+                        if (!running && queue.isNotEmpty()) TextButton(onClick = { resetHistorySelection(); planRefresh++ }) { Text("Discard remaining selection") }
+                        if (historyTargets.isEmpty() && queue.isEmpty() && plan != null) Text("No eligible messages in current scope", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = showLocal, enabled = !busy) { Text("Review on this device · no API charge") }
+                    }
                 }
-                if (running) OutlinedButton(onClick = { run?.set(false) }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
-                else Button(enabled = !busy && canReview() && activeScope != null && historyConfirmed &&
-                    (queue.isNotEmpty() || historyTargets.isNotEmpty()), onClick = ::startHistory,
-                    modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-history-start")) {
-                    Text(if (queue.isNotEmpty()) "Resume analysis" else if (targeted == LocalHistoryScope.ALL) "Analyse all messages" else "Analyse selected messages")
-                }
-                if (total > 0) {
-                    // A temporarily unavailable capture stays in the queue; retrying it must not advance progress.
-                    val processed = (total - queue.size).coerceIn(0, total)
-                    Text("$processed of $total checked • $saved saved • $skipped skipped • $unavailable unavailable • $unconfirmed unconfirmed",
-                        Modifier.testTag("whats-up-cloud-history-progress"))
-                    LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                }
-                notice?.let { Text(it, Modifier.testTag("whats-up-cloud-status")) }
             }
+            item {
+                MessageIntelligenceCard("Provider & spending") {
+                    val server = budget?.status
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(when {
+                            checkingBudget -> "Checking budget…"
+                            server?.hasBudget == true -> "${budgetMoney(server.monthlyLimit)} spending ceiling"
+                            else -> "Spending ceiling unavailable"
+                        }, modifier = Modifier.weight(1f).testTag("whats-up-spending-ceiling"), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { budgetDetails = !budgetDetails }) { Text(if (budgetDetails) "Hide details" else "View details") }
+                    }
+                    if (budgetDetails) {
+                        Text(choice?.provider?.title ?: "Provider unavailable")
+                        choice?.let { Text("Data recipients: ${it.provider.dataRecipients}", style = MaterialTheme.typography.bodySmall) }
+                        if (server?.hasBudget == true) {
+                            Text("Remaining monthly room: ${budgetMoney(server.monthlyRemaining)}")
+                            Text("Reserved or uncertain exposure: ${budgetMoney(server.monthlyExposure)}")
+                            Text(if (budget?.moneyOnly == true && server.canAnalyzeMoneyOnly) "Budget permits eligible requests, subject to server checks." else "Budget-only analysis unavailable or paused.")
+                            budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}", style = MaterialTheme.typography.labelSmall) }
+                        }
+                        Text("Server ledger, not confirmed provider billing. Status checks send no messages. Monthly maximum (UTC).", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { if (latestCanReview()) coroutine.launch { refresh(); refreshBudget() } },
+                            enabled = !checkingBudget && latestRemote.budget != null && canReview()) { Text("Check spending status") }
+                    }
+                }
+            }
+            notice?.let { item { Text(it, Modifier.testTag("whats-up-cloud-status"), style = MaterialTheme.typography.bodySmall) } }
         }
     }
 }
-
 
 internal data class HistoryDispatchDecision(val advance: Boolean, val pause: Boolean, val consecutiveUnconfirmed: Int)
 internal fun historyDispatchDecision(outcome: ScopedMessageDispatchOutcome, consecutiveUnconfirmed: Int, pauseForProvider: Boolean): HistoryDispatchDecision {

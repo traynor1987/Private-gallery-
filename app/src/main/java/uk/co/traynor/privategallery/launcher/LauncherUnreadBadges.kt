@@ -107,7 +107,7 @@ internal object LauncherCapturedUnreadBadgePreference {
     }
 }
 
-private fun capturedBadgeDisplayAllowed(context: Context): Boolean = runCatching {
+internal fun capturedBadgeDisplayAllowed(context: Context): Boolean = runCatching {
     val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return@runCatching false
     context.getSystemService(PowerManager::class.java)?.isInteractive == true &&
         !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked &&

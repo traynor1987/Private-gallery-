@@ -62,23 +62,28 @@ class RemoteMessageWizard108UiTest {
                         }))
             }
         }
-        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
         fun reveal(tag: String): SemanticsNodeInteraction {
             compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
             return compose.onNodeWithTag(tag).performScrollTo()
         }
-        reveal("whats-up-cloud-grant").assertIsNotEnabled()
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.onNodeWithTag("whats-up-intelligence-tab-automatic").performClick()
+        reveal("whats-up-cloud-grant").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(0, grantCount); assertEquals(0, historyCount) }
+        reveal("whats-up-cloud-grant-future").assertIsOff().performClick().assertIsOn()
+        reveal("whats-up-cloud-grant").assertIsNotEnabled()
         reveal("whats-up-cloud-grant-consent").performClick()
         reveal("whats-up-cloud-grant").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, grantCount); assertEquals(0, historyCount) }
+        compose.onNodeWithTag("whats-up-intelligence-tab-history").performClick()
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
         reveal("whats-up-cloud-history-consent").performClick()
         reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, historyCount) }
+        compose.onNodeWithTag("whats-up-intelligence-tab-automatic").performClick()
         reveal("whats-up-cloud-revoke").performClick()
         compose.runOnIdle { assertEquals(1, revokeCount); assertEquals(1, historyCount) }
+        compose.onNodeWithTag("whats-up-intelligence-tab-history").performClick()
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
     }
 
@@ -115,7 +120,6 @@ class RemoteMessageWizard108UiTest {
                         }))
             }
         }
-        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
         fun reveal(tag: String): SemanticsNodeInteraction {
             compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
             return compose.onNodeWithTag(tag).performScrollTo()
@@ -173,7 +177,6 @@ class RemoteMessageWizard108UiTest {
                         }))
             }
         }
-        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
         fun reveal(tag: String): SemanticsNodeInteraction {
             compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
             return compose.onNodeWithTag(tag).performScrollTo()
@@ -253,7 +256,6 @@ class RemoteMessageWizard108UiTest {
                         }))
             }
         }
-        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
         fun reveal(tag: String): SemanticsNodeInteraction {
             compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
             return compose.onNodeWithTag(tag).performScrollTo()

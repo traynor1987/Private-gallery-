@@ -457,14 +457,15 @@ private fun LibraryAppRow(
     val registration = remember(origin) { Any() }
     val blocked = decisions.forLauncherApp(app)?.canLaunch == false
     val label = app.profileLabel?.let { "${app.label}, $it" } ?: app.label
-    val unread = if (blocked) 0 else LocalLauncherUnreadCounts.current[app.component] ?: 0
+    val badge = if (blocked) null else launcherTileBadge(listOf(app), LocalLauncherUnreadCounts.current,
+        LocalLauncherNotificationBadges.current, LocalLauncherCapturedUnreadMode.current)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp)
             .launcherIconBounds(gestures, origin, registration)
             .testTag("launcher-app-${app.component}")
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
-                contentDescription = if (blocked) "$label, blocked by Sanctuary" else if (unread > 0) "$label, $unread unread messages" else label
+                contentDescription = if (blocked) "$label, blocked by Sanctuary" else if (badge != null) "$label, ${badge.description}" else label
                 onLongClick(label = "Options for ${app.label}") { gestures.showMenu(registration); true }
             }
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -477,10 +478,14 @@ private fun LibraryAppRow(
             LauncherIconSize.LARGE -> 48.dp
         }
         BadgedBox(badge = {
-            if (unread > 0) Badge(
-                containerColor = Color(0xFFB91C1C), contentColor = Color.White,
-                modifier = Modifier.testTag("launcher-library-unread-${app.component}"),
-            ) { Text(if (unread > 99) "99+" else unread.toString()) }
+            badge?.let { mark ->
+                val modifier = Modifier.testTag(if (mark.unreadOnly) "launcher-library-unread-${app.component}"
+                    else "launcher-library-notification-${app.component}")
+                if (mark.label == null) Badge(containerColor = Color(0xFFB91C1C),
+                    contentColor = Color.White, modifier = modifier)
+                else Badge(containerColor = Color(0xFFB91C1C), contentColor = Color.White,
+                    modifier = modifier) { Text(mark.label.orEmpty()) }
+            }
         }) { LauncherArtworkIcon(app, appearance, Modifier.size(size)) }
         Column(Modifier.weight(1f)) {
             Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -544,15 +549,22 @@ private fun LibraryCategoryCard(
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                             appCell(group.apps[2])
                             if (count > 3) {
-                                LauncherFolderPreview(
-                                    group.apps.subList(3, minOf(count, 7)),
-                                    Modifier.size(tileSize).clip(RoundedCornerShape(13.dp))
-                                        .background(Color.Black.copy(alpha = .16f))
-                                        .clickable(role = Role.Button, onClick = onOpen)
-                                        .semantics { contentDescription = "See all ${group.category.label} apps" }
-                                        .padding(tileSize * .12f),
-                                    decisions, appearance,
-                                )
+                                val remaining = group.apps.drop(3).filter { decisions.forLauncherApp(it)?.canLaunch != false }
+                                val mark = launcherTileBadge(remaining, LocalLauncherUnreadCounts.current,
+                                    LocalLauncherNotificationBadges.current, LocalLauncherCapturedUnreadMode.current)
+                                Box(Modifier.size(tileSize).clip(RoundedCornerShape(13.dp))
+                                    .background(Color.Black.copy(alpha = .16f))
+                                    .clickable(role = Role.Button, onClick = onOpen)
+                                    .semantics { contentDescription = "See all ${group.category.label} apps" +
+                                        (mark?.let { ", ${it.description}" } ?: "") }) {
+                                    LauncherFolderPreview(group.apps.subList(3, minOf(count, 7)),
+                                        Modifier.fillMaxSize().padding(tileSize * .12f), decisions, appearance)
+                                    mark?.let { badge ->
+                                        val modifier = Modifier.align(Alignment.TopEnd).testTag("launcher-library-category-badge")
+                                        if (badge.label == null) Badge(modifier, Color(0xFFB51E38), Color.White)
+                                        else Badge(modifier, Color(0xFFB51E38), Color.White) { Text(badge.label.orEmpty()) }
+                                    }
+                                }
                             }
                         }
                     }

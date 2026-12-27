@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performScrollTo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -21,6 +24,40 @@ import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 
 class CompanionReminderReview107UiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun messageReminderRequiresExactDateTimeAndSeparateAuthenticatedHandoff() {
+        val allowed = mutableStateOf(true)
+        val tomorrow = java.time.LocalDate.now().plusDays(1).toString()
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(canReview = { allowed.value },
+                prepare = {
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Can you buy bread?" }.orElse(null)
+                }, openApproved = { error("Unscheduled transfer forbidden in this lane") },
+                scheduleApproved = { excerpt, draft, automatic ->
+                    assertEquals("buy bread", excerpt)
+                    assertEquals("buy bread", draft.title)
+                    assertEquals(tomorrow, draft.date.toString())
+                    assertEquals("12:30", draft.time.toString())
+                    assertEquals(false, automatic)
+                    transfers++
+                    true
+                })
+        }
+        compose.onNodeWithText("Create reminder").performClick()
+        val confirm = compose.onNodeWithTag("companion-open-approved-reminder")
+        confirm.assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, transfers) }
+        compose.onNodeWithTag("companion-message-reminder-date").performTextInput(tomorrow)
+        compose.onNodeWithTag("companion-message-reminder-time").performTextInput("12:30")
+        confirm.assertIsEnabled()
+        compose.runOnIdle { assertEquals(0, transfers) }
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(1, transfers); allowed.value = false }
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+    }
 
     @Test fun selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer() {
         val authenticated = mutableStateOf(false)

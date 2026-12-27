@@ -20,7 +20,7 @@ class ConversationSpectrum110UiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun needleStatesExposeNoEvidenceEmpathyNeutralAndAccumulatedHarm() {
-        val unassessed = GuardianInboxRow("one", 0L, GuardianInboxSection.PENDING, 0L)
+        val unassessed = GuardianInboxRow("one", System.currentTimeMillis() - 1000L, GuardianInboxSection.PENDING, 0L)
         val rows = mutableStateOf(listOf(unassessed))
         val cloud = mutableStateOf(emptyMap<String, ConversationMessageEvidence>())
         val checked = mutableStateOf(false)
@@ -37,25 +37,29 @@ class ConversationSpectrum110UiTest {
         description("AI evidence unavailable or checking · local evidence only")
         compose.onNodeWithText("AI assessment not verified").assertIsDisplayed()
         compose.runOnIdle { checked.value = true }
-        description("Not analysed")
+        description("Insufficient AI evidence for recent trend")
         compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL)) }
-        description("Neutral analysed evidence, no concern points", .5f)
+        description("Recent seven-day score: 0 of −500 to +500", .5f)
         compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC)) }
-        description("Explicit empathetic evidence, no concern points", .4f)
+        description("Recent seven-day score: -25 of −500 to +500", .475f)
+        compose.runOnIdle { rows.value = rows.value + (1..24).map { unassessed.copy(id = "missing-$it") } }
+        description("Insufficient AI evidence for recent trend")
+        compose.onNodeWithText("Insufficient AI evidence").assertIsDisplayed()
+        compose.runOnIdle { rows.value = listOf(unassessed) }
         compose.runOnIdle {
             rows.value = rows.value + unassessed.copy(id = "two")
             cloud.value = cloud.value + ("two" to concerningMessageEvidence(75))
         }
-        description("75 accumulated concern points", .875f, 75L)
+        description("Recent seven-day score: 50 of −500 to +500", .55f, 75L)
         compose.onNodeWithTag("whats-up-conversation-points").assertIsDisplayed()
         compose.runOnIdle {
             rows.value = rows.value + (1..1700).map { unassessed.copy(id = "normal-$it") }
             cloud.value = cloud.value + (1..1700).associate { "normal-$it" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL) }
         }
-        description("75 accumulated concern points", .875f, 75L)
+        description("Recent seven-day score: 50 of −500 to +500", .55f, 75L)
         compose.runOnIdle { checked.value = false }
         description("AI evidence unavailable or checking · local evidence only")
         compose.runOnIdle { checked.value = true }
-        description("75 accumulated concern points", .875f, 75L)
+        description("Recent seven-day score: 50 of −500 to +500", .55f, 75L)
     }
 }

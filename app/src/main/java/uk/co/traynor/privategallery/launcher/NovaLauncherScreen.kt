@@ -699,10 +699,16 @@ private fun LauncherRuntime(
         // Counts are one privacy-gated source for Home, dock, open folders and the App Library.
         // The Companion's settled-page gate is not an unread-display permission.
         val unreadSurface = surface in setOf(LauncherSurface.HOME, LauncherSurface.DRAWER, LauncherSurface.LIBRARY)
-        val unreadCounts = rememberLauncherUnreadCounts(unreadSurface && !launcherProtected &&
+        val badgeSurface = unreadSurface && !launcherProtected &&
             sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
-            !intelligenceSelected && !lensArmed)
-        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
+            !intelligenceSelected && !lensArmed
+        val unreadCounts = rememberLauncherUnreadCounts(badgeSurface)
+        val notificationBadges = rememberLauncherNotificationBadges(badgeSurface)
+        val capturedUnreadMode = LauncherCapturedUnreadBadgePreference.observe(LocalContext.current)
+        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications,
+            LocalLauncherUnreadCounts provides unreadCounts,
+            LocalLauncherNotificationBadges provides notificationBadges,
+            LocalLauncherCapturedUnreadMode provides capturedUnreadMode) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
@@ -1472,7 +1478,9 @@ internal fun LauncherHome(
                                                         decisions.forLauncherApp(app)?.canLaunch == true
                                                 }
                                                 if (permitted) {
-                                                    actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                                    CompositionLocalProvider(LocalLauncherPagerPageActive provides activePage) {
+                                                        actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                                    }
                                                 }
                                             }
                                         }
@@ -1962,14 +1970,17 @@ internal fun LauncherTile(
         LauncherItem.Workspace -> "Open NovaOS"
     }
     val unreadCounts = LocalLauncherUnreadCounts.current
-    val unreadMembers = when (item) {
+    val notificationBadges = LocalLauncherNotificationBadges.current
+    val badgesAvailable = unreadCounts.isNotEmpty() || notificationBadges.isNotEmpty()
+    val unreadMembers = if (!badgesAvailable) emptyList() else when (item) {
         is LauncherItem.App -> listOfNotNull(app)
-        is LauncherItem.Folder -> if (unreadCounts.isEmpty()) emptyList() else folderMembers(item)
-        is LauncherItem.SmartFolder -> if (unreadCounts.isEmpty()) emptyList() else smartMembers(item)
+        is LauncherItem.Folder -> folderMembers(item)
+        is LauncherItem.SmartFolder -> smartMembers(item)
         LauncherItem.Workspace -> emptyList()
     }
-    val unread = if (blocked || unreadCounts.isEmpty()) 0 else LauncherUnreadBadgePolicy.forMembers(
-        unreadMembers.filter { decisions.forLauncherApp(it)?.canLaunch != false }.map(LauncherApp::component), unreadCounts)
+    val badge = if (blocked || !badgesAvailable) null else launcherTileBadge(
+        unreadMembers.filter { decisions.forLauncherApp(it)?.canLaunch != false },
+        unreadCounts, notificationBadges, LocalLauncherCapturedUnreadMode.current)
     val haptics = LocalHapticFeedback.current
     val registration = remember(origin) { Any() }
     val bounds = if (interactive && gestures != null) {
@@ -1981,7 +1992,7 @@ internal fun LauncherTile(
             .then(if (app != null) Modifier.testTag("launcher-app-${app.component}") else Modifier)
             .semantics {
                 val described = app?.profileLabel?.let { "$label, $it" } ?: label
-                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (unread > 0 && !expandedSmartFolder) "$described, $unread unread messages" else described
+                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (badge != null) "$described, ${badge.description}" else described
                 if (interactive && gestures != null) {
                     onLongClick(label = "Options for $label") { gestures.showMenu(registration); true }
                 }
@@ -2069,14 +2080,15 @@ internal fun LauncherTile(
                         ) { Icon(Icons.Default.Lock, null, Modifier.padding(3.dp).size(13.dp)) }
                     }
                 }
-                if (unread > 0) {
-                    // Overlay the shared actual count on the artwork, never the label.
-                    Badge(
-                        Modifier.align(Alignment.TopEnd).testTag("launcher-carrier-unread-$unread"),
-                        containerColor = Color(0xFFB51E38), contentColor = Color.White,
-                    ) {
-                        Text(if (unread > 99) "99+" else unread.toString(),
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                badge?.let { mark ->
+                    // Overlay a real number or a dot on the artwork, never the label.
+                    val modifier = Modifier.align(Alignment.TopEnd).testTag(mark.tag)
+                    if (mark.label == null) {
+                        Badge(modifier, containerColor = Color(0xFFB51E38), contentColor = Color.White)
+                    } else {
+                        Badge(modifier, containerColor = Color(0xFFB51E38), contentColor = Color.White) {
+                            Text(mark.label.orEmpty(), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
                 }
             }
