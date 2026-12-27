@@ -204,6 +204,11 @@ def updates_summary():
         scroll(root, reverse=True)
     raise RuntimeError('Could not return to the real installed-version summary')
 
+def is_recovery_setup(root):
+    return (has(root, 'Recovery key') and has(root, 'Confirm recovery key')
+            and recovery_checkbox(root) is not None and len(fields(root)) == 1)
+
+
 def recovery_checkbox(root):
     checks = [node for node in root.iter('node') if node.get('checkable') == 'true']
     return checks[0] if len(checks) == 1 else None
@@ -233,23 +238,35 @@ def complete_recovery_setup(root):
     keys = {key for key in keys if re.fullmatch(r'[A-Za-z0-9_-]{43}', key)}
     require(len(keys) == 1, 'Synthetic recovery key was not visible')
 
-    # Acknowledge before opening the keyboard, which moves the checkbox. Read back
-    # its actual state and the enabled Compose click target before continuing.
+    # Build 109 uses a compact confirmation label and the acknowledgement and
+    # Continue button can sit below the viewport. Enter the visible field first.
+    inputs = fields(root)
+    require(len(inputs) == 1, 'Expected one recovery confirmation field')
+    enter_recovery_key(inputs[0], next(iter(keys)))
+    # Reveal the acknowledgement before tapping it. A partial off-screen
+    # checkbox can be present in the hierarchy without a usable touch target.
+    root = tree()
+    scroll(root)
+    root = tree()
     checkbox = recovery_checkbox(root)
     require(checkbox is not None, 'Expected recovery acknowledgement checkbox')
     if checkbox.get('checked') != 'true':
         tap(checkbox)
         root = wait_for(lambda page: (check := recovery_checkbox(page)) is not None and
                         check.get('checked') == 'true', 'checked recovery acknowledgement')
-    inputs = fields(root)
-    require(len(inputs) == 1, 'Expected one recovery confirmation field')
-    enter_recovery_key(inputs[0], next(iter(keys)))
+    for _ in range(6):
+        root = tree()
+        if recovery_continue(root) is not None:
+            break
+        if has(root, 'Recovery key could not be confirmed. Check the saved key and try again.'):
+            raise RuntimeError('Build 109 rejected the synthetic recovery key')
+        scroll(root)
     root = wait_for(lambda page: recovery_continue(page) is not None, 'enabled recovery Continue')
     tap(recovery_continue(root))
     rejection = 'Recovery key could not be confirmed. Check the saved key and try again.'
-    result = wait_for(lambda page: has(page, rejection) or not has(page, 'Re-enter your saved recovery key'),
+    result = wait_for(lambda page: has(page, rejection) or not has(page, 'Recovery key'),
                       'completed recovery confirmation')
-    require(not has(result, rejection), 'Build 94 rejected the re-entered synthetic recovery key')
+    require(not has(result, rejection), 'Build 109 rejected the re-entered synthetic recovery key')
 
 def open_updates(allow_setup):
     authenticated = False
@@ -271,7 +288,7 @@ def open_updates(allow_setup):
             enter(inputs[0], PIN)
             enter(fields(tree())[1], PIN)
             click(tree(), 'Create PIN')
-        elif has(root, 'Re-enter your saved recovery key'):
+        elif is_recovery_setup(root) or has(root, 'Re-enter your saved recovery key'):
             require(allow_setup, 'Unexpected recovery setup after upgrade')
             complete_recovery_setup(root)
         elif has(root, 'Enter NovaOS'):

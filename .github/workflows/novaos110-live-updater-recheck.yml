@@ -1,0 +1,46 @@
+name: Build 110 read-only live updater recheck
+on:
+  push:
+    branches: [diagnostic/novaos110-live-updater-recheck]
+    paths:
+      - .github/workflows/novaos110-live-updater-recheck.yml
+permissions:
+  contents: read
+jobs:
+  recheck:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos110-live-updater-recheck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - run: sudo chmod 666 /dev/kvm
+      - name: Exercise exact existing published APK via Build 109 public updater
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build110.py --candidate docs/build85/build110-published-recheck.json --output "$RUNNER_TEMP/novaos110-live"
+      - name: Retain read-only live verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos110-live-updater-recheck-evidence
+          path: ${{ runner.temp }}/novaos110-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos110-live" "$RUNNER_TEMP/authentic-build109.apk"

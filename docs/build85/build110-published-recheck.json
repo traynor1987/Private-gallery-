@@ -1,0 +1,15 @@
+{
+  "apk_sha256": "74a51527d322923a73d0abfb141dd2df40a83b3c3b3ebd0a04fb80b66cbe2260",
+  "asset_sha256": {
+    "private-gallery-release.apk": "74a51527d322923a73d0abfb141dd2df40a83b3c3b3ebd0a04fb80b66cbe2260",
+    "private-gallery-release.apk.sha256": "327b695f9d6a44663ba3fd52a98bcfa117cd873ac697cb35533d3ed5e5513f05",
+    "private-gallery-release.metadata.json": "d9d8fde2c8a8ded41f711bb23562da3c53aa8179fb9a5929f00dd0fe1a427d98"
+  },
+  "baseline_code": 109,
+  "baseline_sha256": "045017e097ddcadab327cf1094a25f62f25ce6ccf3a374faea3c090fb55493e5",
+  "previous_release_id": 498783782,
+  "release_id": 499817554,
+  "source": "b575b62397ac9aaf5549bfc669a9cc51607d88fe",
+  "tag": "v2.6.7",
+  "version_code": 110
+}
