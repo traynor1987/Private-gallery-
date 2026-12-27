@@ -1,0 +1,709 @@
+{
+  "limitations": [
+    "No live AI connectivity or billing exercised",
+    "Physical Fold acceptance and real notifications not verified",
+    "No production APK retained or signed",
+    "Model emulator disables Wi-Fi and data; source-only emulator also verifies absence of active default network and routes",
+    "Historical grant contextual-consent migration remains subject to production acceptance"
+  ],
+  "owner_id": 16270479,
+  "repository_id": 1374324372,
+  "runs": {
+    "development": {
+      "artifact": {
+        "id": 17958882464,
+        "members": {
+          "android-inventory.json": {
+            "sha256": "32019c043f74212f9a1e0e5f912c8d5370e000396a383a8879979962570ac122",
+            "size": 15009
+          },
+          "android17-sdk-source.properties": {
+            "sha256": "95f5afa020739d89c1fb08c7f8ecfb5da55e81f5c6834bbedb306bf7153b19b4",
+            "size": 343
+          },
+          "android17-sdk.json": {
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+            "size": 217
+          },
+          "app-debug-androidTest.apk.debug-certs.txt": {
+            "sha256": "311bcae600548dca5dd15591fcc2acac92e1bdb2401ad79ec89615509ad8cd7e",
+            "size": 311
+          },
+          "app-debug.apk.debug-certs.txt": {
+            "sha256": "311bcae600548dca5dd15591fcc2acac92e1bdb2401ad79ec89615509ad8cd7e",
+            "size": 311
+          },
+          "debug-apk-sha256.txt": {
+            "sha256": "1a2548f10988b9a24864b29e8eaa56c5c58195dc3c7eaf53d1806f86ef90cbf9",
+            "size": 240
+          },
+          "effective-debug-manifest-sha256.txt": {
+            "sha256": "50773bee540777f719da9a24e0fe15c4ffe6099da8a98ad28597ab1f765dfd7e",
+            "size": 246
+          },
+          "network-scope.txt": {
+            "sha256": "bf12f2c611a1fe545be8e78d9ed3650fc9959bf17862932de63a6ed27bb797a4",
+            "size": 130
+          },
+          "provenance.txt": {
+            "sha256": "7091d434d175bb3f724cac78825352ee08d72673187aa0e9fb8609d3b2e0ebaa",
+            "size": 252
+          },
+          "version-code.txt": {
+            "sha256": "e00e6031fc5e7ef95c526573343419859e112cebd550f10e2089bf393f5ed2bd",
+            "size": 4
+          },
+          "version-name.txt": {
+            "sha256": "b7c2ac79b7a65e6d5dd646301145093df84fcaeac22c65d1944e4ee2f0c39413",
+            "size": 16
+          }
+        },
+        "name": "novaos110-development-synthetic-android-metadata",
+        "producer_job": 160990082296,
+        "sha256": "f967789001db37afb9a0afd430ea02169ad92d3b82272ab47cef33393320295e",
+        "size": 5233,
+        "upload": "Retain only sanitized diagnostic metadata"
+      },
+      "attempt": 1,
+      "branch": "build-110-nova-first",
+      "conclusion": "success",
+      "job": [
+        {
+          "conclusion": "success",
+          "id": 160988238056,
+          "name": "compiler",
+          "steps": [
+            {
+              "conclusion": "success",
+              "name": "Set up job"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/checkout@v4"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-java@v5"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/cache/restore@v4"
+            },
+            {
+              "conclusion": "success",
+              "name": "Install approved Android SDK"
+            },
+            {
+              "conclusion": "success",
+              "name": "Record runner memory"
+            },
+            {
+              "conclusion": "success",
+              "name": "Verify fixture process ownership regression"
+            },
+            {
+              "conclusion": "success",
+              "name": "Compile source and tests without signing"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run focused JVM regressions"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-node@v4"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run synthetic gateway regressions (no credentials or network provider)"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run synthetic Nova Brain protocol regressions"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-node@v4"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-java@v5"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@v4"
+            },
+            {
+              "conclusion": "success",
+              "name": "Complete job"
+            }
+          ]
+        },
+        {
+          "conclusion": "success",
+          "id": 160990082296,
+          "name": "focused",
+          "steps": [
+            {
+              "conclusion": "success",
+              "name": "Set up job"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+            },
+            {
+              "conclusion": "success",
+              "name": "Bind exact development source (not release certification)"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961"
+            },
+            {
+              "conclusion": "success",
+              "name": "Restore dependency cache, never save"
+            },
+            {
+              "conclusion": "success",
+              "name": "Prepare pinned API 37 and compiler"
+            },
+            {
+              "conclusion": "success",
+              "name": "Compile exact debug app and instrumentation, no release signer or APK upload"
+            },
+            {
+              "conclusion": "success",
+              "name": "Prepare API 37 emulator"
+            },
+            {
+              "conclusion": "success",
+              "name": "Prepare immutable runner-local diagnostic script"
+            },
+            {
+              "conclusion": "success",
+              "name": "Synthetic Android feature verification"
+            },
+            {
+              "conclusion": "success",
+              "name": "Require exact synthetic Android test inventory"
+            },
+            {
+              "conclusion": "success",
+              "name": "Retain only sanitized diagnostic metadata"
+            },
+            {
+              "conclusion": "success",
+              "name": "Clean runner-local package and debug signer"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+            },
+            {
+              "conclusion": "success",
+              "name": "Complete job"
+            }
+          ]
+        }
+      ],
+      "run": 52065560006,
+      "workflow": ".github/workflows/novaos110-development.yml",
+      "workflow_id": 469568056,
+      "wrapper": "344a3193bad0d4f438a0491f797918251c15fafb",
+      "wrapper_tree": "53d53eb9709420096513694947efa7286917a042"
+    },
+    "model": {
+      "artifact": {
+        "id": 17969302666,
+        "members": {
+          "android-inventory.json": {
+            "sha256": "0941bda543093366463a2fa095d227a51c51513c284753a0120524cc1ad7d966",
+            "size": 4196
+          },
+          "android-other.json": {
+            "sha256": "6a39c9786db2ede3936371f6e431c75eda86b35ecbedf6a544c31ea80c132254",
+            "size": 3624
+          },
+          "android-whats-up.json": {
+            "sha256": "7442a8a62f1464f77a719899ee2d2435c8a76352f59a7ad11cb34c06f1b04d6d",
+            "size": 638
+          },
+          "android17-sdk.json": {
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+            "size": 217
+          },
+          "cleanup.txt": {
+            "sha256": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26",
+            "size": 49
+          },
+          "debug-apk-sha256.txt": {
+            "sha256": "1d10600f07ed0784d2d59b7faf791d7db36679993395a4631cd19854e2042981",
+            "size": 240
+          },
+          "debug-app-signer.txt": {
+            "sha256": "722a1ed52f75c018830a133ea2715939a8a37bd4d730a0adafac157237828549",
+            "size": 311
+          },
+          "debug-package.json": {
+            "sha256": "a9da8c65fa9566416bc80b1193b5c3c5bcc626b11f2b25391a92f149239957fe",
+            "size": 5893
+          },
+          "debug-test-signer.txt": {
+            "sha256": "722a1ed52f75c018830a133ea2715939a8a37bd4d730a0adafac157237828549",
+            "size": 311
+          },
+          "device-other/android-release.txt": {
+            "sha256": "54183f4323f377b737433a1e98229ead0fdc686f93bab057ecb612daa94002b5",
+            "size": 3
+          },
+          "device-other/build-fingerprint.txt": {
+            "sha256": "c48dc581bd2abfaa3f122516d4d554c23b64a2ae633ecdde68fc16be6b7b7afd",
+            "size": 85
+          },
+          "device-other/sdk.txt": {
+            "sha256": "b58a3da5fde2680191877ec88a1aa7d06927cc3b30cdf0d0db8c39b488891576",
+            "size": 3
+          },
+          "device-whats-up/android-release.txt": {
+            "sha256": "54183f4323f377b737433a1e98229ead0fdc686f93bab057ecb612daa94002b5",
+            "size": 3
+          },
+          "device-whats-up/build-fingerprint.txt": {
+            "sha256": "c48dc581bd2abfaa3f122516d4d554c23b64a2ae633ecdde68fc16be6b7b7afd",
+            "size": 85
+          },
+          "device-whats-up/sdk.txt": {
+            "sha256": "b58a3da5fde2680191877ec88a1aa7d06927cc3b30cdf0d0db8c39b488891576",
+            "size": 3
+          },
+          "device/android-release.txt": {
+            "sha256": "54183f4323f377b737433a1e98229ead0fdc686f93bab057ecb612daa94002b5",
+            "size": 3
+          },
+          "device/build-fingerprint.txt": {
+            "sha256": "c48dc581bd2abfaa3f122516d4d554c23b64a2ae633ecdde68fc16be6b7b7afd",
+            "size": 85
+          },
+          "device/sdk.txt": {
+            "sha256": "b58a3da5fde2680191877ec88a1aa7d06927cc3b30cdf0d0db8c39b488891576",
+            "size": 3
+          },
+          "home-health-other.txt": {
+            "sha256": "d0bbd26b3426105790d04275a3fc4c3cc9ec184902f32e88bda4e7d5cf61dc01",
+            "size": 202
+          },
+          "home-health-whats-up.txt": {
+            "sha256": "c85563e476e9cb6b14e8c3bad1c6ff0b3214500e257d6140ae8dbcd31d57b8f2",
+            "size": 202
+          },
+          "home-health.txt": {
+            "sha256": "d0bbd26b3426105790d04275a3fc4c3cc9ec184902f32e88bda4e7d5cf61dc01",
+            "size": 202
+          },
+          "jvm-TEST-uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest.xml": {
+            "sha256": "f9e3d2bf6299ce7428043bdecaa773733d022482f08af0598d9b8c380f81a4fe",
+            "size": 1244
+          },
+          "jvm-TEST-uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest.xml": {
+            "sha256": "12b54a730fd2e9a765dd37bd15ed3b16f19e769ed2b94c4dafdd6b45bdce27d7",
+            "size": 789
+          },
+          "jvm-TEST-uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest.xml": {
+            "sha256": "2597b7743e1d609c49e52fc170f30e2a42f112162a9bacdc6fb881b1762ae70d",
+            "size": 1183
+          },
+          "jvm-inventory.json": {
+            "sha256": "46b0d644a1468ae07ce9fdc57b652387a5c320ab3de4f5c83cb50f0eeacc479c",
+            "size": 2133
+          },
+          "lint-scope.txt": {
+            "sha256": "6ac158ab165c17c4fea77686b63283596eb711a780133ef730b3518f955ba9b8",
+            "size": 112
+          },
+          "model-host.txt": {
+            "sha256": "fff048820d2af4f55ec9123b6bf2c8b15c00d95aa14a45e0ae829267ad678a49",
+            "size": 3334
+          },
+          "network-scope-other.txt": {
+            "sha256": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6",
+            "size": 75
+          },
+          "network-scope-whats-up.txt": {
+            "sha256": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6",
+            "size": 75
+          },
+          "network-scope.txt": {
+            "sha256": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6",
+            "size": 75
+          },
+          "no-secret-scan.txt": {
+            "sha256": "c55f0809d9896bc39c75e113ad318fcb2b86dfefaacfe0727c99efaa39490e9f",
+            "size": 42
+          },
+          "producer-reuse.json": {
+            "sha256": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+            "size": 529
+          },
+          "provenance.txt": {
+            "sha256": "d60bec493571ebe72e8fc3cb098955c769318efdbb83703b4e3cd0ab89f7b1aa",
+            "size": 1387
+          },
+          "rehearsal-effective-manifest.xml": {
+            "sha256": "ded3bfc4c026d880d044d66e48c75ea7543697c7297c646f325344b100ac6cc0",
+            "size": 11477
+          },
+          "rehearsal-lint-check.txt": {
+            "sha256": "26bce1c65ec7c011802a5e5ef4743a6a5c09c5927dbba115aa7e341151023fe2",
+            "size": 1108
+          },
+          "rehearsal-manifest-check.txt": {
+            "sha256": "b010b049edca1ba65900b0ecb572b8cd788b36fbe72e209e839b363717357add",
+            "size": 87
+          },
+          "rehearsal-package.json": {
+            "sha256": "3246c1b9f5a1d776378386403ab5dc5456b18ba46d2ab00d56e5fba6773d8a61",
+            "size": 5893
+          },
+          "rehearsal-unsigned.txt": {
+            "sha256": "6c159094f8d923da9ce2558eb702ada3e07fcdaa8c6f4d622d35a718eff1e0a5",
+            "size": 98
+          },
+          "runtime-evidence.txt": {
+            "sha256": "c71078744be22d6b007dda1edfb3a5373d36f7798b9a0e69ad82626133efee31",
+            "size": 48
+          },
+          "semantic.json": {
+            "sha256": "29c6bd4c211760965909c70daddf530ffe74a6565218191ba017a3dd04510275",
+            "size": 13336
+          },
+          "semantic.python-versions.txt": {
+            "sha256": "53c24acd850642189c8231330e3327e9644d818c90b9e0362d76a7519faed2fa",
+            "size": 541
+          },
+          "sensitive.json": {
+            "sha256": "519b4b2ab6c774aad4362102dc5ccd829f99864215893f578bb242c60d41df0a",
+            "size": 8228
+          },
+          "sensitive.python-versions.txt": {
+            "sha256": "87eb124c90e5f61eaea04967dd1f17c8674a52300e7296cce99f09e709fae8ee",
+            "size": 547
+          }
+        },
+        "name": "novaos110-model-recovery-v3-metadata-attempt-1",
+        "producer_job": 161062993259,
+        "sha256": "fbb6da32d131db3f4ad9a170db16a8b22115c745a47400b68e900fcc0cf82091",
+        "size": 25165,
+        "upload": "Retain only exact preview text metadata"
+      },
+      "attempt": 1,
+      "branch": "diagnostic/novaos110-model-recovery-v3",
+      "conclusion": "success",
+      "job": [
+        {
+          "conclusion": "success",
+          "id": 161062993259,
+          "name": "Exact admitted focused qualification preview",
+          "steps": [
+            {
+              "conclusion": "success",
+              "name": "Set up job"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+            },
+            {
+              "conclusion": "success",
+              "name": "Admit exact owner push and temporary qualification scope"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830"
+            },
+            {
+              "conclusion": "success",
+              "name": "Prepare pinned Android 17 toolchain"
+            },
+            {
+              "conclusion": "success",
+              "name": "Retrieve exact independently reviewed admitted producer artifact"
+            },
+            {
+              "conclusion": "success",
+              "name": "Build exact model-equipped debug pair and verify approved bytes"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run five authenticated Whats Up journeys on a fresh emulator"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run remaining 27 model vault backup Nova journeys on a separate fresh emulator"
+            },
+            {
+              "conclusion": "success",
+              "name": "Validate combined exact 32-case inventory"
+            },
+            {
+              "conclusion": "success",
+              "name": "Check unsigned restricted model-equipped archive and scoped lint"
+            },
+            {
+              "conclusion": "success",
+              "name": "Dispose of runner-local APKs models native and source inputs"
+            },
+            {
+              "conclusion": "success",
+              "name": "Retain only exact preview text metadata"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+            },
+            {
+              "conclusion": "success",
+              "name": "Complete job"
+            }
+          ]
+        }
+      ],
+      "parents": [
+        "344a3193bad0d4f438a0491f797918251c15fafb"
+      ],
+      "run": 52088985032,
+      "workflow": ".github/workflows/novaos110-admitted-model-preview.yml",
+      "workflow_id": 469657470,
+      "wrapper": "69b7ec3a57281eef3b16ec3c75c6ae5848ec788c",
+      "wrapper_delta": {
+        ".github/scripts/novaos110_admitted_model_preview.sh": [
+          "added",
+          "60a1762c2db54426daa2735a5e705f01da383e0e"
+        ],
+        ".github/workflows/novaos110-admitted-model-preview.yml": [
+          "added",
+          "e0cfa4b7286044190f3f17a794936aafede840d7"
+        ],
+        "docs/novaos110/qualification/source-boundary.json": [
+          "added",
+          "e1c7bb64de1f4a19105f706c5e13103035eb614a"
+        ],
+        "docs/novaos110/qualification/verify_source_boundary.py": [
+          "added",
+          "a05087b76d967ae142c93a966305caa924a82f2e"
+        ],
+        "docs/novaos110/qualification/verify_test_edition.py": [
+          "added",
+          "2967981b40f4a52ead8824532fe1656cdc85bc82"
+        ],
+        "scripts/qualification-producer-pin.json": [
+          "added",
+          "0222b42219ce78e48473048dc7742fef9f6cd947"
+        ],
+        "scripts/qualification_input_bundle.py": [
+          "added",
+          "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2"
+        ],
+        "scripts/qualification_producer_receipt.py": [
+          "added",
+          "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+        ]
+      },
+      "wrapper_tree": "a0390afc4ada96995f725d7200b81f56fcf3d7d2"
+    },
+    "release": {
+      "artifact": {
+        "id": 17968970881,
+        "members": {
+          "android17-sdk.json": {
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+            "size": 217
+          },
+          "cleanup.txt": {
+            "sha256": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26",
+            "size": 49
+          },
+          "producer-reuse.json": {
+            "sha256": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+            "size": 529
+          },
+          "provenance.txt": {
+            "sha256": "22809812e3dfab093d361a8967f21ab1c7cc2d6089d7a47d4123ea37df1a1b47",
+            "size": 1887
+          },
+          "unsigned-package-receipt.json": {
+            "sha256": "cfb447883e6cd4be9e7ed589388dce45c53af48b78da0ef08d1911ad91894162",
+            "size": 1023
+          },
+          "unsigned-preflight-auth.json": {
+            "sha256": "2ede8a3a52eac70ac65f7eb7cdc405659a2d160d0ad4bacc1b43067dade4f82b",
+            "size": 1738
+          },
+          "version-only-manifest-receipt.json": {
+            "sha256": "dfbfc2b9ed37e0e8a941a113003b6a9ac314066c2d0de99c1fa541c71fbbf2cf",
+            "size": 872
+          }
+        },
+        "name": "novaos110-final-green-unsigned-package-attempt-1",
+        "producer_job": 161063167729,
+        "sha256": "fa915e5060bb18fd5b891d56774debec2de98ccd99df2e0b0f92c28f1f4616a2",
+        "size": 4359,
+        "upload": "Retain exact bounded manifest text evidence"
+      },
+      "attempt": 1,
+      "branch": "diagnostic/novaos110-final-green-unsigned-equivalent",
+      "conclusion": "success",
+      "job": [
+        {
+          "conclusion": "success",
+          "id": 161063167729,
+          "name": "Exact reviewed unsigned production-equivalent package",
+          "steps": [
+            {
+              "conclusion": "success",
+              "name": "Set up job"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+            },
+            {
+              "conclusion": "success",
+              "name": "Admit exact owner push and temporary qualification scope"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961"
+            },
+            {
+              "conclusion": "success",
+              "name": "Run actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830"
+            },
+            {
+              "conclusion": "success",
+              "name": "Prepare pinned Android 17 toolchain"
+            },
+            {
+              "conclusion": "success",
+              "name": "Authenticate prior independent manifest witnesses, version-only transform and admitted producer"
+            },
+            {
+              "conclusion": "success",
+              "name": "Verify exact unsigned production-equivalent APK"
+            },
+            {
+              "conclusion": "success",
+              "name": "Dispose of runner-local admitted binaries"
+            },
+            {
+              "conclusion": "success",
+              "name": "Retain exact bounded manifest text evidence"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961"
+            },
+            {
+              "conclusion": "success",
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+            },
+            {
+              "conclusion": "success",
+              "name": "Complete job"
+            }
+          ]
+        }
+      ],
+      "parents": [
+        "344a3193bad0d4f438a0491f797918251c15fafb"
+      ],
+      "run": 52089037679,
+      "workflow": ".github/workflows/novaos110-unsigned-production-equivalent.yml",
+      "workflow_id": 469660419,
+      "wrapper": "bb3ca712e061fc3c25b05eb47787ac4c2a5f8c48",
+      "wrapper_delta": {
+        ".github/scripts/novaos110_unsigned_production_equivalent.sh": [
+          "added",
+          "f93b81961caa1dbb6539b4913fd2027b0b96bf9b"
+        ],
+        ".github/workflows/novaos110-unsigned-production-equivalent.yml": [
+          "added",
+          "3085055c5a39ca82d21b3630e26a2cac4b18b563"
+        ],
+        "docs/novaos107/protected-lane-draft/authenticate-v23-package-review.py": [
+          "added",
+          "9b4733ec94ae76be4b5377aa0b667f8b4f7e4ddf"
+        ],
+        "docs/novaos107/protected-lane-draft/expected-decoded-manifest.xml": [
+          "added",
+          "8c668288fbd77d0659af5fb39eb012fff1aebdaf"
+        ],
+        "docs/novaos107/protected-lane-draft/manifest-evidence.py": [
+          "added",
+          "11c1aa2e5f4eb6fac182dda0e0c80a3083f713c8"
+        ],
+        "docs/novaos107/protected-lane-draft/resource-link-mapping.json": [
+          "added",
+          "aea267f60e9955765c33af8a6c6283f6d610b448"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-package-review-pin.json": [
+          "added",
+          "bad722ffea29bdc1a5d35b12eb9df9ba8c1dc0c6"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/candidate-merge-receipt.json": [
+          "added",
+          "814055d7ad5ae6ff38ef42f7d1d9531758f52da5"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/candidate-merged-manifest.xml": [
+          "added",
+          "216ee0f49a065fc0e5c585404c7d74203aeb22b0"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/manifest-input-receipt.json": [
+          "added",
+          "05a87778b914aa1fe982f02fc4b52836e086eba4"
+        ],
+        "docs/novaos108/protected-admission-draft/expected-decoded-manifest-108.xml": [
+          "added",
+          "62731d15152cd3dc0bb953f7426925143f10d625"
+        ],
+        "docs/novaos109/qualification/expected-decoded-manifest-109.xml": [
+          "added",
+          "3d9da9fff64f1ed99885ddbb8516a403d26a8537"
+        ],
+        "docs/novaos110/qualification/expected-decoded-manifest-110.xml": [
+          "added",
+          "3cba77fcdc4642cead8999330d7aedcda549b41b"
+        ],
+        "scripts/qualification-producer-pin.json": [
+          "added",
+          "0222b42219ce78e48473048dc7742fef9f6cd947"
+        ],
+        "scripts/qualification_input_bundle.py": [
+          "added",
+          "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2"
+        ],
+        "scripts/qualification_producer_receipt.py": [
+          "added",
+          "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+        ]
+      },
+      "wrapper_tree": "4c4df3ac817767931dbd1b155d9339797c286546"
+    }
+  },
+  "schema": 1,
+  "source": "344a3193bad0d4f438a0491f797918251c15fafb",
+  "status": "REVIEWED_BOUNDED_QUALIFICATION_NOT_CERTIFICATION",
+  "tree": "53d53eb9709420096513694947efa7286917a042"
+}
