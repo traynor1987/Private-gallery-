@@ -9,10 +9,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.sync.Semaphore
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +81,7 @@ internal fun PhotoIntelligenceReviewDialog(
     primaryDestinationAvailable:Boolean=primaryCurrent,
     onPauseScan:(()->Unit)?=null,
     onResumeScan:(()->Unit)?=null,
+    loadPhoto:(suspend (PhotoReviewPolicy.Item)->Bitmap)?=null,
 ) {
     val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
     if(!authorityCurrent || primaryRequired&&!primaryCurrent){
@@ -86,6 +96,8 @@ internal fun PhotoIntelligenceReviewDialog(
         val ranked=PhotoReviewDisplayPolicy.visible(state.matches,category,sensitiveLevel.threshold(),-1.0)
         if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC)PhotoReviewDisplayPolicy.limitSemantic(ranked,semanticLimit) else ranked
     }
+    var previewItem by remember(sessionGeneration){mutableStateOf<PhotoReviewPolicy.Item?>(null)}
+    val decodeSlots=remember(sessionGeneration){Semaphore(1)}
     val selected=state.selected
     val count=selected.size
     val outside=remember(visible,selected){PhotoReviewDisplayPolicy.selectedOutside(visible,selected)}
@@ -173,25 +185,30 @@ internal fun PhotoIntelligenceReviewDialog(
                     TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&selected.isNotEmpty(),
                         onClick={onSelection(selected.toList(),false)}){Text("Clear selection")}
                 }
-                LazyColumn(modifier=Modifier.fillMaxWidth().heightIn(max=300.dp),
-                    verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    if(visible.isEmpty())item { Text(if(state.scanEnded)"No photos in this view." else "Waiting for results…") }
+                if(visible.isEmpty())Text(if(state.scanEnded)"No photos in this view." else "Waiting for results…")
+                else LazyVerticalGrid(columns=GridCells.Adaptive(104.dp), modifier=Modifier.fillMaxWidth().heightIn(min=140.dp,max=430.dp),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp), verticalArrangement=Arrangement.spacedBy(6.dp)){
                     items(visible,key={it.item().let{i->"${i.source()}:${i.id()}:${i.revision()}"}}){match->
                         val item=match.item()
-                        Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
-                            Row(modifier=Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                if(!readOnly)Checkbox(checked=item in selected,enabled=item.source()!=PhotoReviewPolicy.Source.HIDDEN&&!transferBusy&&state.scanEnded&&confirmation==null,
-                                    onCheckedChange={onSelection(listOf(item),it)})
-                                Column(modifier=Modifier.weight(1f)){
-                                    Text(when(item.source()){
-                                        PhotoReviewPolicy.Source.DEVICE->"Device photo"
-                                        PhotoReviewPolicy.Source.PRIMARY->"Primary Vault photo"
-                                        PhotoReviewPolicy.Source.HIDDEN->"Hidden Vault photo (read-only)"
-                                    })
-                                    Text(String.format(Locale.ROOT,"Sensitive %.2f · Match %.2f",
-                                        match.sensitiveScore(),match.semanticScore()),style=MaterialTheme.typography.bodySmall)
+                        val enabled=authorityCurrent&&!transferBusy&&state.scanEnded&&confirmation==null
+                        val selectable=enabled&&!readOnly&&item.source()!=PhotoReviewPolicy.Source.HIDDEN
+                        Surface(shape=MaterialTheme.shapes.medium,color=if(item in selected)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant){
+                            Column {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("photo-review-open-${item.id()}")
+                                    .clickable(enabled=enabled,onClick={if(loadPhoto!=null)previewItem=item else onProtectedPreview(item)}),contentAlignment=Alignment.Center){
+                                    if(loadPhoto!=null)ProtectedReviewImage(item,enabled&&previewItem==null,loadPhoto,decodeSlots,true,
+                                        Modifier.fillMaxSize(),ContentScale.Crop,"Open photo")
+                                    else Text("Open photo")
                                 }
-                                TextButton(onClick={onProtectedPreview(item)},enabled=!transferBusy&&state.scanEnded&&confirmation==null){Text("Preview")}
+                                Text(when(item.source()){
+                                    PhotoReviewPolicy.Source.DEVICE->"Device"
+                                    PhotoReviewPolicy.Source.PRIMARY->"Primary"
+                                    PhotoReviewPolicy.Source.HIDDEN->"Hidden · read-only"
+                                },modifier=Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)
+                                if(!readOnly&&item.source()!=PhotoReviewPolicy.Source.HIDDEN) TextButton(
+                                    enabled=selectable, onClick={onSelection(listOf(item),item !in selected)},
+                                    modifier=Modifier.fillMaxWidth().testTag("photo-review-select-${item.id()}")
+                                ){Text(if(item in selected)"Selected ✓" else "Select")}
                             }
                         }
                     }
@@ -221,6 +238,13 @@ internal fun PhotoIntelligenceReviewDialog(
             }
         }
     }
+    val activePreview=previewItem
+    val previewItems=visible.map{it.item()}
+    if(activePreview!=null&&loadPhoto!=null&&!transferBusy&&state.scanEnded&&activePreview in previewItems){
+        ProtectedReviewSwipePreview(previewItems,activePreview,loadPhoto,decodeSlots,selected,
+            canSelect={!readOnly&&it.source()!=PhotoReviewPolicy.Source.HIDDEN&&authorityCurrent},
+            onSelect={item->onSelection(listOf(item),item !in selected)},onItem={previewItem=it},onClose={previewItem=null})
+    }else if(activePreview!=null){LaunchedEffect(activePreview){previewItem=null}}
 }
 
 /** Presets only edit the draft query. An explicit Scan action remains mandatory. */

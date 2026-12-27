@@ -1517,26 +1517,34 @@ class MainActivity : FragmentActivity() {
             if(wasHidden)hiddenBrowserOwner?.connectionPermissionDenied()
         }
     }
+    private var pendingVpnImportAuthority: (() -> Boolean)? = null
     private val vpnProfileDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val current = pendingVpnImportAuthority.also { pendingVpnImportAuthority = null } ?: return@registerForActivityResult
+        if (uri == null || !current() || BuildConfig.NOVAOS_TEST_EDITION) return@registerForActivityResult
         val key = sessionKey?.copyOf() ?: return@registerForActivityResult
-        if (uri == null) { key.fill(0); return@registerForActivityResult }
         lifecycleScope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: error("Unable to read selected profile")
-                require(text.length <= 256 * 1024) { "Profile is too large" }
-                val repository = VpnProfileRepository(File(filesDir, "vpn-profiles"), key)
-                repository.import(uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "WireGuard", text).also { imported ->
-                    if (imported is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Accepted) repository.select(imported.profile.id)
+            val result = try {
+                runCatching {
+                    check(current())
+                    val text = contentResolver.openInputStream(uri)?.use { uk.co.traynor.privategallery.core.vpn.readBoundedVpnConfiguration(it) }
+                        ?: error("Unable to read selected profile")
+                    val repository = VpnProfileRepository(File(filesDir, "vpn-profiles"), key)
+                    val name=uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
+                        ?.filter{!it.isISOControl()}?.take(128)?.takeIf{it.isNotBlank()} ?: "WireGuard profile"
+                    repository.importAndSelectValidated(name, text, packageName, current)
                 }
-            }
-            key.fill(0)
-            runOnUiThread {
-                vpnProfileStatus = when (result.getOrNull()) {
-                    is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Accepted -> "WireGuard profile imported and selected."
-                    is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Rejected -> "Profile was rejected."
-                    null -> "Unable to import WireGuard profile."
-                }
+            } finally { key.fill(0) }
+            withContext(Dispatchers.Main) {
+                if (!current()) return@withContext
+                val outcome=result.getOrNull()
+                if (outcome is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Accepted) {
+                    // Retire the previous browser runtime only after the encrypted selection commits.
+                    browserWebView?.stopLoading()
+                    browserVpnController.onLock()
+                    browserVpnController.select(outcome.profile)
+                    browserVpnState=browserVpnController.state
+                    vpnProfileStatus="WireGuard profile imported and selected. Connect to verify the peer."
+                } else vpnProfileStatus="Profile not imported. Previous profile retained."
                 refreshVpnProfiles()
             }
         }
@@ -3557,8 +3565,23 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun importWireGuardProfile() {
-        if(BuildConfig.NOVAOS_TEST_EDITION)return
-        vpnProfileDocumentLauncher.launch(arrayOf("application/octet-stream", "text/plain", "application/wireguard"))
+        if(BuildConfig.NOVAOS_TEST_EDITION||retained.hidden.selected||hideContent||!session.isUnlocked)return
+        val identity=sessionKey ?: return
+        val epoch=session.captureAuthenticationEpoch()
+        val current={sessionKey===identity&&session.isAuthenticationCurrent(epoch)&&!retained.hidden.selected&&!hideContent}
+        if(!current())return
+        pendingVpnImportAuthority=current
+        try{vpnProfileDocumentLauncher.launch(arrayOf("application/octet-stream", "text/plain", "application/wireguard"))}
+        catch(_:Exception){pendingVpnImportAuthority=null;vpnProfileStatus="Unable to open the file picker."}
+    }
+
+    internal fun openIPVanishSetup():Boolean {
+        if(BuildConfig.NOVAOS_TEST_EDITION||retained.hidden.selected||hideContent||!session.isUnlocked||sessionKey==null||route!=Route.SETTINGS)return false
+        // Explicit external account portal, never a special direct-network WebView or VPN exemption.
+        return runCatching {
+            val view=Intent(Intent.ACTION_VIEW,Uri.parse(uk.co.traynor.privategallery.core.vpn.IPVANISH_ACCOUNT_URL)).addCategory(Intent.CATEGORY_BROWSABLE)
+            startActivity(Intent.createChooser(view,"Open official IPVanish account"))
+        }.isSuccess
     }
 
     private fun connectBrowserVpn() {
@@ -6331,7 +6354,9 @@ internal fun SettingsHome(
                 }
                 androidx.compose.material3.Switch(checked = browserRequireVpn, onCheckedChange = onBrowserRequireVpnChanged)
             }
-            androidx.compose.material3.OutlinedButton(onClick = onImportWireGuardProfile, modifier = Modifier.fillMaxWidth()) { Text("Import WireGuard profile") }
+            if(updateOwner!=null&&!BuildConfig.NOVAOS_TEST_EDITION){
+                uk.co.traynor.privategallery.core.vpn.IPVanishSetupCard(updateOwner::openIPVanishSetup,onImportWireGuardProfile)
+            }else androidx.compose.material3.OutlinedButton(onClick = onImportWireGuardProfile, modifier = Modifier.fillMaxWidth()) { Text("Import WireGuard profile") }
             val vpnPresentation = uk.co.traynor.privategallery.core.vpn.VpnProfilePresentation.from(vpnProfiles, vpnConnectionState)
             Text("Selected profile", style = MaterialTheme.typography.titleMedium)
             Text(vpnPresentation.selectedProfileName, color = MaterialTheme.colorScheme.onSurfaceVariant)

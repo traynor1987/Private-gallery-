@@ -205,7 +205,7 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
                         catch(_:Exception){if(current()&&active.authorityCurrent()&&consent.get()&&controller===active&&request==previewRevision)status="Unavailable. Rescan if the photo changed."}
                         finally{bitmap?.let{if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle()}}
                     }
-                },onClose={close()},transferStatus=status,transferBusy=transferBusy,readOnly=!movable,initialCategory=initialCategory)
+                },onClose={close()},transferStatus=status,transferBusy=transferBusy,readOnly=!movable,initialCategory=initialCategory,loadPhoto=active::protectedPreview)
             preview?.let{image->
                 PhotoProtectedDialog(onClose={clearPreview()}){
                     Image(image.asImageBitmap(),contentDescription="Protected vault photo",
