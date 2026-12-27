@@ -200,22 +200,52 @@ jobs:
           adb shell input keyevent KEYCODE_HOME
           sha256sum -c "$out/debug-apk-sha256.txt"
           device_result=0
-          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" -Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true || device_result=$?
+          python3 - "$out" ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" -Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true <<'COLLECT' || device_result=$?
+          import pathlib, struct, subprocess, sys, zlib
+          out = pathlib.Path(sys.argv[1])
+          dest = out / "synthetic-screenshots"
+          dest.mkdir(mode=0o700)
+          names = "launcher-111-settings-cover-menu launcher-111-settings-cover-layout launcher-111-settings-inner-layout whats-up-111-history-cover whats-up-111-history-inner nova-111-compact-components-cover nova-111-compact-components-inner nova-111-permissions-cover nova-111-companion-cover-chat nova-111-companion-inner-chat nova-111-companion-reminder nova-111-companion-real-reminder-receipt".split()
+          assert len(set(names)) == len(names) == 12
+          def read_cache(path):
+              try:
+                  return subprocess.run(["adb","exec-out","run-as","uk.co.traynor.privategallery.hiddenprototype","cat","cache/"+path], stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=5,check=True).stdout
+              except subprocess.SubprocessError:
+                  return b""
+          def valid(b):
+              if not (45 <= len(b) <= 12582912 and b.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")): return False
+              if not all(0 < v <= 4096 for v in struct.unpack(">II",b[16:24])): return False
+              pos, data = 8, False
+              while pos+12 <= len(b):
+                  size = int.from_bytes(b[pos:pos+4],"big")
+                  end = pos+8+size
+                  if end+4 > len(b) or zlib.crc32(b[pos+4:end]) != int.from_bytes(b[end:end+4],"big"): return False
+                  kind = b[pos+4:pos+8]
+                  data |= kind == b"IDAT" and size > 0
+                  pos = end+4
+                  if kind == b"IEND": return data and size == 0 and pos == len(b)
+              return False
+          def collect():
+              ready = {line.split(b"\t")[0] for line in read_cache("novaos2-capture-focus.tsv").splitlines()}
+              for name in names:
+                  png = name+".png"
+                  if png.encode() not in ready or (dest/png).exists(): continue
+                  buf = read_cache("novaos2-captures/"+png)
+                  if valid(buf):
+                      (dest/png).write_bytes(buf)
+                      print("Captured",name,flush=True)
+          with subprocess.Popen(sys.argv[2:]) as gradle:
+              while gradle.poll() is None:
+                  collect()
+                  try: gradle.wait(timeout=1)
+                  except subprocess.TimeoutExpired: pass
+              collect()
+          with (out/"synthetic-screenshot-status.txt").open("w") as report:
+              for name in names:
+                  print("captured" if (dest/(name+".png")).exists() else "not available",name,file=report)
+          sys.exit(gradle.returncode)
+          COLLECT
           sha256sum -c "$out/debug-apk-sha256.txt"
-          mkdir -m 700 "$out/synthetic-screenshots"
-          for name in launcher-111-settings-cover-menu launcher-111-settings-cover-layout launcher-111-settings-inner-layout whats-up-111-history-cover whats-up-111-history-inner nova-111-compact-components-cover nova-111-compact-components-inner nova-111-permissions-cover nova-111-companion-cover-chat nova-111-companion-inner-chat nova-111-companion-reminder nova-111-companion-real-reminder-receipt; do
-            dest="$out/synthetic-screenshots/$name.png"
-            source=$(find app/build/outputs/connected_android_test_additional_output -type f -name "$name.png" -print -quit 2>/dev/null || true)
-            if [[ -n "$source" ]]; then cp "$source" "$dest"
-            else adb exec-out run-as uk.co.traynor.privategallery.hiddenprototype cat "cache/novaos2-captures/$name.png" > "$dest" 2>/dev/null || true
-            fi
-            if python3 -c 'import sys,struct; p=sys.argv[1]; b=open(p,"rb").read(24); assert b[:8]==b"\x89PNG\r\n\x1a\n" and b[12:16]==b"IHDR"; w,h=struct.unpack(">II",b[16:24]); assert 0<w<=4096 and 0<h<=4096' "$dest" >/dev/null 2>&1 && [[ $(wc -c < "$dest") -le 12582912 ]]; then
-              printf 'captured %s\n' "$name" >> "$out/synthetic-screenshot-status.txt"
-            else
-              rm -f "$dest"
-              printf 'not available %s\n' "$name" >> "$out/synthetic-screenshot-status.txt"
-            fi
-          done
           exit "$device_result"
           DEVICE_SCRIPT
           chmod 500 "$RUNNER_TEMP/focused-111-device.sh"
@@ -259,6 +289,13 @@ jobs:
           print("Exact Android inventory: %s/%s, passed=%s"%(len(found),len(expected),passing))
           if not passing: raise SystemExit("Missing, skipped or failed Android test")
           PY
+      - name: Require all twelve validated synthetic screenshots
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/focused-111-receipt"
+          cat synthetic-screenshot-status.txt
+          test "$(grep -c '^captured ' synthetic-screenshot-status.txt)" = 12
       - name: Retain sanitized diagnostic metadata and allowlisted synthetic UI screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
