@@ -1,0 +1,585 @@
+{
+  "domains": [
+    {
+      "domain": "AI-local-authority-no-paid",
+      "review": "Independent bounded review of exact 110 sources and authenticated qualification metadata. Provider/manual/selection/connection revision, exact scope and current owner permission checks remain before status, request, reservation, output and commit. Status is authenticated and read-only; paid transport claims the exact request UUID durably before sending and does not automatically retry a claimed uncertain outcome. Gateway/server enforce scoped message eligibility, at most three eligible same-conversation context rows, and existing funded/monthly reservation controls. New future all-conversations grants explicitly require consent; existing finite grants stay finite. New contextual disclosure is present for new consent. Old grants may now reuse post-grant eligible context rows without renewed context disclosure; confirm or remediate consent migration before real cloud use/release. No pre-grant history is sent by automatic capture; separately approved history is required. On-device voice recognition requires microphone permission, existing live surface authority and explicit separate send; no online recognizer fallback. No actual provider or billing test/deployment asserted.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "1274fb120db1d4b22587341cc342fe4d442b2382",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/intelligence/IntelligenceLauncherUiTest.kt"
+        },
+        {
+          "git_blob_sha": "0166dc0136d58f8a29fd294df177a1b008c34c3f",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion107UiTest.kt"
+        },
+        {
+          "git_blob_sha": "afa764c0d358be769b5d8f19d8f5b3e0eb5f08e1",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/AiEditorFlowTest.kt"
+        },
+        {
+          "git_blob_sha": "16c6257e4ccdfa1c2b3b5025dd9818d09bc9c050",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClient.kt"
+        },
+        {
+          "git_blob_sha": "167fe0e2d8823cdeee0377f12e51e371d11af6d1",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/CloudTeacherClient.kt"
+        },
+        {
+          "git_blob_sha": "afe49a3ccf739894f12ff7bd955ad04f7404f952",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/NovaBrainConnectionStore.kt"
+        },
+        {
+          "git_blob_sha": "ca4b9b56fdd91d062dece65d899ef7a4d32d04a3",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt"
+        },
+        {
+          "git_blob_sha": "041990388e50c7ab85ee2ebf73e5e0e2219aff8a",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel.kt"
+        },
+        {
+          "git_blob_sha": "cd71319e649438fad404ca2c0e90eaf6f15bc21b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingAnalysis.java"
+        },
+        {
+          "git_blob_sha": "183619f398be341990f7d590d17cbee649b2af5f",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt"
+        },
+        {
+          "git_blob_sha": "037304c176a85271bbef842c99ca2d30582db4ca",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java"
+        },
+        {
+          "git_blob_sha": "950d9385413284befbd5b58f23904c9f3a8e89b0",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageReminderPolicy.java"
+        },
+        {
+          "git_blob_sha": "ad83706c1838a346fc30d2f4b1a054df978bb50d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt"
+        },
+        {
+          "git_blob_sha": "878ecc3b2875c623a0abf307885fa5b2837dbf6d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOverlayOrb.kt"
+        },
+        {
+          "git_blob_sha": "6f2145875a10b71dbdc10ce7c35beb64f8d02608",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionReminderDraft.kt"
+        },
+        {
+          "git_blob_sha": "cef7990a85e9d71ff230322c9d1a8c1adb8c8a56",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionVoiceInput.kt"
+        },
+        {
+          "git_blob_sha": "691db79bd7243063a4cac77cef26ea05c372008b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt"
+        },
+        {
+          "git_blob_sha": "9e8666415d2f62cea02c26637bb1cb132df20ef4",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceCloud.kt"
+        },
+        {
+          "git_blob_sha": "6b43ecda8b5acaccd475295bf84d15d99af10f13",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceCommands.kt"
+        },
+        {
+          "git_blob_sha": "14570bab710095dbacc803a4d31c9f2c12813ff0",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceRequest.kt"
+        },
+        {
+          "git_blob_sha": "5f29527c358d853475721753a7d3549594d5e584",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceScreen.kt"
+        },
+        {
+          "git_blob_sha": "aa8a5a05855e41a489387e461aae98999d7ee698",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionNotificationReviewPane.kt"
+        },
+        {
+          "git_blob_sha": "d3205197ef7733347d826eab19098c4936f8c82e",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt"
+        },
+        {
+          "git_blob_sha": "535f10e9c6afaa238a16a62bcca1cc6d675fc1bc",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt"
+        },
+        {
+          "git_blob_sha": "3d978a18380dbd3dbc5bf91e791f31ae7b1e077d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/ui/PhotoEditor.kt"
+        },
+        {
+          "git_blob_sha": "41893791e409b30156816f7828eec5f234e7a0ea",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClientTest.kt"
+        },
+        {
+          "git_blob_sha": "fa06f8a21b2aef8d63217d306e1a523b9c7a7930",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisStatus110Test.kt"
+        },
+        {
+          "git_blob_sha": "7916c1c569cf04c4ee82666c2f7cc88ac5acc0ef",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicyTest.java"
+        },
+        {
+          "git_blob_sha": "3dc67a1777f338caea8b9e3ddaeb17802d7976f4",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageReminderPolicyTest.java"
+        },
+        {
+          "git_blob_sha": "e08980ed65df9ad0cdfb24cbd2b3144b61924c7f",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionReminderDraftTest.kt"
+        },
+        {
+          "git_blob_sha": "bc1ef7a322cc975c13b0dbeb3c0811d01232f599",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/intelligence/ConversationMemoryCodecTest.kt"
+        },
+        {
+          "git_blob_sha": "f56c94bd9e982c32ebd86d752b1dcfe268b22740",
+          "path": "scripts/cloud_gateway_worker/gateway.mjs"
+        },
+        {
+          "git_blob_sha": "eb321543c0ed8e2df4f546e8592fb728e75deceb",
+          "path": "scripts/cloud_gateway_worker/gateway.test.mjs"
+        },
+        {
+          "git_blob_sha": "96fa080a503bbe7852e3ea1450f402ad470cf85d",
+          "path": "scripts/cloud_teacher/budget.py"
+        },
+        {
+          "git_blob_sha": "4ce8ba1c9f508c2126a45d5a7a197f7271321ada",
+          "path": "scripts/cloud_teacher/protocol.py"
+        },
+        {
+          "git_blob_sha": "f2087710d2a81c6e0d2ff115e55fbc8a1a8c7e84",
+          "path": "scripts/cloud_teacher/server.py"
+        },
+        {
+          "git_blob_sha": "b2702a9638857239962a41f8093be93acf5d2b4c",
+          "path": "scripts/cloud_teacher/test_server.py"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "effective-test-edition-isolation",
+      "review": "Version-only Gradle change; unchanged restricted manifest and original verifier. Qualified exact Build110 model wrapper's effective restricted manifest check passed with unsigned rehearsal archive and no production signer. Restricted package excludes role/service/notification listeners, internet and external-overlay routes; changed in-home Companion and scheduled reminder explicitly refuse Test Edition. Qualification does not demonstrate physical Fold/Companion behavior or actual notification delivery.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "debac35d6c681ca9ef7de01ccf49ddc20b229e8f",
+          "path": "app/build.gradle.kts"
+        },
+        {
+          "git_blob_sha": "ad83706c1838a346fc30d2f4b1a054df978bb50d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt"
+        },
+        {
+          "git_blob_sha": "cef7990a85e9d71ff230322c9d1a8c1adb8c8a56",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionVoiceInput.kt"
+        },
+        {
+          "git_blob_sha": "9280b773913bc47df83ceb373ea75d00e4dfd434",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt"
+        },
+        {
+          "git_blob_sha": "67b584055243387f94f6ba0b3823c433b437a459",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt"
+        },
+        {
+          "git_blob_sha": "d3205197ef7733347d826eab19098c4936f8c82e",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt"
+        },
+        {
+          "git_blob_sha": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674",
+          "path": "app/src/rehearsalEdition/AndroidManifest.xml"
+        },
+        {
+          "git_blob_sha": "e7a459fa6000bdd5c7094b32c0e5690401e8a0da",
+          "path": "scripts/verify_novaos109_test_edition.py"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "encrypted-backup-compatibility",
+      "review": "Exact source and qualification review: launcher-chat expansion retains legacy eight-turn decoding and validates schema version and maximum 32 stored exchanges; eight exchanges still bound contextual reuse. Local storage remains Keystore AES-GCM in noBackupFilesDir and Primary-only portable opt-in strips live provider fingerprint and cannot overwrite nonempty existing chat or reauthorize. Build110 reader8 activates only expanded payload, prior reader7 remains compatible. Focused synthetic reader7 and reader8 restore tests passed; actual populated-device recovery and protected rehearsal not yet asserted.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "48b3301cb7c3d67a623b80a3bf2325350789bfad",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/backup/BackupRuntimeTest.kt"
+        },
+        {
+          "git_blob_sha": "5d6ca2bf851d56df6b8111e35ac049ff84d4babf",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupCoordinator.kt"
+        },
+        {
+          "git_blob_sha": "81e5f27fc004489fdd10381f736c7af7b61e508b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt"
+        },
+        {
+          "git_blob_sha": "7b42a3b9f6ecb85ed42d3275f8634d224db40a77",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt"
+        },
+        {
+          "git_blob_sha": "691db79bd7243063a4cac77cef26ea05c372008b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt"
+        },
+        {
+          "git_blob_sha": "48a6f04b5be48a406aadb91d463a7c98bb89545f",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceData.kt"
+        },
+        {
+          "git_blob_sha": "d1f79bef1e50ffbc8aff70aef6064fc7ca4ec1fe",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/backup/BackupPolicyTest.kt"
+        },
+        {
+          "git_blob_sha": "bc1ef7a322cc975c13b0dbeb3c0811d01232f599",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/intelligence/ConversationMemoryCodecTest.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "guardian-camera-sms-notification",
+      "review": "Exact bounded review: captured target and every earlier message separately pass current conversation, retention, protected/paused/held/deleted/sensitive and source eligibility gates; automatic context limited to at most three prior eligible same-conversation post-grant captures within 30 minutes. Context/target rechecked before reservation; durable claim prevents double payment. Saved analysis produces an advisory and cannot authorize reply or bypass local privacy. Exact 44 focused cases include synthetic history store batching, warnings, protected preview/ordinary reader preview, widget and unread tests. Compact previews remain gated by reader protection; no direct opening of excluded records. Camera/native SMS/notification router code unchanged. Real original-notification dismissal/capture and contextual migration consent acceptance remain outstanding.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "24cc0d731580ad931b6802e65802c40023ac5dd3",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianHistory110AcceptanceTest.kt"
+        },
+        {
+          "git_blob_sha": "21569f7df5806d01af329e0b42357f89790b8b66",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionIncoming110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "72976b8cdc4b2346b71000566b90d2f7cd6f0cda",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/ConversationSpectrum110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "081853d6924b0be89efe1e00506a0c128783f899",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadge107UiTest.kt"
+        },
+        {
+          "git_blob_sha": "6625d7f7325383403dab5e8cea6a27b71b21d678",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/MessageIntelligence110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "3f7f09d316d28b5306b8c9df10acc6e2cc0bd3e2",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/RemoteMessageWizard108UiTest.kt"
+        },
+        {
+          "git_blob_sha": "4317e399caf9d58dd66b314f792f2e97752ee70c",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt"
+        },
+        {
+          "git_blob_sha": "ff6d20b631354de6ba7211c7abad972c925265fd",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt"
+        },
+        {
+          "git_blob_sha": "dd0278ee52be725b72f3eefa2a2a3db32a313e27",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt"
+        },
+        {
+          "git_blob_sha": "e55b3d7e3ca1369438bc3ec0d3079bd8fefa69c2",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisDispatcher.kt"
+        },
+        {
+          "git_blob_sha": "9280b773913bc47df83ceb373ea75d00e4dfd434",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt"
+        },
+        {
+          "git_blob_sha": "b22ef0bcb43397b0456a32672a1edbbb50a47fb1",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeSmsQuickReplyService.kt"
+        },
+        {
+          "git_blob_sha": "d384bbc351eda07c2f080c34c7a59802245034de",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/ConversationConcernPoints.kt"
+        },
+        {
+          "git_blob_sha": "eca910c101a8a9d5f1443d90763ab67f7f0e8582",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt"
+        },
+        {
+          "git_blob_sha": "9f11a698ca030843fd087349fb30adb1b79cad19",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianSafeNotifications.kt"
+        },
+        {
+          "git_blob_sha": "27951542865dd784fa7d3daa9f035259de358878",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadges.kt"
+        },
+        {
+          "git_blob_sha": "402d7ec5b890cdade6dd964b612d4dc2af4596ee",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NativeSmsEntryActivity.kt"
+        },
+        {
+          "git_blob_sha": "942e2e96f702883d26f3e5f3245d41ff541d56d3",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/ScopedMessageAdvisoryUi.kt"
+        },
+        {
+          "git_blob_sha": "5ecfdd68132f43274f31741fc8e9a5484017c828",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpConversations.kt"
+        },
+        {
+          "git_blob_sha": "b6c189256da6aecf7e41fc3a2b6a48e2cc5d1d38",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt"
+        },
+        {
+          "git_blob_sha": "2b6373a960ce1ecba749887897474d85b85a030f",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt"
+        },
+        {
+          "git_blob_sha": "ceda18998744c8e767fe1db6c6b668f065dfa37b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaNotificationCentre.kt"
+        },
+        {
+          "git_blob_sha": "82de5aae1a48ebf10a26a9d47fae5d54e5e71269",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/ConversationConcernPointsTest.kt"
+        },
+        {
+          "git_blob_sha": "36cbb27af934d11ecf2b95856b4d86ce541f69c7",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/ScopedMessageAdvisoryUiTest.kt"
+        },
+        {
+          "git_blob_sha": "02cd8093f028e22bd2c1a2edb1bde459d008bbbc",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/WhatsUpConversationsTest.kt"
+        },
+        {
+          "git_blob_sha": "3502c32d8454b64f4c88945d128a2003028ea90b",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewPolicyTest.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "inherited-browser-vpn",
+      "review": "Exact frozen-product browser/VPN/Tor boundary anchors unchanged from Build109 baseline; entire 59-path delta contains no browser/VPN paths. Reused existing Tor pin and unsigned candidate native package checks; fresh eight-shard route/runtime certification remains mandatory.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "d71ecaa4997f0dc8610cb1cc7f075d92db4dbb33",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/VpnOwnershipService.kt"
+        },
+        {
+          "git_blob_sha": "94c81bf77e4f62b568aacedace1faf15e3722346",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorIsolationService.kt"
+        },
+        {
+          "git_blob_sha": "c497be9ec21bcbef7f103a1c3151d13ff0bd8269",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenVpnBrowserActivity.kt"
+        }
+      ],
+      "status": "pass-no-domain-source-delta"
+    },
+    {
+      "domain": "main-release-manifest",
+      "review": "Source main manifest unchanged and Gradle byte-identical except versionCode/name; independently reproduced raw 109-to-110 witness transformation only version attributes and canonical SHA. Actual successful unsigned merged manifest receipt matches exact expected raw/canonical witness and 74 declaration checks. Discarded raw 110 APK was not independently decoded; no signer, no retained APK.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "debac35d6c681ca9ef7de01ccf49ddc20b229e8f",
+          "path": "app/build.gradle.kts"
+        },
+        {
+          "git_blob_sha": "9915a31535c4106d171ed7645fa3a0358f249c4e",
+          "path": "app/src/main/AndroidManifest.xml"
+        }
+      ],
+      "status": "pass-expected-witness-actual-merged"
+    },
+    {
+      "domain": "model-runtime-notices",
+      "review": "Exact admitted model and owned-runtime records, verified source-stage scripts and package notices unchanged in the 59-path source delta. Qualification package reports independently verified approved asset/native hashes and AAR; no re-review of original notice text or redistributability claimed. Model package and security runtime still must pass prepared APK certification.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "54cb6417971eb46305e040e6945818623c58499a",
+          "path": "docs/novaos107/owned-runtime-production-pins.json"
+        },
+        {
+          "git_blob_sha": "c965943d2a5e46272079469dbc28c6a0a7557946",
+          "path": "docs/novaos107/photo-model-release-admission.json"
+        },
+        {
+          "git_blob_sha": "5b55fa8e10b163fe68fb473ba69708d826d48a73",
+          "path": "scripts/photointelligence/stage_packaged_models.py"
+        },
+        {
+          "git_blob_sha": "8687f21566ee17904c0b63b49dc1d1c4993e32e3",
+          "path": "scripts/photointelligence/verify_packaged_models.py"
+        }
+      ],
+      "status": "pass-no-domain-source-delta"
+    },
+    {
+      "domain": "no-production-signing-publication",
+      "review": "Reviewed exact source-only and model-equipped synthetic diagnostics and unsigned production-equivalent qualification metadata. Source-only isolated debug diagnostic and model test-only signing were disposable; model and unsigned wrappers retained bounded text metadata and disposed binaries. Release-equivalent receipt explicitly unsigned, not retained, and no production key, deployment, publication or paid AI test authorized or evidenced. Live API/connectivity/billing remains untested.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "7d82566a8e1845a4439b7508f34dc27138e56bec",
+          "path": ".github/workflows/novaos109-development.yml"
+        },
+        {
+          "git_blob_sha": "31673ca4fb569f01538dc29c25ffa75376b028b9",
+          "path": ".github/workflows/novaos110-development.yml"
+        },
+        {
+          "git_blob_sha": "debac35d6c681ca9ef7de01ccf49ddc20b229e8f",
+          "path": "app/build.gradle.kts"
+        }
+      ],
+      "status": "pass-bounded-observed-receipt"
+    },
+    {
+      "domain": "recovery",
+      "review": "Independent coverage/boundary review: 44/44 exact source-only focused Android cases including meter, guardian history, Companion reminder/preview, unread, compact chat and stationary dock; 32/32 model-equipped Android and 13/13 JVM plus lint and restricted-package validation passed. Full prior 109 inventory 1668 Android/1241 JVM retained by exact historical plan; 11 Android/19 JVM additions with no removed/renamed historical identities. Fresh full certification discovery and runtime exact 1679/1260 floor mandatory; two new state-changing reminder and Guardian-history tests require separate cleared-app disposable selections. No protected upgrade rehearsal or physical release acceptance asserted.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "48b3301cb7c3d67a623b80a3bf2325350789bfad",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/backup/BackupRuntimeTest.kt"
+        },
+        {
+          "git_blob_sha": "24cc0d731580ad931b6802e65802c40023ac5dd3",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianHistory110AcceptanceTest.kt"
+        },
+        {
+          "git_blob_sha": "ef513ea2ade3c263538b12dbd041e492994e1cbf",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "06ff2b8ccc3a2928e39306189291f28f868c3234",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/NovaTaskReminderRestart107Test.kt"
+        },
+        {
+          "git_blob_sha": "21569f7df5806d01af329e0b42357f89790b8b66",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionIncoming110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "72976b8cdc4b2346b71000566b90d2f7cd6f0cda",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/ConversationSpectrum110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "ba8be6c9e98400f8b7771ddf481dd777efcd7faa",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherHomeLibraryPager73UiTest.kt"
+        },
+        {
+          "git_blob_sha": "081853d6924b0be89efe1e00506a0c128783f899",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadge107UiTest.kt"
+        },
+        {
+          "git_blob_sha": "dc5747cc3f6ee16569a3fc63017d937bfff9648a",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherVisualEdit102UiTest.kt"
+        },
+        {
+          "git_blob_sha": "6625d7f7325383403dab5e8cea6a27b71b21d678",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/MessageIntelligence110UiTest.kt"
+        },
+        {
+          "git_blob_sha": "3f7f09d316d28b5306b8c9df10acc6e2cc0bd3e2",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/RemoteMessageWizard108UiTest.kt"
+        },
+        {
+          "git_blob_sha": "4317e399caf9d58dd66b314f792f2e97752ee70c",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt"
+        },
+        {
+          "git_blob_sha": "7d48ec6a90d56360ac285b28dcedfb367a4385c9",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaUtilitiesApi37Test.kt"
+        },
+        {
+          "git_blob_sha": "6f2145875a10b71dbdc10ce7c35beb64f8d02608",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionReminderDraft.kt"
+        },
+        {
+          "git_blob_sha": "67b584055243387f94f6ba0b3823c433b437a459",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt"
+        },
+        {
+          "git_blob_sha": "08930be5db83107c0575fb8d2d63138047919204",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt"
+        },
+        {
+          "git_blob_sha": "27951542865dd784fa7d3daa9f035259de358878",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadges.kt"
+        },
+        {
+          "git_blob_sha": "535f10e9c6afaa238a16a62bcca1cc6d675fc1bc",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt"
+        },
+        {
+          "git_blob_sha": "d1f79bef1e50ffbc8aff70aef6064fc7ca4ec1fe",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/backup/BackupPolicyTest.kt"
+        },
+        {
+          "git_blob_sha": "41893791e409b30156816f7828eec5f234e7a0ea",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClientTest.kt"
+        },
+        {
+          "git_blob_sha": "fa06f8a21b2aef8d63217d306e1a523b9c7a7930",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisStatus110Test.kt"
+        },
+        {
+          "git_blob_sha": "7916c1c569cf04c4ee82666c2f7cc88ac5acc0ef",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicyTest.java"
+        },
+        {
+          "git_blob_sha": "3dc67a1777f338caea8b9e3ddaeb17802d7976f4",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageReminderPolicyTest.java"
+        },
+        {
+          "git_blob_sha": "e08980ed65df9ad0cdfb24cbd2b3144b61924c7f",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionReminderDraftTest.kt"
+        },
+        {
+          "git_blob_sha": "bc1ef7a322cc975c13b0dbeb3c0811d01232f599",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/intelligence/ConversationMemoryCodecTest.kt"
+        },
+        {
+          "git_blob_sha": "82de5aae1a48ebf10a26a9d47fae5d54e5e71269",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/ConversationConcernPointsTest.kt"
+        },
+        {
+          "git_blob_sha": "36cbb27af934d11ecf2b95856b4d86ce541f69c7",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/ScopedMessageAdvisoryUiTest.kt"
+        },
+        {
+          "git_blob_sha": "02cd8093f028e22bd2c1a2edb1bde459d008bbbc",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/WhatsUpConversationsTest.kt"
+        },
+        {
+          "git_blob_sha": "3502c32d8454b64f4c88945d128a2003028ea90b",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewPolicyTest.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    }
+  ],
+  "independent_review": {
+    "baseline_source": "147b9047f8ef54baa5580028cdefcda7f9871c36",
+    "baseline_tree": "b92c9226be118fd1a5c0f87f43b4820934f7d712",
+    "exact_delta_paths": 59,
+    "manifest_transform": "Exact 109 expected witness to 110 expected witness; only versionCode/name",
+    "model_qualification_run": 52017036453,
+    "prior_certified_product": "e2033c381704b33d1c08d35113c12cc265153087",
+    "qualification_bytes_review": "All ZIP digests and actual reported identity/inventory checks passed; original hosted actor and exact tree checks must run in admission.",
+    "reviewed_blob_paths": 89,
+    "scope": "Bounded source/metadata admission only; not security certification nor physical/live acceptance.",
+    "source_boundary_qualifying_run": 52017036453,
+    "source_only_focused_run": 52008579923,
+    "unsigned_equivalent_run": 52017543113
+  },
+  "manifest_evidence": {
+    "actual_merged_contract_sha256_from_unsigned_receipt": "f8491b09023773a0641e7efee42e5847b47ff48deeec1069526be6c925ed3e02",
+    "exact_candidate_raw_independently_decoded": false,
+    "expected_version_only_sha256": "2e38578f07e94a365a9dcb97ddb4f828bf31b41c73bca16ed3d45a546997e7cc",
+    "independently_accepted_expected_witness": true,
+    "independently_reproduced_expected_canonical_sha256": "f8491b09023773a0641e7efee42e5847b47ff48deeec1069526be6c925ed3e02",
+    "independently_verified_exact_version_only_transform": true,
+    "original_authenticated_decoded_run": 50935020157,
+    "original_authenticated_raw_run": 50925198627,
+    "original_decoded_artifact_sha256": "312d42593d879a62b0ad749de19ca58b0e1165e2b33c55b8043ee02f344985e6",
+    "original_raw_artifact_sha256": "ea54910e53fd1442dd2e619ed6b62b1102e810ee81b7f4432763667d6202c0eb",
+    "previous_canonical_contract_sha256": "f9de867ea58f231b240e70b7b378ec3ccb0fecbfdab49263475c46e94823f26b",
+    "previous_decoded_sha256": "6f9d3c9158d3d7b6ecdecba177aa49bd5571834fadacdac9931dfc3f54003a07",
+    "source_declarations_checked": 74
+  },
+  "release_blockers": [
+    "Contextual consent migration: previous grants for which context was not disclosed can now attach up to three eligible same-thread post-grant messages; no pre-grant history in automatic lane. Confirm new opt-in/withdraw or remediate before real cloud usage and release.",
+    "Physical Fold UI, on-device voice input, cross-app overlay and original Android notification delivery/retention are not verified by emulator diagnostics.",
+    "Live selected-provider connectivity/billing and spending ceiling plus real scheduling delivery remain unverified; no paid AI or private data test authorized.",
+    "Complete all eight full certification shards, exact protected upgrade rehearsal and explicit production release approval before any production signing or publication."
+  ],
+  "schema": 1,
+  "source": "e2d7cba51e0b90ca0564238a615ea6a92f9b0037",
+  "source_tree": "a5cbd2fceccb219356d9ffb84a6277b3758e907b"
+}
