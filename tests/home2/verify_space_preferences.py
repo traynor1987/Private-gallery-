@@ -15,14 +15,22 @@ java={
 # Android graphics is a host dependency fixture only; use the JDK decoder's bounds/read APIs.
 'android/graphics/Bitmap.java':"""package android.graphics;public class Bitmap {private final int w,h;private boolean recycled;public Bitmap(int w,int h){this.w=w;this.h=h;}public int getWidth(){return w;}public int getHeight(){return h;}public boolean isMutable(){return true;}public boolean isRecycled(){return recycled;}public void eraseColor(int c){}public void recycle(){recycled=true;}}""",
 'android/graphics/BitmapFactory.java':"""package android.graphics;import java.io.*;import javax.imageio.*;public class BitmapFactory {public static class Options {public boolean inJustDecodeBounds,inMutable;public int outWidth=-1,outHeight=-1,inSampleSize=1;public String outMimeType;}public static Bitmap decodeByteArray(byte[] b,int off,int len,Options o){try(var input=ImageIO.createImageInputStream(new ByteArrayInputStream(b,off,len))){var readers=ImageIO.getImageReaders(input);if(!readers.hasNext())return null;var reader=readers.next();try{reader.setInput(input);o.outWidth=reader.getWidth(0);o.outHeight=reader.getHeight(0);o.outMimeType="image/"+reader.getFormatName().toLowerCase();if(o.outMimeType.equals("image/jpg"))o.outMimeType="image/jpeg";if(o.inJustDecodeBounds)return null;var params=reader.getDefaultReadParam();params.setSourceSubsampling(o.inSampleSize,o.inSampleSize,0,0);var image=reader.read(0,params);return image==null?null:new Bitmap(image.getWidth(),image.getHeight());}finally{reader.dispose();}}catch(Exception e){return null;}}}""",
-'android/os/Looper.java':"""package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}""",
+'android/os/Looper.java':"""package android.os; public class Looper {private static final Looper MAIN=new Looper();public static Looper getMainLooper(){return MAIN;}public static Looper myLooper(){return null;}}""",
 'android/os/Handler.java':"""package android.os; public class Handler {public Handler(Looper l){} public boolean post(Runnable r){r.run();return true;}}""",
 'uk/co/traynor/privategallery/core/evidence/EvidenceEncryptedStore.java':"""package uk.co.traynor.privategallery.core.evidence;public class EvidenceEncryptedStore {public interface LeaseFactory{KeyLease acquire();} public interface KeyLease extends AutoCloseable{byte[] key();boolean current();void commit(CommitAction a)throws Exception;void close();}public interface CommitAction{void run()throws Exception;}}""",
-'uk/co/traynor/privategallery/core/evidence/EvidenceAccess.java':"""package uk.co.traynor.privategallery.core.evidence;import java.io.*;import java.util.*;public class EvidenceAccess {public enum Owner{PRIMARY,HIDDEN} public final File root;public final Owner owner;public final EvidenceEncryptedStore.LeaseFactory leases;public boolean live=true;public boolean retireOnCommit;public int acquired,closed;private final byte[] key=new byte[32];private final List<Runnable> callbacks=new ArrayList<>();public EvidenceAccess(File root,Owner owner){this.root=root;this.owner=owner;Arrays.fill(key,(byte)42);leases=()->{checkCurrent();acquired++;return new EvidenceEncryptedStore.KeyLease(){byte[] owned=key.clone();boolean ended;public byte[] key(){checkCurrent();return owned;}public boolean current(){return live&&!ended;}public void commit(EvidenceEncryptedStore.CommitAction a)throws Exception{if(retireOnCommit)retire();checkCurrent();if(ended)throw new IllegalStateException();a.run();checkCurrent();}public void close(){if(!ended){ended=true;closed++;Arrays.fill(owned,(byte)0);}}};};}public boolean current(){return live;}public void checkCurrent(){if(!live)throw new IllegalStateException();}public boolean publishIfCurrent(Runnable action){if(!live)return false;action.run();return true;}public AutoCloseable onRetire(Runnable action){callbacks.add(action);return ()->callbacks.remove(action);}public void retire(){live=false;for(Runnable c:new ArrayList<>(callbacks))c.run();}}"""
+'uk/co/traynor/privategallery/core/evidence/EvidenceAccess.java':"""package uk.co.traynor.privategallery.core.evidence;import java.io.*;import java.util.*;public class EvidenceAccess {public final File root;public final EvidenceCatalog.Owner owner;public final EvidenceEncryptedStore.LeaseFactory leases;public boolean live=true;public boolean retireOnCommit;public int acquired,closed;private final byte[] key=new byte[32];private final List<Runnable> callbacks=new ArrayList<>();public EvidenceAccess(File root,EvidenceCatalog.Owner owner){this.root=root;this.owner=owner;Arrays.fill(key,(byte)42);leases=()->{checkCurrent();acquired++;return new EvidenceEncryptedStore.KeyLease(){byte[] owned=key.clone();boolean ended;public byte[] key(){checkCurrent();return owned;}public boolean current(){return live&&!ended;}public void commit(EvidenceEncryptedStore.CommitAction a)throws Exception{synchronized(EvidenceAccess.this){if(retireOnCommit)retire();checkCurrent();if(ended)throw new IllegalStateException();a.run();checkCurrent();}}public void close(){if(!ended){ended=true;closed++;Arrays.fill(owned,(byte)0);}}};};}public boolean current(){return live;}public void checkCurrent(){if(!live)throw new IllegalStateException();}public boolean publishIfCurrent(Runnable action){if(!live)return false;action.run();return true;}public AutoCloseable onRetire(Runnable action){callbacks.add(action);return ()->callbacks.remove(action);}public synchronized void withRetirementBoundary(Runnable action){action.run();}public synchronized void retire(){live=false;for(Runnable c:new ArrayList<>(callbacks))c.run();}}"""
 }
 files=[]
 for name,body in java.items():
  p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body);files.append(str(p))
+# SpaceContext exposes the real fixed Tasks denial review. Compile its complete
+# production JVM dependency chain; only EvidenceAccess and Android APIs are fixtures.
+core=root/'app/src/main/java/uk/co/traynor/privategallery/core'
+files += [str(core/p) for p in (
+ 'evidence/EvidenceCatalog.java','evidence/EvidenceCodec.java','hidden/HiddenRecordStore.java',
+ 'permissions/LocalCapabilityPolicy.java','permissions/CapabilityRestrictionEnvelope.java',
+ 'permissions/CapabilityDenialStore.java','permissions/BuiltInTaskReadDenial.java',
+)]
 jdk=Path(os.environ.get('JAVA_HOME','/tmp/nova-widget-tools/jdk-17.0.21+9'))/'bin'
 subprocess.run([str(jdk/'javac'),'-d',str(out),*files,*[str(p) for p in (root/'app/src/main/java/uk/co/traynor/privategallery/core/calculator').glob('*.java')],*[str(p) for p in (root/'app/src/main/java/uk/co/traynor/privategallery/core/arcade').glob('*.java')],str(root/'app/src/main/java/uk/co/traynor/privategallery/home2/WidgetRules.java'),str(root/'app/src/main/java/uk/co/traynor/privategallery/core/home2/StoredWallpaperImage.java')],check=True)
 cache=Path(os.environ.get('GRADLE_USER_HOME',str(Path.home()/'.gradle')))/'caches/modules-2/files-2.1'
@@ -70,7 +78,7 @@ import uk.co.traynor.privategallery.home2.*
 fun main(args:Array<String>){
  val root=File(args[0]).apply{deleteRecursively();mkdirs()}
  val base=ContextWrapper(null)
- val access=EvidenceAccess(File(root,"primary"),EvidenceAccess.Owner.PRIMARY)
+ val access=EvidenceAccess(File(root,"primary"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY)
  val space=SpaceContext(base,access)
  fun refused(action:()->Unit){var denied=false;try{action()}catch(_:IllegalStateException){denied=true};check(denied){"retired operation accepted"}}
  check(space.applicationContext===space);check(space.spaceId=="primary");var published=false;check(space.publishIfCurrent{published=true});check(published)
@@ -90,7 +98,7 @@ fun main(args:Array<String>){
  root.walkTopDown().filter{it.isFile}.forEach{val raw=it.readBytes().toString(Charsets.ISO_8859_1);check(!raw.contains("PRIVATE_NAME"));check(!raw.contains("survivor"));check(!raw.contains("PRIVATE_WALLPAPER"))}
  val discarded=space.writeWallpaper("old".encodeToByteArray());space.pruneWallpapers(setOf(id));check(space.readWallpaper(discarded)==null);check(wallpaper.contentEquals(space.readWallpaper(id)))
  val file=File(access.root,"home2").listFiles()!!.single{it.name.startsWith("prefs-")};val valid=file.readBytes()
- val hiddenAccess=EvidenceAccess(File(root,"hidden"),EvidenceAccess.Owner.HIDDEN);val hidden=SpaceContext(base,hiddenAccess);val hp=hidden.getSharedPreferences("../../layout",0);hp.edit().putString("owner","hidden").apply();val hfile=File(hiddenAccess.root,"home2").listFiles()!!.single();hfile.writeBytes(valid)
+ val hiddenAccess=EvidenceAccess(File(root,"hidden"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.HIDDEN);val hidden=SpaceContext(base,hiddenAccess);val hp=hidden.getSharedPreferences("../../layout",0);hp.edit().putString("owner","hidden").apply();val hfile=File(hiddenAccess.root,"home2").listFiles()!!.single();hfile.writeBytes(valid)
  try{hp.all;error("Foreign owner accepted")}catch(_:javax.crypto.AEADBadTagException){}
  val foreignName=space.getSharedPreferences("other-name",0);foreignName.edit().putBoolean("marker",true).apply();val other=File(access.root,"home2").listFiles()!!.single{it.name.startsWith("prefs-")&&it!=file};other.writeBytes(valid)
  try{foreignName.all;error("Foreign name accepted")}catch(_:javax.crypto.AEADBadTagException){}
@@ -99,10 +107,10 @@ fun main(args:Array<String>){
  val editor=p.edit().putString("only","stale");access.retireOnCommit=true;refused{editor.commit()};check(valid.contentEquals(file.readBytes()));check(File(access.root,"home2").listFiles()!!.none{it.name.startsWith("space-")})
  published=false;check(!space.publishIfCurrent{published=true});check(!published)
  refused{p.all};refused{editor.commit()};check(!space.current());check(access.acquired==access.closed)
- val next=EvidenceAccess(access.root,EvidenceAccess.Owner.PRIMARY);val nextSpace=SpaceContext(base,next);check(nextSpace.getSharedPreferences("../../layout",0).getString("only",null)=="survivor");refused{p.all}
+ val next=EvidenceAccess(access.root,uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY);val nextSpace=SpaceContext(base,next);check(nextSpace.getSharedPreferences("../../layout",0).getString("only",null)=="survivor");refused{p.all}
  val np=nextSpace.getSharedPreferences("../../layout",0);val ne=np.edit();nextSpace.close();refused{np.all};refused{ne.putString("fail","closed")}
  hidden.close();space.close();check(next.acquired==next.closed)
- val backupAccess=EvidenceAccess(File(root,"backup-source"),EvidenceAccess.Owner.PRIMARY);val backupSpace=SpaceContext(base,backupAccess)
+ val backupAccess=EvidenceAccess(File(root,"backup-source"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY);val backupSpace=SpaceContext(base,backupAccess)
  backupSpace.getSharedPreferences("nova_mind_v1",0).edit().putString("primary","[]").putString("hidden","FOREIGN_NOTE").commit()
  backupSpace.getSharedPreferences("nova_widgets_v1",0).edit().putString("layout:primary","[{\"id\":\"slot\",\"page\":0,\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"active\":0,\"items\":[{\"id\":\"note\",\"type\":\"note\",\"config\":\"PORTABLE_NOTE\"}]}]").commit()
  backupSpace.getSharedPreferences("credentials",0).edit().putString("token","NEVER_EXPORT").commit()
@@ -129,7 +137,7 @@ fun main(args:Array<String>){
  val missingWallpaper=UUID.randomUUID().toString();backupSpace.getSharedPreferences("nova_preview_v1",0).edit().putString("wallpaper-applied-v1","{\"image\":\"$missingWallpaper\"}").commit()
  var missingRefused=false;try{backupSpace.backupValues()}catch(_:IllegalStateException){missingRefused=true};check(missingRefused){"Missing referenced wallpaper was silently skipped"}
  backupSpace.getSharedPreferences("nova_preview_v1",0).edit().remove("wallpaper-applied-v1").commit()
- val restoreAccess=EvidenceAccess(File(root,"backup-destination"),EvidenceAccess.Owner.PRIMARY);val restored=SpaceContext(base,restoreAccess)
+ val restoreAccess=EvidenceAccess(File(root,"backup-destination"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY);val restored=SpaceContext(base,restoreAccess)
  restored.getSharedPreferences("credentials",0).edit().putString("token","existing-token").commit()
  restored.restoreBackupValues(values);check(restored.getSharedPreferences("nova_mind_v1",0).getString("primary",null)=="[]");check(restored.getSharedPreferences("credentials",0).getString("token",null)=="existing-token")
  check(restored.getSharedPreferences("nova_widgets_v1",0).getString("layout:primary",null)!!.contains("PORTABLE_NOTE"))
@@ -166,11 +174,11 @@ fun main(args:Array<String>){
  val malformed=listOf("nova_calculator_v1" to stringRecord("history","AAAAAQAAAAEAC3NpbigxRS0zMjMpAAEwAA=="),"nova_calculator_v1" to stringRecord("history","AAAAAQAAAAEADCgxRS0zMDApXjEuNQABMAA="),"nova_calculator_v1" to stringRecord("history","AAAAAQAAAAEADigxRS0zMDApXjk5OS41AAEwAA=="),"nova_calculator_v1" to stringRecord("history","AAAAAQAAAAEADSgxRS0xMDAwKV4wLjUAATAA"),"nova_calculator_v1" to stringRecord("history-enabled","true"),"nova_calculator_v1" to stringRecord("memory","1E+10001"),"nova_calculator_v1" to stringRecord("history","AAAAAQAAAAEAAzErMQABMwA="),"nova_arcade_v1" to stringRecord("save:sudoku",java.util.Base64.getEncoder().encodeToString(invalidCredit)),"nova_arcade_v1" to stringRecord("sound","true"),"nova_arcade_v1" to stringRecord("save:2048","bad"),"nova_arcade_v1" to stringRecord("save:snake","bad"),"nova_arcade_v1" to stringRecord("save:sudoku","bad"),"nova_widgets_v1" to stringRecord("reduced","true"),"nova_preview_v1" to stringRecord("state","{\"schema\":1,\"current\":\"primary\",\"theme\":\"dark\",\"profile\":{\"installed\":[],\"pages\":[],\"dock\":[],\"folders\":[],\"wallpaper\":{}}}"))
  malformed.forEach{(name,data)->try{restored.restoreBackupValues(mapOf("preferences:$name" to data));error("Malformed schema accepted")}catch(_:IllegalArgumentException){};val after=File(restoreAccess.root,"home2").listFiles()!!.associate{it.name to it.readBytes()};check(after.keys==baseline.keys&&after.all{(name,bytes)->bytes.contentEquals(baseline[name])});data.fill(0)}
  restoreAccess.retireOnCommit=true;refused{restored.restoreBackupValues(values)}
- val reopened=SpaceContext(base,EvidenceAccess(restoreAccess.root,EvidenceAccess.Owner.PRIMARY));check(reopened.getSharedPreferences("nova_mind_v1",0).getString("primary",null)=="[]");reopened.close()
+ val reopened=SpaceContext(base,EvidenceAccess(restoreAccess.root,uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY));check(reopened.getSharedPreferences("nova_mind_v1",0).getString("primary",null)=="[]");reopened.close()
  val directory=File(restoreAccess.root,"home2");check(directory.renameTo(File(restoreAccess.root,"home2-backup-old")))
- val recovered=SpaceContext(base,EvidenceAccess(restoreAccess.root,EvidenceAccess.Owner.PRIMARY));check(recovered.getSharedPreferences("nova_mind_v1",0).getString("primary",null)=="[]");recovered.close();backupSpace.close();values.values.forEach{it.fill(0)};bad.values.forEach{it.fill(0)}
+ val recovered=SpaceContext(base,EvidenceAccess(restoreAccess.root,uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY));check(recovered.getSharedPreferences("nova_mind_v1",0).getString("primary",null)=="[]");recovered.close();backupSpace.close();values.values.forEach{it.fill(0)};bad.values.forEach{it.fill(0)}
  println("PASS: portable allowlist, owner-only notes, credential exclusion, atomic settings restore, validation failure preservation, revocation rollback, interrupted directory recovery")
- val code81Access=EvidenceAccess(File(root,"code81-primary"),EvidenceAccess.Owner.PRIMARY)
+ val code81Access=EvidenceAccess(File(root,"code81-primary"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY)
  val attachment=NovaNoteAttachment("attachment-memo","memo.txt","text/plain","SGVsbG8=")
  check(attachment.readBytes().contentEquals("Hello".toByteArray()))
  check(runCatching { NovaNoteAttachment("bad","memo.txt","text/plain","**").readBytes() }.isFailure)
@@ -268,7 +276,7 @@ fun main(args:Array<String>){
    check(coreArchive.values.none { it.toString(Charsets.ISO_8859_1).contains("SYNTHETIC_EXPIRED_SNIPPET") })
    check(owner.getSharedPreferences(NovaCoreApp.CLIPBOARD.namespace,0).getString("library","")!!.contains(oldClip.text))
    check("preferences:${NovaCoreApp.FILES.namespace}" !in coreArchive)
-   val restoredCore=EvidenceAccess(File(root,"code81-restore"),EvidenceAccess.Owner.PRIMARY)
+   val restoredCore=EvidenceAccess(File(root,"code81-restore"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY)
    SpaceContext(base,restoredCore).use { target ->
     target.restoreBackupValues(coreArchive)
     check(NovaNotesLibrary(target).read().notes==listOf(note,updatedWide))
@@ -287,7 +295,7 @@ fun main(args:Array<String>){
     invalid.fill(0)
     check(NovaNotesLibrary(target).read().notes==listOf(note,updatedWide))
    }
-   val deniedCore=EvidenceAccess(File(root,"code81-denied-restore"),EvidenceAccess.Owner.HIDDEN)
+   val deniedCore=EvidenceAccess(File(root,"code81-denied-restore"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.HIDDEN)
    SpaceContext(base,deniedCore).use { target ->
     check(runCatching {
      BackupPolicy.requireOwner(owner.spaceId,target.spaceId)
@@ -302,7 +310,7 @@ fun main(args:Array<String>){
   check(notes.read().notes==listOf(note,updatedWide))
  }
  check(code81Access.root.walkTopDown().filter{it.isFile}.none{it.readBytes().toString(Charsets.ISO_8859_1).contains(note.body)})
- val hiddenCoreAccess=EvidenceAccess(File(root,"hidden-core-apps"),EvidenceAccess.Owner.HIDDEN)
+ val hiddenCoreAccess=EvidenceAccess(File(root,"hidden-core-apps"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.HIDDEN)
  val hiddenDraft=note.copy(body="SYNTHETIC_HIDDEN_ONLY_NOTE")
  SpaceContext(base,hiddenCoreAccess).use { hiddenOwner ->
   val notes=NovaNotesLibrary(hiddenOwner)
@@ -312,7 +320,7 @@ fun main(args:Array<String>){
   try {
    check("preferences:${NovaCoreApp.NOTES.namespace}" in hiddenArchive)
    check(BackupPolicy.readerFor(hiddenArchive.keys,hiddenOwner.spaceId)==4)
-   val hiddenRestore=EvidenceAccess(File(root,"hidden-core-restore"),EvidenceAccess.Owner.HIDDEN)
+   val hiddenRestore=EvidenceAccess(File(root,"hidden-core-restore"),uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.HIDDEN)
    SpaceContext(base,hiddenRestore).use { target ->
     BackupPolicy.requireOwner(hiddenOwner.spaceId,target.spaceId)
     target.restoreBackupValues(hiddenArchive)
@@ -355,6 +363,7 @@ declarations = re.findall(
 assert len(declarations) == 2, "Workspace appearance enum declarations changed"
 enums.write_text("package uk.co.traynor.privategallery.home2\n" + "\n".join(declarations) + "\n")
 production.append(enums)
+production += [core/'permissions/CapabilityDenialPersistence.kt', core/'permissions/TaskAssistantDenialReview.kt']
 production += [code81_sources/'home2'/name for name in (
     'NovaNotesLibrary.kt', 'NovaTaskLibrary.kt', 'NovaCalendarLibrary.kt', 'NovaClipboardLibrary.kt',
 )]
