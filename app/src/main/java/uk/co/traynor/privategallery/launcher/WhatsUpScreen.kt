@@ -191,11 +191,7 @@ internal fun WhatsUpScreen(
     val accountEntries = entries.filter { selectedAccount == ALL_MESSAGES || it.accountBucket() == selectedAccount }
     // Counts use the authenticated, deduplicated conversation snapshot, not the selected filter.
     // They represent Nova's locally captured unread messages, not remote service receipts.
-    val unreadByAccount = remember(entries) {
-        val counts = entries.groupingBy { it.accountBucket() }
-            .fold(0) { count, entry -> count + entry.unreadCount }
-        counts + (ALL_MESSAGES to entries.sumOf { it.unreadCount })
-    }
+    val unreadByAccount = remember(entries) { whatsUpUnreadByAccount(entries) }
     // Authenticated composition only: keep list navigation while opening a thread on cover,
     // but discard it when switching provider, overview mode, or leaving the authenticated reader.
     val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
@@ -525,8 +521,14 @@ private fun WhatsUpCompactConversation(entry: WhatsUpConversationEntry, selected
 
 /** Navigation filters captured sources, not conversation types; unavailable sources remain selectable. */
 @OptIn(ExperimentalMaterial3Api::class)
+internal fun whatsUpUnreadByAccount(entries: List<WhatsUpConversationEntry>): Map<String, Int> {
+    val counts = entries.groupingBy { it.accountBucket() }
+        .fold(0) { count, entry -> count + entry.unreadCount }
+    return counts + (ALL_MESSAGES to entries.sumOf { it.unreadCount })
+}
+
 @Composable
-private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String,
+internal fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String,
     unreadByAccount: Map<String, Int>, onAccount: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainer, tonalElevation = 2.dp) {
