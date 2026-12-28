@@ -64,28 +64,37 @@ private val GalleryTypography = Typography().let { base ->
     )
 }
 
+// Fixed premium palette for the owner's navy/teal design. Classic and the
+// saved dark/light/system selection remain unchanged; no wallpaper-derived colours.
 private val PremiumDark = GalleryDark.copy(
-    primary = Color(0xFF7CCAFF), onPrimary = Color(0xFF002740),
-    primaryContainer = Color(0xFF163D64), onPrimaryContainer = Color(0xFFDBEEFF),
-    background = Color(0xFF060F1C), onBackground = Color(0xFFEAF2FF),
-    surface = Color(0xFF0B1726), onSurface = Color(0xFFEAF2FF),
-    surfaceVariant = Color(0xFF1A3046), onSurfaceVariant = Color(0xFFB7CBDF),
-    surfaceDim = Color(0xFF060F1C), surfaceBright = Color(0xFF2B4962),
-    surfaceContainerLowest = Color(0xFF040B14), surfaceContainerLow = Color(0xFF0D1D30),
-    surfaceContainer = Color(0xFF102339), surfaceContainerHigh = Color(0xFF162D48),
-    surfaceContainerHighest = Color(0xFF203C59), outline = Color(0xFF829DB8),
-    outlineVariant = Color(0xFF2B4962), surfaceTint = Color(0xFF7CCAFF),
+    primary = Color(0xFF74E3D3), onPrimary = Color(0xFF082D29),
+    primaryContainer = Color(0xFF123D40), onPrimaryContainer = Color(0xFFABF5E9),
+    secondary = Color(0xFF91BEC5), onSecondary = Color(0xFF112F37),
+    secondaryContainer = Color(0xFF163744), onSecondaryContainer = Color(0xFFDBF0F3),
+    background = Color(0xFF081620), onBackground = Color(0xFFEDF5F8),
+    surface = Color(0xFF0D1C27), onSurface = Color(0xFFEDF5F8),
+    surfaceVariant = Color(0xFF203541), onSurfaceVariant = Color(0xFFB8CBD4),
+    surfaceDim = Color(0xFF081620), surfaceBright = Color(0xFF2F4D5B),
+    surfaceContainerLowest = Color(0xFF06121B), surfaceContainerLow = Color(0xFF0F202C),
+    surfaceContainer = Color(0xFF142733), surfaceContainerHigh = Color(0xFF1B303D),
+    surfaceContainerHighest = Color(0xFF243D49), outline = Color(0xFF7895A0),
+    outlineVariant = Color(0xFF36505C), inversePrimary = Color(0xFF00695E),
+    surfaceTint = Color(0xFF74E3D3),
 )
 
 private val PremiumLight = GalleryLight.copy(
-    primary = Color(0xFF145DB0), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD4E9FF), onPrimaryContainer = Color(0xFF082B52),
-    background = Color(0xFFF0F6FF), onBackground = Color(0xFF102439),
-    surface = Color(0xFFF7FAFF), onSurface = Color(0xFF102439),
-    surfaceVariant = Color(0xFFDEEAF7), onSurfaceVariant = Color(0xFF435C73),
-    surfaceContainerLow = Color(0xFFEFF5FC), surfaceContainer = Color(0xFFE6EFFA),
-    surfaceContainerHigh = Color(0xFFDAE8F7), surfaceContainerHighest = Color(0xFFCFDFF0),
-    outline = Color(0xFF617A92), outlineVariant = Color(0xFFB7C9DC), surfaceTint = Color(0xFF145DB0),
+    primary = Color(0xFF00695E), onPrimary = Color.White,
+    primaryContainer = Color(0xFFB9F1E7), onPrimaryContainer = Color(0xFF083A34),
+    secondary = Color(0xFF385E68), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD8EBEE), onSecondaryContainer = Color(0xFF173640),
+    background = Color(0xFFF1F7F8), onBackground = Color(0xFF102A34),
+    surface = Color(0xFFF8FCFC), onSurface = Color(0xFF102A34),
+    surfaceVariant = Color(0xFFDFECED), onSurfaceVariant = Color(0xFF3D5962),
+    surfaceDim = Color(0xFFD6E4E7), surfaceBright = Color(0xFFF8FCFC),
+    surfaceContainerLow = Color(0xFFEEF5F6), surfaceContainer = Color(0xFFE7F1F2),
+    surfaceContainerHigh = Color(0xFFDAE9EB), surfaceContainerHighest = Color(0xFFCEDFE2),
+    outline = Color(0xFF587780), outlineVariant = Color(0xFFA9C1C5),
+    inversePrimary = Color(0xFF74E3D3), surfaceTint = Color(0xFF00695E),
 )
 
 internal fun novaColorScheme(style: NovaAppearanceStyle, dark: Boolean) = when (style) {

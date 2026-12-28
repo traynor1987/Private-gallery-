@@ -143,6 +143,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.semantics.onLongClick
@@ -215,7 +216,12 @@ import uk.co.traynor.privategallery.ui.ViewerMediaEntry
 import uk.co.traynor.privategallery.ui.GalleryCard
 import uk.co.traynor.privategallery.ui.GalleryEmptyState
 import uk.co.traynor.privategallery.ui.GalleryFeedback
-import uk.co.traynor.privategallery.ui.GallerySettingsRow
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import uk.co.traynor.privategallery.ui.NovaSegments
+import uk.co.traynor.privategallery.ui.NovaSegment
 import uk.co.traynor.privategallery.ui.GalleryCardHeading
 import uk.co.traynor.privategallery.ui.GalleryPageTitle
 import uk.co.traynor.privategallery.ui.GallerySectionLabel
@@ -1517,26 +1523,34 @@ class MainActivity : FragmentActivity() {
             if(wasHidden)hiddenBrowserOwner?.connectionPermissionDenied()
         }
     }
+    private var pendingVpnImportAuthority: (() -> Boolean)? = null
     private val vpnProfileDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val current = pendingVpnImportAuthority.also { pendingVpnImportAuthority = null } ?: return@registerForActivityResult
+        if (uri == null || !current() || BuildConfig.NOVAOS_TEST_EDITION) return@registerForActivityResult
         val key = sessionKey?.copyOf() ?: return@registerForActivityResult
-        if (uri == null) { key.fill(0); return@registerForActivityResult }
         lifecycleScope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: error("Unable to read selected profile")
-                require(text.length <= 256 * 1024) { "Profile is too large" }
-                val repository = VpnProfileRepository(File(filesDir, "vpn-profiles"), key)
-                repository.import(uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "WireGuard", text).also { imported ->
-                    if (imported is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Accepted) repository.select(imported.profile.id)
+            val result = try {
+                runCatching {
+                    check(current())
+                    val text = contentResolver.openInputStream(uri)?.use { uk.co.traynor.privategallery.core.vpn.readBoundedVpnConfiguration(it) }
+                        ?: error("Unable to read selected profile")
+                    val repository = VpnProfileRepository(File(filesDir, "vpn-profiles"), key)
+                    val name=uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
+                        ?.filter{!it.isISOControl()}?.take(128)?.takeIf{it.isNotBlank()} ?: "WireGuard profile"
+                    repository.importAndSelectValidated(name, text, packageName, current)
                 }
-            }
-            key.fill(0)
-            runOnUiThread {
-                vpnProfileStatus = when (result.getOrNull()) {
-                    is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Accepted -> "WireGuard profile imported and selected."
-                    is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Rejected -> "Profile was rejected."
-                    null -> "Unable to import WireGuard profile."
-                }
+            } finally { key.fill(0) }
+            withContext(Dispatchers.Main) {
+                if (!current()) return@withContext
+                val outcome=result.getOrNull()
+                if (outcome is uk.co.traynor.privategallery.core.vpn.VpnProfileImportResult.Accepted) {
+                    // Retire the previous browser runtime only after the encrypted selection commits.
+                    browserWebView?.stopLoading()
+                    browserVpnController.onLock()
+                    browserVpnController.select(outcome.profile)
+                    browserVpnState=browserVpnController.state
+                    vpnProfileStatus="WireGuard profile imported and selected. Connect to verify the peer."
+                } else vpnProfileStatus="Profile not imported. Previous profile retained."
                 refreshVpnProfiles()
             }
         }
@@ -3557,8 +3571,23 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun importWireGuardProfile() {
-        if(BuildConfig.NOVAOS_TEST_EDITION)return
-        vpnProfileDocumentLauncher.launch(arrayOf("application/octet-stream", "text/plain", "application/wireguard"))
+        if(BuildConfig.NOVAOS_TEST_EDITION||retained.hidden.selected||hideContent||!session.isUnlocked)return
+        val identity=sessionKey ?: return
+        val epoch=session.captureAuthenticationEpoch()
+        val current={sessionKey===identity&&session.isAuthenticationCurrent(epoch)&&!retained.hidden.selected&&!hideContent}
+        if(!current())return
+        pendingVpnImportAuthority=current
+        try{vpnProfileDocumentLauncher.launch(arrayOf("application/octet-stream", "text/plain", "application/wireguard"))}
+        catch(_:Exception){pendingVpnImportAuthority=null;vpnProfileStatus="Unable to open the file picker."}
+    }
+
+    internal fun openIPVanishSetup():Boolean {
+        if(BuildConfig.NOVAOS_TEST_EDITION||retained.hidden.selected||hideContent||!session.isUnlocked||sessionKey==null||route!=Route.SETTINGS)return false
+        // Explicit external account portal, never a special direct-network WebView or VPN exemption.
+        return runCatching {
+            val view=Intent(Intent.ACTION_VIEW,Uri.parse(uk.co.traynor.privategallery.core.vpn.IPVANISH_ACCOUNT_URL)).addCategory(Intent.CATEGORY_BROWSABLE)
+            startActivity(Intent.createChooser(view,"Open official IPVanish account"))
+        }.isSuccess
     }
 
     private fun connectBrowserVpn() {
@@ -6091,10 +6120,12 @@ internal fun SettingsHome(
         onPickerActive = { hiddenPickerActive = it }, onDismiss = { hiddenOpen = false },
     )
 
+    var settingsQuery by remember { mutableStateOf("") }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                settingsQuery = ""
                 if (!hiddenPickerActive) hiddenOpen = false
                 hiddenEntry.reset()
                 diagnosticsGate.reset()
@@ -6132,51 +6163,86 @@ internal fun SettingsHome(
     ) {
         if (category == null) {
             if (!LocalWorkspaceNavigation.current) GalleryPageTitle(if(hideContent)versionPresentation.header() else "NovaOS", "Settings")
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 600.dp) 2 else 1
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsCategory.ordinary.chunked(columns).forEach { group ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            group.forEach { destination ->
-                                val summary = when (destination) {
-                                    SettingsCategory.SECURITY -> "Panic Exit, PIN, biometrics and auto-lock"
-                                    SettingsCategory.BROWSER -> if (showHiddenSettings) "Connection mode and private browsing data" else "${browserSearchEngine.label} · History ${if (browserSaveHistory) "on" else "off"}"
-                                    SettingsCategory.VPN -> if (showHiddenSettings) "Connection settings for this space"
-                                        else uk.co.traynor.privategallery.core.vpn.VpnProfilePresentation.from(vpnProfiles, vpnConnectionState).let { "${it.selectedProfileName} · ${it.connectionLabel}" }
-                                    SettingsCategory.AI -> if (showHiddenSettings) destination.summary
-                                        else uk.co.traynor.privategallery.core.editor.AiProviderRegistry.choice.label
-                                    SettingsCategory.ABOUT -> versionPresentation.installed()
-                                    else -> destination.summary
-                                }
-                                GallerySettingsRow(
-                                    title = if (destination == SettingsCategory.BROWSER && showHiddenSettings) "Hidden Browser" else destination.title,
-                                    summary = summary,
-                                    icon = when (destination) {
-                                        SettingsCategory.SECURITY -> Icons.Default.Shield
-                                        SettingsCategory.GALLERY -> Icons.Default.PhotoLibrary
-                                        SettingsCategory.BROWSER -> Icons.Default.Language
-                                        SettingsCategory.VPN -> Icons.Default.VpnKey
-                                        SettingsCategory.NOVA_BRAIN -> Icons.Default.Psychology
-                                        SettingsCategory.AI -> Icons.Default.AutoAwesome
-                                        SettingsCategory.APPEARANCE -> Icons.Default.Palette
-                                        SettingsCategory.ABOUT -> Icons.Default.Info
-                                        SettingsCategory.DEBUG -> Icons.Default.BugReport
-                                    }, modifier = Modifier.weight(1f), onClick = { category = destination })
-                            }
-                            if (group.size < columns) Spacer(Modifier.weight(1f))
-                        }
+            OutlinedTextField(settingsQuery, { settingsQuery = it.take(120) },
+                modifier = Modifier.fillMaxWidth().testTag("space-settings-search"),
+                singleLine = true, label = { Text("Search settings") },
+                leadingIcon = { Icon(Icons.Default.Search, null) }, shape = GalleryTokens.HeroShape,
+                trailingIcon = if (settingsQuery.isBlank()) null else ({
+                    IconButton(onClick = { settingsQuery = "" }) { Icon(Icons.Default.Close, "Clear search") }
+                }),
+            )
+            fun titleFor(destination: SettingsCategory) =
+                if (destination == SettingsCategory.BROWSER && showHiddenSettings) "Hidden Browser" else destination.title
+            fun summaryFor(destination: SettingsCategory): String = when (destination) {
+                SettingsCategory.SECURITY -> "Panic Exit, PIN, biometrics and auto-lock"
+                SettingsCategory.BROWSER -> if (showHiddenSettings) "Connection mode and private browsing data" else "${browserSearchEngine.label} · History ${if (browserSaveHistory) "on" else "off"}"
+                SettingsCategory.VPN -> if (showHiddenSettings) "Connection settings for this space"
+                    else uk.co.traynor.privategallery.core.vpn.VpnProfilePresentation.from(vpnProfiles, vpnConnectionState).let { "${it.selectedProfileName} · ${it.connectionLabel}" }
+                SettingsCategory.AI -> if (showHiddenSettings) destination.summary
+                    else uk.co.traynor.privategallery.core.editor.AiProviderRegistry.choice.label
+                SettingsCategory.ABOUT -> versionPresentation.installed()
+                else -> destination.summary
+            }
+            // Only the already visible ordinary categories participate. No Secret,
+            // diagnostics, hidden-entry or protected-route shortcut is indexed.
+            val groups = listOf(
+                "Space & privacy" to listOf(SettingsCategory.SECURITY, SettingsCategory.GALLERY, SettingsCategory.APPEARANCE),
+                "Connectivity & intelligence" to listOf(SettingsCategory.BROWSER, SettingsCategory.VPN, SettingsCategory.NOVA_BRAIN, SettingsCategory.AI),
+                "Updates" to listOf(SettingsCategory.ABOUT),
+            ).map { (label, entries) ->
+                label to entries.filter { destination ->
+                    destination in SettingsCategory.ordinary && (settingsQuery.isBlank() ||
+                        titleFor(destination).contains(settingsQuery.trim(), ignoreCase = true) ||
+                        summaryFor(destination).contains(settingsQuery.trim(), ignoreCase = true))
+                }
+            }.filter { it.second.isNotEmpty() }
+            val section: @Composable (Pair<String, List<SettingsCategory>>) -> Unit = { (label, entries) ->
+                NovaCompactSection(label) {
+                    entries.forEachIndexed { index, destination ->
+                        if (index > 0) NovaCompactDivider()
+                        NovaCompactRow(titleFor(destination), summaryFor(destination),
+                            icon = when (destination) {
+                                SettingsCategory.SECURITY -> Icons.Default.Shield
+                                SettingsCategory.GALLERY -> Icons.Default.PhotoLibrary
+                                SettingsCategory.BROWSER -> Icons.Default.Language
+                                SettingsCategory.VPN -> Icons.Default.VpnKey
+                                SettingsCategory.NOVA_BRAIN -> Icons.Default.Psychology
+                                SettingsCategory.AI -> Icons.Default.AutoAwesome
+                                SettingsCategory.APPEARANCE -> Icons.Default.Palette
+                                SettingsCategory.ABOUT -> Icons.Default.Info
+                                SettingsCategory.DEBUG -> Icons.Default.BugReport
+                            },
+                            modifier = Modifier.testTag("space-settings-${destination.name.lowercase()}"),
+                            onClick = { category = destination })
                     }
                 }
             }
+            if (groups.isEmpty()) Text("No settings match your search.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 600.dp && groups.size > 1) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        groups.chunked(2).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { group -> Column(Modifier.weight(1f)) { section(group) } }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { groups.forEach { section(it) } }
+            }
         } else if (secretOpen) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(onClick = { secretOpen = false }) { Icon(Icons.Default.ArrowBack, "Back to Security") }
-                Text("Secret", style = MaterialTheme.typography.headlineSmall)
+            NovaCompactCard {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = { secretOpen = false }) { Icon(Icons.Default.ArrowBack, "Back to Security") }
+                    Text("Secret", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                }
             }
         } else {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(onClick = { category = null }) { Icon(Icons.Default.ArrowBack, "Back to Settings") }
-                Text(category!!.title, style = MaterialTheme.typography.headlineSmall)
+            NovaCompactCard {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = { category = null }) { Icon(Icons.Default.ArrowBack, "Back to Settings") }
+                    Text(category!!.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                }
             }
         }
         if (category == SettingsCategory.GALLERY && !hideContent) storagePanel?.invoke()
@@ -6317,21 +6383,13 @@ internal fun SettingsHome(
         if (category == SettingsCategory.VPN && !showHiddenSettings) SettingsSection("VPN") {
             Text("WireGuard VPN", style = MaterialTheme.typography.titleMedium)
             Text("When VPN is required, browsing stays paused until your selected VPN is connected. This protects the in-app Browser, not other apps.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Auto-connect for Browser", style = MaterialTheme.typography.titleMedium)
-                    Text("Connect the selected private WireGuard profile when Browser opens.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.Switch(checked = browserAutoConnectVpn, onCheckedChange = onBrowserAutoConnectVpnChanged)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Require VPN for browsing", style = MaterialTheme.typography.titleMedium)
-                    Text("Wait for a secure VPN connection before browsing or downloading.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.Switch(checked = browserRequireVpn, onCheckedChange = onBrowserRequireVpnChanged)
-            }
-            androidx.compose.material3.OutlinedButton(onClick = onImportWireGuardProfile, modifier = Modifier.fillMaxWidth()) { Text("Import WireGuard profile") }
+            NovaCompactRow("Auto-connect for Browser", "Connect the selected private WireGuard profile when Browser opens.", Icons.Default.VpnKey,
+                trailing = { androidx.compose.material3.Switch(checked = browserAutoConnectVpn, onCheckedChange = onBrowserAutoConnectVpnChanged) })
+            NovaCompactRow("Require VPN for browsing", "Wait for a secure VPN connection before browsing or downloading.", Icons.Default.Shield,
+                trailing = { androidx.compose.material3.Switch(checked = browserRequireVpn, onCheckedChange = onBrowserRequireVpnChanged) })
+            if(updateOwner!=null&&!BuildConfig.NOVAOS_TEST_EDITION){
+                uk.co.traynor.privategallery.core.vpn.IPVanishSetupCard(updateOwner::openIPVanishSetup,onImportWireGuardProfile)
+            }else androidx.compose.material3.OutlinedButton(onClick = onImportWireGuardProfile, modifier = Modifier.fillMaxWidth()) { Text("Import WireGuard profile") }
             val vpnPresentation = uk.co.traynor.privategallery.core.vpn.VpnProfilePresentation.from(vpnProfiles, vpnConnectionState)
             Text("Selected profile", style = MaterialTheme.typography.titleMedium)
             Text(vpnPresentation.selectedProfileName, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -6554,9 +6612,9 @@ internal fun ChangePinDialog(onChangePin: (CharArray, CharArray) -> Result<Unit>
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    GalleryCard(modifier = Modifier.fillMaxWidth()) {
-        GalleryCardHeading(title)
-        content()
+    NovaCompactSection(title) {
+        Column(Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 
@@ -6770,10 +6828,11 @@ internal fun VaultHome(
             SheetAction("Lock Vault", Icons.Default.Lock) { menuOpen = false; onLock() }
         }
         if (!downloadsOnly && openCollection == null && contentMode != VaultContentMode.TRASH && cameraActivity?.homeVaultMode!="COLLECTIONS") {
-            androidx.compose.material3.TabRow(selectedTabIndex = if (contentMode == VaultContentMode.MEDIA) 0 else 1) {
-                androidx.compose.material3.Tab(selected = contentMode == VaultContentMode.MEDIA, onClick = { contentMode = VaultContentMode.MEDIA }, text = { Text("Media") })
-                androidx.compose.material3.Tab(selected = contentMode == VaultContentMode.COLLECTIONS, onClick = { contentMode = VaultContentMode.COLLECTIONS; selectedItemIds = emptySet(); selectionMode = false }, text = { Text("Collections") })
-            }
+            NovaSegments(if (contentMode == VaultContentMode.MEDIA) "Media" else "Collections",
+                listOf(
+                    NovaSegment("Media", Icons.Default.PhotoLibrary, { contentMode = VaultContentMode.MEDIA }),
+                    NovaSegment("Collections", Icons.Default.FolderSpecial, { contentMode = VaultContentMode.COLLECTIONS; selectedItemIds = emptySet(); selectionMode = false }),
+                ), modifier = Modifier.padding(horizontal = 4.dp))
         }
         if (openCollection == null && contentMode == VaultContentMode.MEDIA && vaultItems.isNotEmpty()) {
             VaultBrowseControls(query, { query = it; selectedItemIds = emptySet(); selectionMode = false }, kind, { kind = it; selectedItemIds = emptySet(); selectionMode = false }, expanded = searchExpanded, onCollapse = { searchExpanded = false })
@@ -7275,8 +7334,8 @@ internal fun HiddenPolicySettings(timeout:AutoLockTimeout,onTimeoutChanged:(Auto
 internal fun DeviceAlbumSelector(albums:List<uk.co.traynor.privategallery.core.gallery.DeviceAlbum>,selectedId:String?,enabled:Boolean=true,onChoose:(String?)->Unit) {
     var open by remember {mutableStateOf(false)}
     Box {
-        TextButton(onClick={open=true},enabled=enabled) {
-            Text("Album: ${albums.firstOrNull {it.id==selectedId}?.name ?: "All media"}")
+        OutlinedButton(onClick={open=true},enabled=enabled, modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp), shape=GalleryTokens.RowShape) {
+            Text("Album: ${albums.firstOrNull {it.id==selectedId}?.name ?: "All media"}", Modifier.weight(1f), textAlign=androidx.compose.ui.text.style.TextAlign.Start)
             Icon(Icons.Default.ArrowDropDown,null)
         }
         androidx.compose.material3.DropdownMenu(expanded=open&&enabled,onDismissRequest={open=false}) {

@@ -113,6 +113,16 @@ internal object NovaReminders {
         states
     }
 
+    /** Confirm exact ID absence/presence for the freshly authenticated Companion
+     * receipt. An inaccessible/corrupt index must not be mistaken for absence. */
+    internal fun hasTaskDeliveryEntry(space: SpaceContext, taskId: String): Boolean = synchronized(lock) {
+        check(space.spaceId == "primary" && space.current())
+        val records = read(space.baseContext.applicationContext, strictMissing = true)
+        val present = records.containsKey("${NovaCoreApp.TASKS.storageId}:$taskId")
+        check(space.current())
+        present
+    }
+
     /** Generic explicit navigation only. The existing private entry retires old authority and requires authentication. */
     internal fun persistentReviewIntent(context: Context): Intent = privateCoreAppEntryIntent(context, NovaCoreApp.TASKS)
 
@@ -234,9 +244,16 @@ internal object NovaReminders {
         }
     }
 
-    private fun read(context: Context): Map<String, NovaReminderEntry> {
+    private fun read(context: Context, strictMissing: Boolean = false): Map<String, NovaReminderEntry> {
         val index = file(context)
-        val bytes = try { index.readFully() } catch (_: java.io.FileNotFoundException) { return emptyMap() }
+        val bytes = try { index.readFully() } catch (missing: java.io.FileNotFoundException) {
+            // For a verification read, an unreadable directory or a remaining
+            // AtomicFile incarnation is uncertainty, not proof of no record.
+            if (strictMissing && context.noBackupFilesDir.list()?.none {
+                    it == "nova-core-reminders" || it == "nova-core-reminders.bak" || it == "nova-core-reminders.new"
+                } != true) throw missing
+            return emptyMap()
+        }
         require(bytes.size > 28)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))

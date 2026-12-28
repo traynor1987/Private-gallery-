@@ -22,7 +22,9 @@ import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
-import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 
@@ -107,7 +109,7 @@ internal object LauncherCapturedUnreadBadgePreference {
     }
 }
 
-private fun capturedBadgeDisplayAllowed(context: Context): Boolean = runCatching {
+internal fun capturedBadgeDisplayAllowed(context: Context): Boolean = runCatching {
     val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return@runCatching false
     context.getSystemService(PowerManager::class.java)?.isInteractive == true &&
         !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked &&
@@ -121,7 +123,7 @@ internal class LauncherCapturedUnread(private val context: Context) {
         LauncherCapturedUnreadBadgePreference.enabled(app)
 
     // The archive's existing conversation mapper deduplicates reposts. It never returns
-    // message bodies to this reader; only a scalar count leaves it. Protected, waiting,
+    // message bodies to this reader; only a scalar count leaves it. Protected, cooling,
     // concealed, ambiguous and paused captures do not contribute to Home's visible badge.
     fun count(): Int? = runCatching {
         if (!allowed()) return@runCatching null
@@ -139,6 +141,21 @@ internal class LauncherCapturedUnread(private val context: Context) {
     }.getOrNull()
 }
 
+// Counting conveys presence only. Never use this grant for a preview, alert or cloud submission.
+private fun GuardianInboxRow.canCountOnHome(): Boolean {
+    if (captureAccount.isNullOrBlank() || conversation == null || partialCapture == true ||
+        whatsUpHeld || remainingMillis != 0L || availableAfter != null ||
+        localHistoryConcernPoints > 0 || localHistoryAssessment == GuardianAssessment.UPSETTING ||
+        originalAssessment == GuardianAssessment.UPSETTING || assessment == GuardianAssessment.UPSETTING ||
+        (ownerLabel != null && ownerLabel != GuardianAssessment.LOW_RISK)) return false
+    if (mayOpenInWhatsUpThread()) return true
+    // No decision yet. Require a complete capture and no review or risk signals.
+    return partialCapture == false && assessment == null && originalAssessment == null &&
+        assessmentReason == null && patterns.orEmpty().isEmpty() && localHistoryPatterns.orEmpty().isEmpty() &&
+        (section == GuardianInboxSection.PENDING || section == GuardianInboxSection.READY ||
+            section == GuardianInboxSection.HISTORY)
+}
+
 internal fun capturedLauncherUnreadCount(
     rows: List<GuardianInboxRow>, concealed: Map<String, Set<String>>,
     blocked: (GuardianInboxRow) -> Boolean,
@@ -146,11 +163,13 @@ internal fun capturedLauncherUnreadCount(
     // Use the very same deduplicated entries/read flags as the authenticated reader.
     // A paused source record must not be counted indirectly through a repost representative.
     val blockedIds = rows.asSequence().filter(blocked).mapTo(hashSetOf()) { it.id }
-    return whatsUpConversationEntries(rows, showSenders = false)
-        .filterNot { entry -> entry.isConcealed(concealed) || entry.sourceIds.any(blockedIds::contains) }
-        .sumOf { entry -> entry.messages.count {
-            !it.whatsUpRead && it.captureAccount != null && it.mayShowWhatsUpBody()
-        } }
+    // Mask excluded captures in this projection only. A single excluded copy also masks its
+    // repost aliases. Keep all rows for identity resolution and never persist a read flag here.
+    val excluded = rows.asSequence().filterNot { it.canCountOnHome() }.mapTo(hashSetOf()) { it.id }
+    return whatsUpConversationEntries(rows, showSenders = false, readIds = excluded)
+        .filterNot { entry -> entry.key.thread == null || entry.isConcealed(concealed) ||
+            entry.sourceIds.any(blockedIds::contains) }
+        .sumOf { it.unreadCount }
 }
 
 internal val LocalLauncherUnreadCounts = compositionLocalOf<Map<String, Int>> { emptyMap() }

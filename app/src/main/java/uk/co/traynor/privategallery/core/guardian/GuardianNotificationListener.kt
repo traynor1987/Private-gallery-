@@ -39,6 +39,8 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.launcher.GuardianAlertDelivery
 import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 import uk.co.traynor.privategallery.launcher.LauncherAppIdentity
+import uk.co.traynor.privategallery.launcher.LauncherNotificationBadgePolicy
+import uk.co.traynor.privategallery.launcher.whatsUpConversationEntries
 
 /**
  * Guardian captures supported message text, not arbitrary provider pictures or historical bundles.
@@ -187,6 +189,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connectedListener = this
+        launcherNotificationChanged()
         sanctuaryNotices?.cancel()
         sanctuaryNotices = CoroutineScope(Dispatchers.Main.immediate).launch {
             SanctuaryStore.get(applicationContext).current.collect { session ->
@@ -309,7 +312,12 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         if (status.value.connected) status.value = status.value.copy(filter = interruptionFilter)
     }
 
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
+        launcherNotificationChanged()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        launcherNotificationChanged()
         if (sbn.packageName == packageName) {
             receiveSynthetic(sbn, rankingMap)
             return
@@ -756,6 +764,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
+        launcherNotificationChanged()
         if (externalAttempt?.key == sbn.key && reason == REASON_LISTENER_CANCEL) externalAttempt?.removedByListener = true
         if (reason == REASON_LISTENER_CANCEL) {
             mainAttempts[sbn.key]?.takeIf { it.postTime == sbn.postTime }?.removedByListener = true
@@ -775,6 +784,167 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         private var synthetic: SyntheticTest? = null
         private var externalAttempt: ExternalAttempt? = null
         @Volatile private var connectedListener: GuardianNotificationListener? = null
+
+        // A revision signal carries no package, text, notification key, or count. It is
+        // only used while an ordinary authenticated launcher surface is active.
+        private val launcherNotificationRevision = MutableStateFlow(0L)
+        internal val launcherNotificationChanges = launcherNotificationRevision.asStateFlow()
+        @Synchronized private fun launcherNotificationChanged() {
+            launcherNotificationRevision.value += 1L
+        }
+
+        /**
+         * Return active badge metadata, never notification bodies, identifiers, or titles.
+         * A granted and connected Android notification listener is mandatory. The caller
+         * additionally rechecks its private-screen/launcher permission before publishing.
+         */
+        internal fun launcherNotificationBadges(
+            context: Context, allowed: () -> Boolean,
+        ): Map<LauncherNotificationBadgePolicy.Source, LauncherNotificationBadgePolicy.Badge>? {
+            val listener = connectedListener?.takeIf { hasConnectedAccess(context) && allowed() } ?: return null
+            val revision = launcherNotificationRevision.value
+            val archiveRevision = GuardianCaptureStore.archiveChanges.value
+            val captureGeneration = GuardianCapture.messageAnalysisCaptureGeneration()
+            val pause = GuardianWhatsUpPause.current(context)
+            return runCatching {
+                val current = listener.activeNotifications.toList()
+                val ranking = listener.currentRanking
+                val users = context.getSystemService(UserManager::class.java) ?: return@runCatching null
+                val launchers = context.getSystemService(LauncherApps::class.java) ?: return@runCatching null
+                val personal = Process.myUserHandle()
+                val defaultSms = Telephony.Sms.getDefaultSmsPackage(context)
+                val guardianEnabled = GuardianCapture.isEnabled(context)
+                val optedIn = GuardianCapture.optedInSources(context)
+                val days = GuardianCapture.retention(context)
+                val now = guardianInboxClock(context)
+                val archive by lazy { GuardianCaptureStore(context) }
+                val concealed by lazy { archive.whatsUpConcealedConversations() }
+                val contacts by lazy { archive.monitoredContacts() }
+                val archiveRows by lazy { archive.whatsUpRows(days, now) }
+                val managedPackages by lazy { runCatching { archiveRows.mapNotNull { it.conversation?.app }.toSet() }.getOrNull() }
+                // Existing encrypted source restrictions remain decisive. Never infer
+                // the safety of a raw messaging notification from its name or number.
+                val safeRows by lazy {
+                    val rows = archiveRows
+                    val blockedIds = rows.filter { pause?.blocks(it) == true }.mapTo(hashSetOf()) { it.id }
+                    whatsUpConversationEntries(rows, showSenders = false)
+                        .filterNot { entry ->
+                            entry.stableId in concealed ||
+                                concealed.values.any { ids -> ids.any(entry.sourceIds::contains) } ||
+                                entry.sourceIds.any(blockedIds::contains)
+                        }
+                        .flatMap { entry -> entry.messages.filter { row ->
+                            row.captureAccount != null &&
+                                row.partialCapture == false && !row.whatsUpHeld && row.remainingMillis == 0L &&
+                                row.mayShowWhatsUpBody()
+                        }.map { it.id to !it.whatsUpRead } }.toMap()
+                }
+                fun safeNotificationNumber(sbn: StatusBarNotification, serial: Long): Pair<Int, Set<String>>? {
+                    if (!guardianEnabled || sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+                    val alternate = listener.conversationShortcut(sbn, ranking)
+                    val notification = sbn.notification
+                    val event = when (sbn.packageName) {
+                        GUARDIAN_WHATSAPP -> if (sbn.user == personal) {
+                            guardianMainNotificationEvent(notification, ProbeAccount.MAIN, sbn.packageName,
+                                true, serial, sbn.key, System.currentTimeMillis(), alternate)
+                        } else if (listener.trustedFriendsWhatsApp(sbn, false, serial)) {
+                            guardianFriendsNotificationEvent(notification, serial, System.currentTimeMillis(), alternate)
+                        } else null
+                        GUARDIAN_MESSENGER -> if (sbn.user == personal)
+                            guardianMessengerNotificationEvent(notification, serial, System.currentTimeMillis(), alternate) else null
+                        else -> {
+                            if (sbn.user != personal || !guardianIsPhoneMessageNotification(notification,
+                                    sbn.packageName, defaultSms)) return null
+                            // Same SMS envelope and source identity used by the capture lane.
+                            val shortcut = guardianNotificationShortcut(notification.shortcutId, alternate)
+                            val identity = guardianWhatsUpIdentity(notification, shortcut)
+                            val self = notification.extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
+                            val people = notification.extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+                                ?.let(Notification.MessagingStyle.Message::getMessagesFromBundleArray).orEmpty()
+                                .mapNotNull { it.senderPerson }.filterNot { guardianIsOwnMessage(self, it) }
+                                .distinctBy { it.key ?: it.uri ?: it.name?.toString() }
+                            val person = people.singleOrNull()
+                            val conversation = guardianConversationId(notification.shortcutId, person?.key, person?.uri,
+                                identity?.group == true || people.size > 1) ?:
+                                guardianConversationId(alternate, null, null, group = true) ?: return null
+                            GuardianCaptureEvent(serial, conversation, System.currentTimeMillis(),
+                                guardianCaptureEntries(notification).filter { guardianMayKeepSms(it.text) },
+                                sbn.packageName, requiresContactConsent = true,
+                                captureAccount = GUARDIAN_PHONE_MESSAGES_ACCOUNT,
+                                whatsUpIdentity = identity?.takeIf { it.group },
+                                captureAliases = identity?.directAliases.orEmpty())
+                        }
+                    } ?: return null
+                    if (event.entries.isEmpty() || !listener.allNotificationMessagesRetained(notification, event)) return null
+                    val rows = archive.notificationRows(event, days, now)
+                    if (rows.isEmpty() || rows.size != event.entries.size ||
+                        rows.any { row -> row.id !in safeRows || row.captureAccount != event.captureAccount ||
+                            !GuardianCapture.automaticReminderSourceAllowed(context, row, contacts) }) return null
+                    // An actual safe unread result is verified, but an app's reported
+                    // aggregate may cover more than the verified rows. Therefore use a
+                    // dot unless its number exactly matches the verified message count.
+                    val unreadIds = rows.mapNotNull { row -> row.id.takeIf { safeRows[it] == true } }.toSet()
+                    if (unreadIds.isEmpty()) return null
+                    return (notification.number.takeIf { it > 0 && it == unreadIds.size } ?: 0) to unreadIds
+                }
+                val seenSafeIds = mutableMapOf<LauncherNotificationBadgePolicy.Source, MutableSet<String>>()
+                val duplicateSources = mutableSetOf<LauncherNotificationBadgePolicy.Source>()
+                val posts = current.mapNotNull { sbn ->
+                    if (!allowed() || sbn.packageName == context.packageName) return@mapNotNull null
+                    val serial = runCatching { users.getSerialNumberForUser(sbn.user) }.getOrNull()?.takeIf { it >= 0 } ?: return@mapNotNull null
+                    val personalProfile = sbn.user == personal
+                    val uid = runCatching {
+                        if (personalProfile) context.packageManager.getApplicationInfo(sbn.packageName, 0).uid
+                        else launchers.getApplicationInfo(sbn.packageName, 0, sbn.user)?.uid
+                    }.getOrNull()
+                    val notification = sbn.notification
+                    val rank = Ranking()
+                    val summary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+                    val guarded = sbn.packageName == GUARDIAN_WHATSAPP ||
+                        sbn.packageName == GUARDIAN_MESSENGER &&
+                            (GuardianNotificationSource.MESSENGER in optedIn || (managedPackages?.contains(sbn.packageName) != false)) ||
+                        sbn.packageName == defaultSms &&
+                            (GuardianNotificationSource.PHONE_MESSAGES in optedIn || (managedPackages?.contains(sbn.packageName) != false))
+                    val permitted = uid != null && uid == sbn.uid && sbn.packageName == sbn.opPkg &&
+                        (personalProfile || runCatching { sbn.user in launchers.profiles && !users.isQuietModeEnabled(sbn.user) &&
+                            launchers.getActivityList(sbn.packageName, sbn.user).isNotEmpty() }.getOrDefault(false)) &&
+                        ranking.getRanking(sbn.key, rank) && rank.canShowBadge() &&
+                        rank.importance > NotificationManager.IMPORTANCE_NONE &&
+                        rank.channel?.let { it.importance > NotificationManager.IMPORTANCE_NONE && it.canShowBadge() } == true &&
+                        notification.visibility != Notification.VISIBILITY_SECRET &&
+                        sbn.isClearable && notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR) == 0 &&
+                        notification.category !in setOf(Notification.CATEGORY_CALL, Notification.CATEGORY_MISSED_CALL,
+                            Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_PROGRESS)
+                    val source = LauncherNotificationBadgePolicy.Source(sbn.packageName, if (personalProfile) null else serial)
+                    val safe = if (permitted && guarded) runCatching { safeNotificationNumber(sbn, serial) }.getOrNull() else null
+                    safe?.let { (_, ids) ->
+                        val seen = seenSafeIds.getOrPut(source) { mutableSetOf() }
+                        if (ids.any(seen::contains)) duplicateSources += source
+                        seen.addAll(ids)
+                    }
+                    val number = if (!permitted) null else if (guarded) safe?.first else notification.number
+                    // Ineligible children still participate in group accounting: otherwise
+                    // their summary could publish a number for hidden or disabled children.
+                    LauncherNotificationBadgePolicy.Post(
+                        source, sbn.key, sbn.groupKey.takeIf { sbn.isGroup }, summary, number ?: 0, number != null, guarded)
+                }
+                // Two active notifications may carry overlapping copies of a captured
+                // message. Never report a numeric sum for such a guarded source.
+                LauncherNotificationBadgePolicy.aggregate(posts.map { post ->
+                    if (post.guarded() && post.source() in duplicateSources)
+                        LauncherNotificationBadgePolicy.Post(post.source(), post.key(), post.groupKey(),
+                            post.summary(), 0, post.eligible(), true)
+                    else post
+                }).takeIf {
+                    connectedListener === listener && hasConnectedAccess(context) && allowed() &&
+                        revision == launcherNotificationRevision.value && archiveRevision == GuardianCaptureStore.archiveChanges.value &&
+                        pause == GuardianWhatsUpPause.current(context) &&
+                        captureGeneration == GuardianCapture.messageAnalysisCaptureGeneration() && days == GuardianCapture.retention(context) &&
+                        optedIn == GuardianCapture.optedInSources(context) && guardianEnabled == GuardianCapture.isEnabled(context) &&
+                        defaultSms == Telephony.Sms.getDefaultSmsPackage(context)
+                }
+            }.getOrNull()
+        }
 
         /** Read-only active view for the foreground notification centre. */
         internal fun centreNotifications(context: Context): List<StatusBarNotification>? {
@@ -1107,6 +1277,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     listener.mainAttempts.clear()
                 }
                 connectedListener = null
+                launcherNotificationChanged()
                 GuardianWhatsUpPause.revoke()
                 mainTest = null
                 mainTestRemoved = false

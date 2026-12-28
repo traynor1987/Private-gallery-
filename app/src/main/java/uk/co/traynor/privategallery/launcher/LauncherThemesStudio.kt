@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -130,8 +133,11 @@ internal fun LauncherThemesStudio(
     val preview: @Composable () -> Unit = {
         if (!ownScroll) Text("Themes Studio", style = MaterialTheme.typography.headlineSmall)
         var showSystemAppearance by rememberSaveable { mutableStateOf(false) }
-        OutlinedButton(onClick = { showSystemAppearance = !showSystemAppearance }) {
-            Text(if (showSystemAppearance) "Hide system appearance" else "System appearance")
+        NovaCompactCard {
+            uk.co.traynor.privategallery.ui.NovaCompactRow(
+                if (showSystemAppearance) "Hide system appearance" else "System appearance",
+                onClick = { showSystemAppearance = !showSystemAppearance },
+            )
         }
         if (showSystemAppearance) uk.co.traynor.privategallery.ui.NovaAppearanceSettings()
         LauncherThemeGallery(draft, previewApps) {
@@ -156,82 +162,104 @@ internal fun LauncherThemesStudio(
         notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
     val editor: @Composable () -> Unit = {
-        LauncherOptions("Christmas palette", LauncherChristmasPalette.entries, draft.christmasPalette, {
-            draft = draft.copy(christmasPalette = it)
-        })
-        LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.effectiveSnowfall(), { draft = draft.withSnowfall(it) })
-        if (draft.christmasPalette == LauncherChristmasPalette.OFF) {
-            Text("Snowfall overlays your selected wallpaper without replacing it.",
-                style = MaterialTheme.typography.bodySmall)
-            if (draft.snowOnOwnerWallpaper) Text(
-                "This independent snowfall choice is saved locally and in theme presets. Compatible layout and backup exports do not carry the opt-in; select snowfall again after restoring.",
-                style = MaterialTheme.typography.bodySmall)
-        }
-        LauncherOptions("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
-        if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
-            Text("Android wallpaper settings")
-        }
-        LauncherOptions("Light and dark appearance", LauncherTheme.entries, draft.theme, {
-            draft = draft.copy(theme = it, studio = draft.studio.copy(schedule = null))
-        })
-        val schedule = draft.studio.schedule
-        LauncherToggle("Schedule light and dark appearance", schedule != null) {
-            style { copy(schedule = if (it) LauncherColourSchedule() else null) }
-        }
-        if (schedule != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeHour("Light starts", schedule.lightHour, schedule.darkHour) { hour ->
-                    style { copy(schedule = schedule.copy(lightHour = hour)) }
+        NovaCompactSection("Seasonal & wallpaper") {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LauncherSettingsOption("Christmas palette", LauncherChristmasPalette.entries, draft.christmasPalette, {
+                    draft = draft.copy(christmasPalette = it)
+                })
+                LauncherSettingsOption("Snowfall", LauncherSnowfall.entries, draft.effectiveSnowfall(), { draft = draft.withSnowfall(it) })
+                if (draft.christmasPalette == LauncherChristmasPalette.OFF) {
+                    Text("Snowfall overlays your selected wallpaper without replacing it.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (draft.snowOnOwnerWallpaper) Text(
+                        "This independent snowfall choice is saved locally and in theme presets. Compatible layout and backup exports do not carry the opt-in; select snowfall again after restoring.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
-                ThemeHour("Dark starts", schedule.darkHour, schedule.lightHour) { hour ->
-                    style { copy(schedule = schedule.copy(darkHour = hour)) }
+                LauncherSettingsOption("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
+                if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
+                    Text("Android wallpaper settings")
                 }
             }
         }
-        LauncherOptions("Accent palette", LauncherAccent.entries, draft.accent, {
-            draft = draft.copy(accent = it, studio = draft.studio.copy(customAccent = null))
-        })
-        ThemeAccentPicker(draft.studio.customAccent) { rgb -> style { copy(customAccent = rgb) } }
-        LauncherOptions("Typography", LauncherTypeface.entries, draft.studio.typeface, { font -> style { copy(typeface = font) } })
-        LauncherOptions("Icon pack", LauncherIconStyle.entries, draft.iconStyle, { draft = draft.copy(iconStyle = it) })
-        if (draft.iconStyle == LauncherIconStyle.NOVA_TILES) {
-            LauncherOptions("Icon shape", LauncherIconShape.entries, draft.iconShape, { draft = draft.copy(iconShape = it) })
-        }
-        LauncherOptions("Icon size", LauncherIconSize.entries, draft.iconSize, { draft = draft.copy(iconSize = it) })
-        LauncherToggle("Show Home icon labels", draft.labels) { draft = draft.copy(labels = it) }
-        LauncherOptions("Cover grid density", LauncherGrid.entries, draft.grid, { draft = draft.copy(grid = it) })
-        LauncherToggle("Use a different inner grid", draft.studio.innerGrid != null) {
-            style { copy(innerGrid = if (it) draft.grid else null) }
-        }
-        draft.studio.innerGrid?.let { grid ->
-            LauncherOptions("Inner grid density", LauncherGrid.entries, grid, { next -> style { copy(innerGrid = next) } })
-        }
-        LauncherOptions("Dock appearance", LauncherDock.entries.filter { it != LauncherDock.HIDDEN }, draft.dock,
-            { draft = draft.copy(dock = it) })
-        LauncherFolderAppearanceSettings(folder) { next -> style { copy(folder = next) } }
-        LauncherOptions("Widget framing", LauncherWidgetFrame.entries, draft.studio.widgetFrame, { frame -> style { copy(widgetFrame = frame) } })
-        LauncherOptions("Animation intensity", LauncherMotion.entries, draft.studio.motion, { motion -> style { copy(motion = motion) } })
-
-        HorizontalDivider()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = enableDocuments, onClick = {
-                runCatching { import.launch(arrayOf("application/json", "text/plain")) }.onFailure {
-                    notice = "Android could not open the document picker."
+        NovaCompactSection("Theme & colour") {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LauncherSettingsOption("Light and dark appearance", LauncherTheme.entries, draft.theme, {
+                    draft = draft.copy(theme = it, studio = draft.studio.copy(schedule = null))
+                })
+                val schedule = draft.studio.schedule
+                LauncherSettingsSwitch("Schedule light and dark appearance", schedule != null) {
+                    style { copy(schedule = if (it) LauncherColourSchedule() else null) }
                 }
-            }) {
-                Text("Import theme preset")
+                if (schedule != null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeHour("Light starts", schedule.lightHour, schedule.darkHour) { hour ->
+                            style { copy(schedule = schedule.copy(lightHour = hour)) }
+                        }
+                        ThemeHour("Dark starts", schedule.darkHour, schedule.lightHour) { hour ->
+                            style { copy(schedule = schedule.copy(darkHour = hour)) }
+                        }
+                    }
+                }
+                LauncherSettingsOption("Accent palette", LauncherAccent.entries, draft.accent, {
+                    draft = draft.copy(accent = it, studio = draft.studio.copy(customAccent = null))
+                })
+                ThemeAccentPicker(draft.studio.customAccent) { rgb -> style { copy(customAccent = rgb) } }
             }
-            OutlinedButton(enabled = enableDocuments, onClick = {
-                pendingExport = LauncherThemePresetCodec.encode(prepared).decodeToString()
-                runCatching { export.launch("novaos-theme.json") }.onFailure {
-                    pendingExport = null
-                    notice = "Android could not open the document picker."
+        }
+        NovaCompactSection("Icons & Home") {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LauncherSettingsOption("Typography", LauncherTypeface.entries, draft.studio.typeface, { font -> style { copy(typeface = font) } })
+                LauncherSettingsOption("Icon pack", LauncherIconStyle.entries, draft.iconStyle, { draft = draft.copy(iconStyle = it) })
+                if (draft.iconStyle == LauncherIconStyle.NOVA_TILES) {
+                    LauncherSettingsOption("Icon shape", LauncherIconShape.entries, draft.iconShape, { draft = draft.copy(iconShape = it) })
                 }
-            }) { Text("Export theme preset") }
+                LauncherSettingsOption("Icon size", LauncherIconSize.entries, draft.iconSize, { draft = draft.copy(iconSize = it) })
+                LauncherSettingsSwitch("Show Home icon labels", draft.labels) { draft = draft.copy(labels = it) }
+                LauncherSettingsOption("Cover grid density", LauncherGrid.entries, draft.grid, { draft = draft.copy(grid = it) })
+                LauncherSettingsSwitch("Use a different inner grid", draft.studio.innerGrid != null) {
+                    style { copy(innerGrid = if (it) draft.grid else null) }
+                }
+                draft.studio.innerGrid?.let { grid ->
+                    LauncherSettingsOption("Inner grid density", LauncherGrid.entries, grid, { next -> style { copy(innerGrid = next) } })
+                }
+                LauncherSettingsOption("Dock appearance", LauncherDock.entries.filter { it != LauncherDock.HIDDEN }, draft.dock,
+                    { draft = draft.copy(dock = it) })
+            }
+        }
+        NovaCompactCard {
+            Column(Modifier.padding(8.dp)) {
+                LauncherFolderAppearanceSettings(folder) { next -> style { copy(folder = next) } }
+            }
+        }
+        NovaCompactSection("Widgets & animation") {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LauncherSettingsOption("Widget framing", LauncherWidgetFrame.entries, draft.studio.widgetFrame, { frame -> style { copy(widgetFrame = frame) } })
+                LauncherSettingsOption("Animation intensity", LauncherMotion.entries, draft.studio.motion, { motion -> style { copy(motion = motion) } })
+            }
+        }
+        NovaCompactSection("Preset files") {
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = enableDocuments, onClick = {
+                        runCatching { import.launch(arrayOf("application/json", "text/plain")) }.onFailure {
+                            notice = "Android could not open the document picker."
+                        }
+                    }) {
+                        Text("Import theme preset")
+                    }
+                    OutlinedButton(enabled = enableDocuments, onClick = {
+                        pendingExport = LauncherThemePresetCodec.encode(prepared).decodeToString()
+                        runCatching { export.launch("novaos-theme.json") }.onFailure {
+                            pendingExport = null
+                            notice = "Android could not open the document picker."
+                        }
+                    }) { Text("Export theme preset") }
+                }
+            }
         }
     }
 
-    val arrangement = Arrangement.spacedBy(14.dp)
+    val arrangement = Arrangement.spacedBy(10.dp)
     if (ownScroll) {
         val previewScroll = rememberScrollState()
         val editorScroll = rememberScrollState()

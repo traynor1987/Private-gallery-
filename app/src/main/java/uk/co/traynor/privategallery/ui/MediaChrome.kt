@@ -70,8 +70,9 @@ fun MediaHeader(
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
         val compact = maxWidth >= (actionCount * 48 + (if (onBack != null) 48 else 0) + (if (showTitle) 148 else 110) * fontScale).dp
+        NovaCompactCard {
         if (compact) {
-            Row(Modifier.fillMaxWidth().testTag("media-header-compact"), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("media-header-compact"), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to collections") }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) { label() }
                 actions()
@@ -85,6 +86,7 @@ fun MediaHeader(
                 if (actionCount > 0) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
             }
         }
+        }
     }
 }
 
@@ -93,23 +95,16 @@ fun MediaHeader(
 fun GalleryMenuSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Text(title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            content()
+            Text(title, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            NovaCompactCard(Modifier.padding(horizontal = 12.dp), content)
         }
     }
 }
 
 @Composable
 fun SheetAction(label: String, icon: ImageVector, enabled: Boolean = true, destructive: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        val tint = (if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled) 1f else 0.38f)
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.bodyLarge)
-    }
+    NovaCompactRow(label, icon = icon, enabled = enabled, onClick = onClick,
+        accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -177,8 +172,8 @@ fun GalleryChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun SheetSection(title: String) {
-    HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Text(title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+    HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Text(title, Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() },
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

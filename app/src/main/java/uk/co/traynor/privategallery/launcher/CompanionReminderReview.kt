@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.launcher
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -14,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 
 /** Inline (not a new window), ephemeral and owner requested. A suggestion confers no authority. */
 @Composable
@@ -28,10 +31,12 @@ internal fun CompanionReminderReview(
     recheckAutomatic: (suspend () -> Boolean)? = null,
     // Only a caller's explicit exact-source 'Review locally' tap may request this.
     initialExplicitReview: Boolean = false,
+    scheduleApproved: (suspend (String, CompanionReminderDraft, Boolean) -> Boolean)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(openApproved)
+    val currentSchedule by rememberUpdatedState(scheduleApproved)
     val currentAutoAllowed by rememberUpdatedState(automaticAllowed)
     val currentAutoPrepare by rememberUpdatedState(prepareAutomatic)
     val currentAutoOpen by rememberUpdatedState(openAutomatic)
@@ -124,8 +129,43 @@ internal fun CompanionReminderReview(
         if (shown == null) {
             TextButton(enabled = !busy, onClick = {
                 startReview(false)
-            }, modifier = Modifier.testTag("companion-review-reminder")) { Text("Suggest reminder") }
+            }, modifier = Modifier.testTag("companion-review-reminder")) { Text(if (scheduleApproved != null) "Create reminder" else "Suggest reminder") }
         } else {
+            if (scheduleApproved != null) {
+                // Explicitly editable proposal, not a saved task. Schedule transfer still
+                // uses the one-use authenticated Primary route; exact source is re-read.
+                key(shown) {
+                    val draft = remember(shown) { CompanionReminderDraft.fromSelectedSuggestion(shown) }
+                    var title by remember { mutableStateOf(draft.title) }
+                    var date by remember { mutableStateOf(draft.date?.toString().orEmpty()) }
+                    var time by remember { mutableStateOf(draft.time?.toString().orEmpty()) }
+                    Text("Confirm reminder", style = MaterialTheme.typography.labelLarge)
+                    Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(title, { title = it.take(200) }, singleLine = true, enabled = !busy,
+                        label = { Text("Title") }, modifier = Modifier.fillMaxWidth().testTag("companion-message-reminder-title"))
+                    OutlinedTextField(date, { date = it.take(10) }, singleLine = true, enabled = !busy,
+                        label = { Text("Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth().testTag("companion-message-reminder-date"))
+                    OutlinedTextField(time, { time = it.take(5) }, singleLine = true, enabled = !busy,
+                        label = { Text("Time (HH:MM)") }, modifier = Modifier.fillMaxWidth().testTag("companion-message-reminder-time"))
+                    val exact = CompanionReminderDraft.confirmed(title, date, time)
+                    Text("Nothing saved yet. Primary must authenticate before saving the scheduled reminder.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled = !busy && exact != null, onClick = {
+                        val confirmed = CompanionReminderDraft.confirmed(title, date, time) ?: return@OutlinedButton
+                        if (!liveAllowed() || busy || suggestion !== shown) return@OutlinedButton
+                        val fromAutomatic = automaticOrigin
+                        busy = true
+                        val started = ++revision
+                        request = scope.launch {
+                            try {
+                                val opened = currentSchedule?.invoke(shown.excerpt(), confirmed, fromAutomatic) == true
+                                if (started == revision && liveAllowed()) {
+                                    if (opened) suggestion = null else status = "Source or access changed. Nothing saved; review again."
+                                }
+                            } finally { if (started == revision) busy = false }
+                        }
+                    }, modifier = Modifier.testTag("companion-open-approved-reminder")) { Text("Confirm & unlock to save") }
+                }
+            } else {
             Text(if (automaticOrigin) "Nova Companion found a possible reminder" else "Possible reminder", style = MaterialTheme.typography.labelLarge)
             Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
             Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then choose a time and review the keep-until-completed reminder option.",
@@ -145,6 +185,7 @@ internal fun CompanionReminderReview(
                     } finally { if (started == revision) busy = false }
                 }
             }, modifier = Modifier.testTag("companion-open-approved-reminder")) { Text("Review title in Primary") }
+            }
             TextButton(enabled = !busy, onClick = { retire() }) { Text("Dismiss suggestion") }
         }
         status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

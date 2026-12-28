@@ -46,11 +46,11 @@ object GalleryTokens {
     val ContentGap = 12.dp
     val SectionGap = 8.dp
     val CardPaddingHorizontal = 14.dp
-    val CardPaddingVertical = 12.dp
+    val CardPaddingVertical = 10.dp
     val RowPaddingHorizontal = 14.dp
-    val RowPaddingVertical = 10.dp
+    val RowPaddingVertical = 8.dp
     val HeroShape = RoundedCornerShape(20.dp)
-    val CardShape = RoundedCornerShape(16.dp)
+    val CardShape = RoundedCornerShape(14.dp)
     val RowShape = RoundedCornerShape(12.dp)
     val MediaShape = RoundedCornerShape(16.dp)
     // Shared by device and protected media; Adaptive uses the actual pane width.
@@ -140,7 +140,7 @@ fun GallerySettingsRow(title: String, summary: String, icon: ImageVector,
     Surface(onClick = onClick, modifier = modifier, shape = GalleryTokens.CardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().novaPanel(base = MaterialTheme.colorScheme.surfaceContainerLow, shape = GalleryTokens.CardShape)
-            .heightIn(min = 72.dp).padding(12.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (LocalNovaPremium.current) NovaIlluminatedIcon(icon)
             else Surface(shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.secondaryContainer) {

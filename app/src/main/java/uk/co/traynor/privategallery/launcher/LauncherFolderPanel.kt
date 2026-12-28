@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.material.icons.filled.ArrowDropDown
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -30,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,6 +112,7 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
     FolderChoice("Folder icon size", appearance.iconSize, listOf(null) + LauncherIconSize.entries, {
         it?.name?.lowercase()?.replaceFirstChar(Char::uppercaseChar) ?: "Match Home"
     }) { update(appearance.copy(iconSize = it)) }
+    NovaCompactDivider()
     FolderChoice("Home preview grid", appearance.previewDensity, LauncherFolderPreviewDensity.entries, LauncherFolderPreviewDensity::label) {
         update(appearance.copy(previewDensity = it))
     }
@@ -115,6 +120,7 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
         Text("Compact tiles use 2 × 2 when nine icons would be too small. Legacy-compatible layout and backup exports retain 2 × 2; select 3 × 3 again after restoring.",
             style = MaterialTheme.typography.bodySmall)
     }
+    NovaCompactDivider()
     FolderChoice("Home folder shape", appearance.tileShape, LauncherFolderTileShape.entries, LauncherFolderTileShape::label) {
         update(appearance.copy(tileShape = it))
     }
@@ -141,15 +147,16 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
         Text("These Home tile options are kept locally and in Theme presets. Legacy-compatible layout and backup exports use the default tile style; select your options again after restoring.",
             style = MaterialTheme.typography.bodySmall)
     }
-    LauncherToggle("Show folder app labels", appearance.labels) { update(appearance.copy(labels = it)) }
-    LauncherToggle("Solid folder background", appearance.opaque) { update(appearance.copy(opaque = it)) }
+    LauncherSettingsSwitch("Show folder app labels", appearance.labels) { update(appearance.copy(labels = it)) }
+    LauncherSettingsSwitch("Solid folder background", appearance.opaque) { update(appearance.copy(opaque = it)) }
 }
 
 @Composable
 private fun <T> FolderChoice(title: String, value: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { open = true }) { Text("$title · ${label(value)}") }
+    Box(Modifier.fillMaxWidth()) {
+        NovaCompactRow("$title · ${label(value)}", onClick = { open = true },
+            trailing = { Icon(Icons.Default.ArrowDropDown, null) })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(label(option)) }, onClick = { open = false; onSelect(option) })
@@ -345,7 +352,10 @@ private fun FolderListApp(
     onLaunch: () -> Unit,
 ) {
     val label = app.profileLabel?.let { "${app.label} · $it" } ?: app.label
-    val description = if (blocked) "$label, blocked by Sanctuary" else label
+    val badge = if (blocked) null else launcherTileBadge(listOf(app), LocalLauncherUnreadCounts.current,
+        LocalLauncherNotificationBadges.current, LocalLauncherCapturedUnreadMode.current)
+    val description = if (blocked) "$label, blocked by Sanctuary" else
+        if (badge != null) "$label, ${badge.description}" else label
     val size = (60.dp * appearance.iconSize.previewScale)
     Row(
         Modifier.fillMaxWidth().testTag("launcher-folder-app-${app.component}")
@@ -354,7 +364,13 @@ private fun FolderListApp(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LauncherArtworkIcon(app, appearance, Modifier.size(size))
+        BadgedBox(badge = {
+            badge?.let { mark ->
+                val modifier = Modifier.testTag(mark.tag)
+                if (mark.label == null) Badge(modifier, Color(0xFFB51E38), Color.White)
+                else Badge(modifier, Color(0xFFB51E38), Color.White) { Text(mark.label.orEmpty()) }
+            }
+        }) { LauncherArtworkIcon(app, appearance, Modifier.size(size)) }
         if (appearance.labels) Text(label, Modifier.weight(1f).clearAndSetSemantics {},
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (blocked) Icon(Icons.Default.Lock, null)

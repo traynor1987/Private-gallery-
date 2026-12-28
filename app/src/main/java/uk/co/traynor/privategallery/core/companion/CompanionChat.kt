@@ -28,6 +28,23 @@ internal fun companionChatAuthority(context: Context): Boolean = runCatching {
             .read()?.let { JSONObject(it) }).active?.driving != true
 }.getOrDefault(false)
 
+/** Home and outside Companion share a single authorised live controller. Each
+ * surface must explicitly retire its own lease; an old surface cannot clear
+ * a newer lease. The process-local lease is not memory or cloud consent. */
+internal class CompanionConversationLease {
+    private var owner: Any? = null
+    @Synchronized fun claim(candidate: Any): Boolean {
+        if (owner != null && owner !== candidate) return false
+        owner = candidate
+        return true
+    }
+    @Synchronized fun owns(candidate: Any): Boolean = owner === candidate
+    @Synchronized fun release(candidate: Any) {
+        if (owner === candidate) owner = null
+    }
+}
+private val companionConversationLease = CompanionConversationLease()
+
 /** Owner-entered dialogue only. Explicitly opted-in launcher history is separate from Primary. This controller cannot read app/notification
  * content or task records. Every cloud send uses the current provider's existing
  * manual restriction, exact payload approval and authenticated request budget. */
@@ -48,6 +65,7 @@ internal class CompanionChat(
         val memoryError: Boolean = false,
         val connectionStatus: String = "Checking local connection configuration…",
         val checkingConnection: Boolean = false,
+        val anotherPanelOpen: Boolean = false,
     )
     private val providers = AssistantProviderSelection(context.applicationContext)
     private val preview = OwnerPreviewStore(context.applicationContext)
@@ -60,9 +78,11 @@ internal class CompanionChat(
     private var operation: Job? = null
     @Volatile private var attached = true
 
-    fun active() = attached && runCatching {
+    private fun admitted() = attached && runCatching {
         allowed() && companionChatAuthority(context)
     }.getOrDefault(false)
+
+    fun active() = admitted() && companionConversationLease.owns(this)
     fun providerTitle() = runCatching { providers.current().title }.getOrDefault("Provider unavailable")
     /** Initial state uses only local configuration. Explicit check calls the same
      * authenticated, non-paid readiness GET as full Ask Nova, never submits text. */
@@ -108,8 +128,18 @@ internal class CompanionChat(
     }
     /** Called only after the live panel is attached. No memory is read from a minimized orb. */
     fun restoreRemembered(volatile: List<IntelligenceExchange> = emptyList()) {
-        if (!active() || state.value.memoryReady || state.value.memorySaving) return
-        state.value = state.value.copy(exchanges = volatile.takeLast(ConversationMemoryCodec.LIMIT))
+        if (!admitted() || state.value.memoryReady || state.value.memorySaving) return
+        if (!companionConversationLease.claim(this)) {
+            state.value = State(anotherPanelOpen = true,
+                connectionStatus = "Another Nova Companion panel is open. Minimise it and reopen this one.")
+            return
+        }
+        if (!active()) {
+            companionConversationLease.release(this)
+            return
+        }
+        state.value = state.value.copy(anotherPanelOpen = false,
+            exchanges = volatile.takeLast(ConversationMemoryCodec.LIMIT))
         checkConnection(authenticate = false)
         memoryWork { memory.load() }
     }
@@ -149,6 +179,23 @@ internal class CompanionChat(
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
+        // A short follow-up belongs to the displayed draft. Never turn it into a
+        // paid question, implicitly approve the task, or reconstruct a retired draft.
+        val followUp = text.lowercase(Locale.ROOT).trimEnd('!', '.').replace(",", "").trim()
+        if (state.value.reminder != null) {
+            when (followUp) {
+                "yes", "yes please", "add it", "add it please", "add reminder", "save it",
+                "save it please", "set it", "set it please", "confirm" -> {
+                    append(IntelligenceExchange(text, "Check the reminder below and tap Add reminder to confirm. Nothing has been saved yet."))
+                    return
+                }
+                "dismiss", "dismiss it", "no thanks", "cancel reminder", "cancel this reminder" -> {
+                    clearReminder()
+                    append(IntelligenceExchange(text, "Draft dismissed. No reminder was created."))
+                    return
+                }
+            }
+        }
         state.value = state.value.copy(reminder = null)
         val reminder = CompanionReminderDraft.fromOwnerText(text)
         if (reminder != null) {
@@ -178,12 +225,12 @@ internal class CompanionChat(
                 return
             }
             is IntelligenceCommand.CreateTask -> {
-                append(IntelligenceExchange(text, "To create a task, use New reminder and confirm its title and date in Primary."))
+                append(IntelligenceExchange(text, "To create a task, tell me what to remind you about and when, then confirm the reminder in Primary."))
                 return
             }
             is IntelligenceCommand.Ask -> Unit
             else -> {
-                append(IntelligenceExchange(text, "That action needs the authenticated Nova workspace. Use the relevant tool below. I haven't accessed any private records."))
+                append(IntelligenceExchange(text, "That action needs the authenticated Nova workspace. Use the appropriate tool in the options menu or authenticated workspace. I haven't accessed any private records."))
                 return
             }
         }
@@ -264,6 +311,7 @@ internal class CompanionChat(
         connectionOperation = null
         cancelRequest()
         state.value = State()
+        companionConversationLease.release(this)
     }
     private fun append(exchange: IntelligenceExchange) {
         if (!active()) return

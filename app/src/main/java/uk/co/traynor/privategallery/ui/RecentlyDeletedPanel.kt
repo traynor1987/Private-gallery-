@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,10 +44,12 @@ import java.util.concurrent.atomic.AtomicBoolean
         change(targets,delete){message ->if(alive.get()){status=message;busy=false;selected=emptySet();refresh()}}
     }
     Column(modifier,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("Recently Deleted",style=MaterialTheme.typography.titleLarge)
-        Text(if(days==0)"Encrypted · kept until you delete permanently" else "Encrypted · retained for $days days",style=MaterialTheme.typography.bodyMedium)
+        NovaCompactStatus("Recently Deleted",
+            if(days==0)"Encrypted · kept until you delete permanently" else "Encrypted · retained for $days days",
+            Icons.Default.Lock)
         Text("Expiry runs when this vault is authenticated. Locked vaults are checked on unlock.",style=MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        NovaCompactCard {
+        FlowRow(Modifier.padding(horizontal=8.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             TextButton(enabled=!busy,onClick={retentionOpen=true}){Text("Retention")}
             TextButton(enabled=!busy && items.isNotEmpty(),onClick={selected=if(selected.size==items.size)emptySet() else items.mapTo(hashSetOf()){it.id}}){Text(if(selected.size==items.size && items.isNotEmpty())"Deselect all" else "Select all")}
             TextButton(enabled=!busy && items.isNotEmpty(),onClick={confirm=items.toList()}){Text("Empty Recently Deleted")}
@@ -53,6 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean
         if(selected.isNotEmpty())FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(enabled=!busy,onClick={update(items.filter {it.id in selected},false)}){Text("Restore (${selected.size})")}
             OutlinedButton(enabled=!busy,onClick={confirm=items.filter {it.id in selected}}){Text("Delete permanently")}
+        }
         }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(status.isNotEmpty())Text(status,style=MaterialTheme.typography.bodySmall)

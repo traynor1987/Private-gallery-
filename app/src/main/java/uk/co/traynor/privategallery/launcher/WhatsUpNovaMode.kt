@@ -46,8 +46,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal enum class NovaAnalysisRange(val label: String) {
-    SELECTED("Selected messages"), TODAY("Today"), YESTERDAY("Yesterday"),
-    RECENT("Recent messages"), WEEK("Last seven days"), CUSTOM("Custom date range");
+    ALL("All messages"), TODAY("Today"), YESTERDAY("Yesterday"), WEEK("Last 7 days"),
+    MONTH("Last 30 days"), CUSTOM("Custom date range"), SELECTED("Selected messages"), RECENT("Recent messages");
 
     fun rows(
         messages: List<GuardianInboxRow>, selected: Set<String>, today: LocalDate, zone: ZoneId,
@@ -57,6 +57,7 @@ internal enum class NovaAnalysisRange(val label: String) {
             TODAY -> today..today
             YESTERDAY -> today.minusDays(1).let { it..it }
             WEEK -> today.minusDays(6)..today
+            MONTH -> today.minusDays(29)..today
             CUSTOM -> if (from != null && to != null && NovaCapturedDateRangePolicy.valid(from, to, today))
                 from..to else return emptyList()
             else -> null
@@ -230,6 +231,7 @@ internal fun WhatsUpNovaComposer(
     send: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUse: () -> Boolean,
     modifier: Modifier = Modifier,
+    embeddedInParentScroll: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
@@ -260,9 +262,107 @@ internal fun WhatsUpNovaComposer(
         }
     }
 
+    val choice = selectedProvider
+    val provider = choice.provider
+    val onDevice = provider == AssistantProvider.LOCAL_ONLY
+    val consent = state.consent?.takeIf { it.providerChoice == selectedProvider }
+    var previewExpanded by remember(consent) { mutableStateOf(false) }
+    var previewSeen by remember(consent) { mutableStateOf(false) }
+    var rangeMenu by remember { mutableStateOf(false) }
+    val reviewRanges = NovaAnalysisRange.entries.filter { it != NovaAnalysisRange.RECENT }
+    var selectionCounts by remember(state.range, state.from, state.to, state.selected, choice) { mutableStateOf<Pair<Int, Int>?>(null) }
+    fun prepareRequest() {
+                        val question = state.input.trim().ifEmpty { "What patterns are supported by these messages?" }
+                        state.error = null
+                        if (!state.options) {
+                            val recent = if (concealed) emptyList() else state.turns.takeLastWhile { it.providerChoice == choice }.takeLast(4)
+                            val previous = recent.lastOrNull()?.takeIf { it.analysis }
+                            if (previous != null) {
+                                // Re-approve current original sources; never present a previous model
+                                // answer as evidence or silently reuse text absent from the preview.
+                                val rows = messages.filter { it.id in previous.evidence }.sortedBy { it.time }
+                                state.busy = true
+                                pendingWork = scope.launch {
+                                    try {
+                                        val current = prepare(previous.evidence.keys)
+                                        if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
+                                        if (current != previous.evidence) {
+                                            state.error = "Message access changed. Select the messages again."
+                                        } else {
+                                            state.consent = novaAnalysisConsent(question, rows, current, ZoneId.systemDefault(), choice)
+                                            if (state.consent == null) state.error = "No captured messages are available for follow-up."
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) { state.error = "Could not prepare these messages." }
+                                    finally { state.busy = false }
+                                }
+                            } else {
+                                // Default to the available recent conversation; no selection is required.
+                                // Re-use the existing authenticated prepare/preview/approval route.
+                                val zone = ZoneId.systemDefault()
+                                val rows = if (concealed) emptyList() else NovaAnalysisRange.RECENT.rows(
+                                    messages, emptySet(), LocalDate.now(zone), zone, null, null)
+                                val ids = rows.asSequence().filter { it.mayShowWhatsUpBody() }.takeLastForAnalysis()
+                                if (ids.isNotEmpty() && canUse()) {
+                                    state.busy = true
+                                    pendingWork = scope.launch {
+                                        try {
+                                            val approval = novaAnalysisConsent(question, rows, prepare(ids), zone, choice)
+                                            if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
+                                            state.consent = approval
+                                            selectionCounts = (approval?.excerpts?.size ?: 0) to (approval?.omitted ?: rows.size)
+                                            if (approval == null) state.error = "No captured messages are available for review."
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            state.error = "Could not prepare these messages."
+                                        } finally { state.busy = false }
+                                    }
+                                } else if (onDevice) {
+                                    state.error = "No readable captured messages are available for on-device review."
+                                } else {
+                                    val general = recent.takeLastWhile { !it.analysis }
+                                    val payload = assistantConversationFollowUp(question, general.map { it.question to it.reply },
+                                        ASSISTANT_QUESTION_LIMIT)
+                                    state.consent = NovaConsent(question, payload, providerChoice = choice)
+                                }
+                            }
+                            return
+                        }
+                        if (concealed || !canUse()) return
+                        val zone = ZoneId.systemDefault()
+                        val today = LocalDate.now(zone)
+                        val from = state.from
+                        val to = state.to
+                        if (state.range == NovaAnalysisRange.CUSTOM && !NovaCapturedDateRangePolicy.valid(from, to, today)) {
+                            state.error = "Choose a valid date range ending today or earlier."
+                            return
+                        }
+                        val rows = state.range.rows(messages, state.selected, today, zone, from, to)
+                        val ids = rows.asSequence().filter {
+                            it.mayShowWhatsUpBody() || (state.range == NovaAnalysisRange.SELECTED && it.id == explicitlyRevealed)
+                        }.takeLastForAnalysis()
+                        state.busy = true
+                        pendingWork = scope.launch {
+                            try {
+                                val approval = novaAnalysisConsent(question, rows, prepare(ids), zone, choice)
+                                if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
+                                state.consent = approval
+                                selectionCounts = (approval?.excerpts?.size ?: 0) to (approval?.omitted ?: rows.size)
+                                if (approval == null) state.error = "No messages in that selection are available for review."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                state.error = "Could not prepare these messages."
+                            } finally { state.busy = false }
+                        }
+    }
+
     Surface(modifier.fillMaxWidth().testTag("whats-up-nova-composer"), tonalElevation = 3.dp) {
         val editingDates = state.datePickerOpen && !concealed
-        Column(Modifier.then(if (editingDates) Modifier.fillMaxSize() else Modifier)
+        Column(Modifier.then(if (editingDates) Modifier.fillMaxSize() else if (!embeddedInParentScroll && (consent != null || state.options || state.settingsExpanded))
+            Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (editingDates) {
                 NovaCapturedDatePicker(state.from, state.to,
@@ -271,65 +371,100 @@ internal fun WhatsUpNovaComposer(
                             state.from = from
                             state.to = to
                             state.error = null
+                            state.consent = null
                         }
                         state.datePickerOpen = false
-                    },
-                    onCancel = { state.datePickerOpen = false })
+                    }, onCancel = { state.datePickerOpen = false })
                 return@Column
             }
-            val consent = state.consent?.takeIf { it.providerChoice == selectedProvider }
-            val choice = selectedProvider
-            val provider = choice.provider
-            val onDevice = provider == AssistantProvider.LOCAL_ONLY
             if (state.settingsExpanded) {
-                Text("Private chat with Nova", style = MaterialTheme.typography.labelLarge, color = colors.primary)
-            AssistantProviderPicker(provider, enabled = !state.busy) { picked ->
-                if (providers.select(picked)) {
-                    state.consent = null
-                    state.error = null
-                } else state.error = "Could not save the AI provider."
-            }
-            Text("Nova never sends replies or read receipts to your contacts.",
-                style = MaterialTheme.typography.bodySmall)
-            if (onDevice) {
-                Text("Local-only reviews selected wording on this device. No cloud requests are used.",
-                    style = MaterialTheme.typography.bodySmall)
-            }
+                Column(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
+                    Text("Nova settings", style = MaterialTheme.typography.titleSmall)
+                    AssistantProviderPicker(provider, enabled = !state.busy) { picked ->
+                        if (providers.select(picked)) {
+                            state.consent = null
+                            state.error = null
+                            state.settingsExpanded = false
+                        } else state.error = "Could not save the AI provider."
+                    }
+                    Text("Nova never sends replies or read receipts to your contacts.", style = MaterialTheme.typography.bodySmall)
+                    if (onDevice) Text("Local reviews stay on this device.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { state.settingsExpanded = false }) { Text("Done") }
+                }
+                return@Column
             }
             state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
-            if (consent != null || state.busy) {
-                TextButton(onClick = { state.settingsExpanded = !state.settingsExpanded },
-                    modifier = Modifier.testTag("whats-up-nova-settings-during-review")) {
-                    Text(if (state.settingsExpanded) "Hide settings" else "AI settings")
+            if (consent != null || state.options) {
+                // In-window review sheet: a separate dialog/window would revoke the
+                // authenticated private reader's focus and exact-source authority.
+                Text("Review with Nova", style = MaterialTheme.typography.titleMedium)
+                Text("Private AI analysis", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.options) Box(Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { rangeMenu = true }, enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-range-menu")) {
+                            Text(state.range.label)
+                        }
+                        DropdownMenu(expanded = rangeMenu, onDismissRequest = { rangeMenu = false },
+                            properties = androidx.compose.ui.window.PopupProperties(focusable = false)) {
+                            reviewRanges.forEach { range ->
+                                DropdownMenuItem(text = { Text(range.label) }, onClick = {
+                                    rangeMenu = false
+                                    state.range = range
+                                    state.consent = null
+                                    state.error = null
+                                })
+                            }
+                        }
+                    }
+                    Text(if (consent != null) "${consent.excerpts.size} eligible · ${consent.omitted} omitted" else selectionCounts?.let { "${it.first} eligible · ${it.second} omitted" } ?: "Check exact scope",
+                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                    IconButton(onClick = { state.settingsExpanded = !state.settingsExpanded },
+                        modifier = Modifier.testTag("whats-up-nova-settings-during-review")) {
+                        Icon(Icons.Filled.MoreHoriz, "AI settings")
+                    }
                 }
-            }
-            if (consent != null) {
-                val cachedReview = if (onDevice) null else reusableNovaReview(state.turns, consent)
-                Text(if (consent.analysis) "${consent.excerpts.size} captured messages approved only after your confirmation."
-                    else "No captured messages included.", style = MaterialTheme.typography.bodySmall)
-                val clipped = consent.reviewedExcerpts.count { (id, text) -> consent.excerpts[id] != text }
-                if (clipped > 0) Text("$clipped excerpts are shortened; only the displayed wording will be reviewed.",
-                    style = MaterialTheme.typography.bodySmall)
-                Text(if (cachedReview != null) "Reuse the matching review from this session? No new provider request." else if (onDevice) "Review these excerpts on this device?" else
-                    "Send the text below to ${provider.dataRecipients}? One paid request may be used.",
-                    style = MaterialTheme.typography.bodySmall)
-                if (consent.omitted > 0) {
-                    Text("${consent.omitted} messages are omitted because they are protected, unavailable or exceed the request limit.",
+                if (state.options && state.range == NovaAnalysisRange.CUSTOM) {
+                    OutlinedButton(enabled = !state.busy, onClick = {
+                        if (canUse() && !latestConcealed) { state.consent = null; state.datePickerOpen = true }
+                    }, modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-date-range")) {
+                        Text(if (state.from == null || state.to == null) "Choose dates"
+                            else "${NovaCapturedDateRangePolicy.label(state.from)} – ${NovaCapturedDateRangePolicy.label(state.to)}")
+                    }
+                }
+                if (state.options && state.range == NovaAnalysisRange.SELECTED) {
+                    Text("${state.selected.size} selected · tap readable messages to change selection", style = MaterialTheme.typography.bodySmall)
+                }
+                Text(provider.title, style = MaterialTheme.typography.labelLarge)
+                if (consent != null) {
+                    val cachedReview = if (onDevice) null else reusableNovaReview(state.turns, consent)
+                    Text(if (cachedReview != null) "Reuse matching session result; no new request." else if (onDevice)
+                        "Review the selected wording on this device." else "Send approved text to ${provider.dataRecipients}? One API request may be used.",
                         style = MaterialTheme.typography.bodySmall)
-                }
-                if (onDevice && consent.reviewedDates.isNotEmpty()) {
-                    Text(consent.reviewedExcerpts.keys.mapIndexedNotNull { index, id ->
-                        consent.reviewedDates[id]?.let { "[E${index + 1}] ${NovaCapturedDateRangePolicy.label(it)}" }
-                    }.joinToString(" · "), Modifier.testTag("whats-up-nova-source-dates"),
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                Text(if (onDevice) consent.reviewedExcerpts.values.joinToString("\n\n") else consent.payload,
-                    Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("whats-up-nova-payload"),
-                    style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { state.consent = null }) { Text("Cancel") }
-                    Button(onClick = {
-                        if (!canUse() || state.busy || (consent.analysis && latestConcealed)) return@Button
+                    val clipped = consent.reviewedExcerpts.count { (id, text) -> consent.excerpts[id] != text }
+                    if (clipped > 0) Text("$clipped excerpts shortened to fit the request.", style = MaterialTheme.typography.labelSmall)
+                    if (consent.omitted > 0) Text("Omitted: protected, unavailable or beyond the request limit.", style = MaterialTheme.typography.labelSmall)
+                    OutlinedButton(onClick = { previewExpanded = !previewExpanded; if (previewExpanded) previewSeen = true },
+                        modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-preview-expand")) {
+                        Text(if (previewExpanded) "Hide exact messages & request" else "Preview exact messages & request")
+                    }
+                    if (previewExpanded) {
+                        if (onDevice && consent.reviewedDates.isNotEmpty()) {
+                            Text(consent.reviewedExcerpts.keys.mapIndexedNotNull { index, id ->
+                                consent.reviewedDates[id]?.let { "[E${index + 1}] ${NovaCapturedDateRangePolicy.label(it)}" }
+                            }.joinToString(" · "), Modifier.testTag("whats-up-nova-source-dates"), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(if (onDevice) consent.reviewedExcerpts.values.joinToString("\n\n") else consent.payload,
+                            Modifier.fillMaxWidth().heightIn(max = 100.dp).verticalScroll(rememberScrollState()).testTag("whats-up-nova-payload"),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Protected messages stay hidden. Provider data sharing may apply.", style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { state.consent = null; state.options = false }) { Text("Cancel") }
+                    Button(enabled = previewSeen && !state.busy, onClick = {
+                        if (!previewSeen || !canUse() || state.busy || (consent.analysis && latestConcealed)) return@Button
                         state.consent = null
                         if (providers.choice() != consent.providerChoice) {
                             state.error = "The AI provider or connection changed. Review the question again."
@@ -392,9 +527,19 @@ internal fun WhatsUpNovaComposer(
                                 }
                             }
                         }
-                    }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (cachedReview != null) "Reuse previous review" else if (onDevice) "Review on this device" else "Send to ${provider.title}") }
+                    }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (cachedReview != null) "Reuse review" else if (onDevice) "Review on this device" else if (consent.analysis) "Analyse ${consent.excerpts.size} messages" else "Send to ${provider.title}") }
+                    }
+                } else if (!state.busy) {
+                    Text("Choose a range, then check exact eligible messages before sending. Nothing is shared yet.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { state.options = false }) { Text("Cancel") }
+                        Button(onClick = ::prepareRequest, enabled = !concealed && canUse(),
+                            modifier = Modifier.testTag("whats-up-nova-review")) { Text("Review selection") }
+                    }
                 }
-            } else if (state.busy) {
+            }
+            if (state.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 TextButton(onClick = {
                     val cloudRequest = state.request
@@ -402,29 +547,11 @@ internal fun WhatsUpNovaComposer(
                     state.request = null
                     pendingWork?.cancel()
                     state.busy = false
-                    state.error = if (cloudRequest == null) "Review cancelled." else
-                        "Stopped waiting. A submitted request may already have been processed."
+                    state.error = if (cloudRequest == null) "Review cancelled." else "Stopped waiting. A submitted request may already have been processed."
                 }) { Text("Cancel request") }
-            } else {
-                if (state.options) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NovaAnalysisRange.entries.forEach { range ->
-                            FilterChip(selected = state.range == range, onClick = { state.range = range },
-                                label = { Text(range.label) })
-                        }
-                    }
-                    if (state.range == NovaAnalysisRange.CUSTOM) {
-                        OutlinedButton(onClick = { if (canUse() && !latestConcealed) state.datePickerOpen = true },
-                            modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-date-range")) {
-                            Text(if (state.from == null || state.to == null) "Choose dates"
-                                else "${NovaCapturedDateRangePolicy.label(state.from)} – ${NovaCapturedDateRangePolicy.label(state.to)}")
-                        }
-                    }
-                    if (state.range == NovaAnalysisRange.SELECTED) {
-                        Text("${state.selected.size} selected. Tap or hold readable messages to select or deselect.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            }
+            if (consent == null && !state.busy) {
+                Text("Private chat with Nova", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconButton(onClick = { state.settingsExpanded = !state.settingsExpanded },
                         modifier = Modifier.testTag("whats-up-nova-settings")) {
@@ -432,106 +559,22 @@ internal fun WhatsUpNovaComposer(
                     }
                     OutlinedTextField(state.input, { state.input = it.take(ASSISTANT_QUESTION_LIMIT) },
                         Modifier.weight(1f).testTag("whats-up-nova-input"), shape = RoundedCornerShape(24.dp),
-                        placeholder = { Text("Ask Nova") }, maxLines = 3)
-                    FilledIconButton(onClick = {
-                        val question = state.input.trim().ifEmpty { "What patterns are supported by these messages?" }
-                        state.error = null
-                        if (!state.options) {
-                            val recent = if (concealed) emptyList() else state.turns.takeLastWhile { it.providerChoice == choice }.takeLast(4)
-                            val previous = recent.lastOrNull()?.takeIf { it.analysis }
-                            if (previous != null) {
-                                // Re-approve current original sources; never present a previous model
-                                // answer as evidence or silently reuse text absent from the preview.
-                                val rows = messages.filter { it.id in previous.evidence }.sortedBy { it.time }
-                                state.busy = true
-                                pendingWork = scope.launch {
-                                    try {
-                                        val current = prepare(previous.evidence.keys)
-                                        if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
-                                        if (current != previous.evidence) {
-                                            state.error = "Message access changed. Select the messages again."
-                                        } else {
-                                            state.consent = novaAnalysisConsent(question, rows, current, ZoneId.systemDefault(), choice)
-                                            if (state.consent == null) state.error = "No captured messages are available for follow-up."
-                                        }
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) { state.error = "Could not prepare these messages." }
-                                    finally { state.busy = false }
-                                }
-                            } else {
-                                // Default to the available recent conversation; no selection is required.
-                                // Re-use the existing authenticated prepare/preview/approval route.
-                                val zone = ZoneId.systemDefault()
-                                val rows = if (concealed) emptyList() else NovaAnalysisRange.RECENT.rows(
-                                    messages, emptySet(), LocalDate.now(zone), zone, null, null)
-                                val ids = rows.asSequence().filter { it.mayShowWhatsUpBody() }.takeLastForAnalysis()
-                                if (ids.isNotEmpty() && canUse()) {
-                                    state.busy = true
-                                    pendingWork = scope.launch {
-                                        try {
-                                            val approval = novaAnalysisConsent(question, rows, prepare(ids), zone, choice)
-                                            if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
-                                            state.consent = approval
-                                            if (approval == null) state.error = "No captured messages are available for review."
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Exception) {
-                                            state.error = "Could not prepare these messages."
-                                        } finally { state.busy = false }
-                                    }
-                                } else if (onDevice) {
-                                    state.error = "No readable captured messages are available for on-device review."
-                                } else {
-                                    val general = recent.takeLastWhile { !it.analysis }
-                                    val payload = assistantConversationFollowUp(question, general.map { it.question to it.reply },
-                                        ASSISTANT_QUESTION_LIMIT)
-                                    state.consent = NovaConsent(question, payload, providerChoice = choice)
-                                }
-                            }
-                            return@FilledIconButton
-                        }
-                        if (concealed || !canUse()) return@FilledIconButton
-                        val zone = ZoneId.systemDefault()
-                        val today = LocalDate.now(zone)
-                        val from = state.from
-                        val to = state.to
-                        if (state.range == NovaAnalysisRange.CUSTOM && !NovaCapturedDateRangePolicy.valid(from, to, today)) {
-                            state.error = "Choose a valid date range ending today or earlier."
-                            return@FilledIconButton
-                        }
-                        val rows = state.range.rows(messages, state.selected, today, zone, from, to)
-                        val ids = rows.asSequence().filter {
-                            it.mayShowWhatsUpBody() || (state.range == NovaAnalysisRange.SELECTED && it.id == explicitlyRevealed)
-                        }.takeLastForAnalysis()
-                        state.busy = true
-                        pendingWork = scope.launch {
-                            try {
-                                val approval = novaAnalysisConsent(question, rows, prepare(ids), zone, choice)
-                                if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
-                                state.consent = approval
-                                if (approval == null) state.error = "No messages in that selection are available for review."
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                state.error = "Could not prepare these messages."
-                            } finally { state.busy = false }
-                        }
-                    }, enabled = if (state.options) !concealed else state.input.isNotBlank(),
+                        placeholder = { Text("Ask Nova…") }, maxLines = 2)
+                    if (!state.options) FilledIconButton(onClick = ::prepareRequest, enabled = state.input.isNotBlank(),
                         modifier = Modifier.testTag("whats-up-nova-review")) {
                         Icon(Icons.AutoMirrored.Filled.Send, "Review before sending")
                     }
                 }
-                if (state.settingsExpanded || state.options) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = state.options, onClick = { state.options = !state.options },
-                        label = { Text("Choose analysis range") }, enabled = !concealed)
-                    if (!onDevice) {
-                        TextButton(enabled = !concealed, onClick = {
-                            state.options = true
-                            state.range = NovaAnalysisRange.SELECTED
-                            state.input = "Suggest a short reply to these messages."
-                        }) { Text("Suggest a reply") }
-                    }
+                if (!state.options) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(enabled = !concealed, onClick = {
+                        if (state.range == NovaAnalysisRange.RECENT) state.range = NovaAnalysisRange.WEEK
+                        state.options = true
+                    }, modifier = Modifier.testTag("whats-up-nova-review-messages")) { Text("Review messages") }
+                    if (!onDevice) TextButton(enabled = !concealed, onClick = {
+                        state.options = true
+                        if (state.range == NovaAnalysisRange.RECENT) state.range = NovaAnalysisRange.WEEK
+                        state.input = "Suggest a short reply to these messages."
+                    }) { Text("Suggest reply") }
                 }
             }
         }
@@ -542,7 +585,7 @@ internal fun WhatsUpNovaComposer(
  * range grid inside the bottom composer. Only Apply commits local draft dates. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NovaCapturedDatePicker(from: LocalDate?, to: LocalDate?,
+internal fun NovaCapturedDatePicker(from: LocalDate?, to: LocalDate?,
     onApply: (LocalDate, LocalDate) -> Unit, onCancel: () -> Unit) {
     val today = LocalDate.now()
     var start by remember(from, to) { mutableStateOf(from) }

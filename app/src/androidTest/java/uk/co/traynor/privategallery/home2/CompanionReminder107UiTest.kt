@@ -82,11 +82,27 @@ class CompanionReminder107UiTest {
                     val task = NovaTask(UUID.randomUUID().toString(), "Synthetic due reminder",
                         due = LocalDate.now().minusDays(1), remindAt = LocalTime.NOON, persistentReminder = true)
                     val library = NovaTaskLibrary(space)
-                    checkNotNull(library.save(library.read(), listOf(task)))
+                    val initial = checkNotNull(library.save(library.read(), listOf(task)))
+                    val equivalent = library.read()
+                    assertTrue(initial !== equivalent)
+                    assertEquals(initial, equivalent)
+                    val state = TaskDeliverySnapshot(initial, mapOf(task.id to CompanionReminderPolicy.DeliveryState.DUE))
+                    assertEquals(CompanionReminderPolicy.DeliveryState.DUE, state.statesFor(equivalent)[task.id])
+                    assertTrue(state.statesFor(equivalent.copy(revision = (equivalent.revision ?: 0L) + 1L)).isEmpty())
                     compose.setContent { NovaTasksScreen(space, onBack = {}) }
-                    compose.waitUntil(10_000) {
-                        compose.onAllNodesWithTag("task-reminder-snooze", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    try {
+                        compose.waitUntil(10_000) {
+                            compose.onAllNodesWithTag("task-reminder-snooze", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                        }
+                    } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                        val backend = runCatching { NovaReminders.taskDeliveryStates(space, listOf(task))[task.id] }
+                            .getOrNull()
+                        val hasStatus = compose.onAllNodesWithTag("task-reminder-delivery-state",
+                            useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                        throw AssertionError("Expected real due reminder: backend=$backend, statusNode=$hasStatus, authority=${space.current()}", timeout)
                     }
+                    compose.onNodeWithTag("task-reminder-delivery-state", useUnmergedTree = true)
+                        .assertTextContains("Reminder due")
                     assertEquals(CompanionReminderPolicy.DeliveryState.DUE,
                         NovaReminders.taskDeliveryStates(space, listOf(task))[task.id])
                     val snooze = compose.onNodeWithTag("task-reminder-snooze", useUnmergedTree = true).assertIsEnabled()

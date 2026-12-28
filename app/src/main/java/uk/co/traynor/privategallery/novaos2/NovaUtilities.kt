@@ -1,5 +1,16 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Description
+
 import android.app.AppOpsManager
 import android.os.Handler
 import android.os.Looper
@@ -155,7 +166,9 @@ internal fun NovaUtilities(host: NovaSystemHost) {
         } else {
             NovaSystemOverview("On-device tools", "Find local tools, privacy controls and updates.", Icons.Default.Settings)
             androidx.compose.material3.OutlinedTextField(utilityQuery, { utilityQuery = it.take(100) },
-                label = { Text("Find a utility") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                label = { Text("Find a utility") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth())
             val query = utilityQuery.trim()
             val matches = items.filter { it.name.contains(query, ignoreCase = true) || it.detail.contains(query, ignoreCase = true) }
             if (matches.isEmpty()) Text("No utilities match this search.")
@@ -201,34 +214,28 @@ internal data class UtilityItem(val name: String, val detail: String, val open: 
 
 @Composable
 internal fun UtilitiesGrid(items: List<UtilityItem>, wide: Boolean, onUnavailable: (String) -> Unit) {
+    if (items.isEmpty()) return
     val columns = if (wide) 2 else 1
-    items.chunked(columns).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            row.forEach { item -> Card(
-                onClick = { if (!item.open()) onUnavailable(item.name) },
-                modifier = Modifier.weight(1f),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().novaPanel().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (LocalNovaPremium.current) {
-                        NovaSystemIconTile(when (item.name) {
-                            "Nova Calendar" -> Icons.Default.DateRange
-                            "Nova Update Centre" -> Icons.Default.Settings
-                            else -> Icons.Default.ChevronRight
-                        })
-                        androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+    NovaCompactCard {
+        items.chunked(columns).forEachIndexed { index, row ->
+            if (index > 0) NovaCompactDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { item ->
+                    val icon = when (item.name) {
+                        "Nova Calendar" -> Icons.Default.DateRange
+                        "Nova Update Centre" -> Icons.Default.Settings
+                        "Nova Contacts" -> Icons.Default.Contacts
+                        "Nova Share Hub" -> Icons.Default.Share
+                        "Nova Storage Intelligence" -> Icons.Default.Storage
+                        "Nova App Usage" -> Icons.Default.AccessTime
+                        "Nova Notes" -> Icons.Default.Description
+                        else -> Icons.Default.Apps
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        Text(item.detail, style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                    NovaCompactRow(item.name, item.detail, icon, Modifier.weight(1f),
+                        onClick = { if (!item.open()) onUnavailable(item.name) })
                 }
-            } }
-            if (row.size < columns) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                if (row.size < columns) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

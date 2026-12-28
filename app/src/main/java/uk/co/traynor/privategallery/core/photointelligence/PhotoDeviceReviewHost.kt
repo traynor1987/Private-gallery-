@@ -198,6 +198,7 @@ internal fun PhotoDeviceReviewHost(
                 },
                 onClose={close()},transferBusy=busy||pendingPrimary!=null,transferStatus=status,
                 initialCategory=initialCategory,primaryDestinationAvailable=authorizePrimary!=null,
+                loadPhoto=active::protectedPreview,
             )
             pendingPrimary?.let { expected->
                 PhotoPrimaryPinDialog(onCancel={pendingPrimary=null},onConfirm={pin->

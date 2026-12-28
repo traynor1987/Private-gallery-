@@ -79,8 +79,8 @@ class LauncherThemesStudioUiTest {
         compose.onNodeWithTag("theme-preview-cover").assertIsDisplayed()
         compose.onNodeWithText("Inner preview").performClick()
         compose.onNodeWithText("iOS-inspired").performClick()
-        compose.onNode(hasText("Light") and hasAnyAncestor(hasTestTag("launcher-options-Light and dark appearance")))
-            .performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Light and dark appearance").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("launcher-option-Light and dark appearance-LIGHT").assertIsDisplayed().performClick()
         compose.onNodeWithText("Apply theme").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(LauncherLook.FLOATING, state.value.appearance.studio.look)

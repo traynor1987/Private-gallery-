@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -124,8 +125,18 @@ internal fun LauncherExpandedSmartFolder(
                 }
             }
         }
-        Text(folder.name, color = Color.White, style = MaterialTheme.typography.titleSmall,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val badge = launcherTileBadge(apps.filter { decisions.forLauncherApp(it)?.canLaunch != false },
+            LocalLauncherUnreadCounts.current, LocalLauncherNotificationBadges.current,
+            LocalLauncherCapturedUnreadMode.current)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(folder.name, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            badge?.let { mark ->
+                val modifier = Modifier.testTag(mark.tag)
+                if (mark.label == null) Badge(modifier, Color(0xFFB51E38), Color.White)
+                else Badge(modifier, Color(0xFFB51E38), Color.White) { Text(mark.label.orEmpty()) }
+            }
+        }
     }
 }
 
@@ -142,6 +153,13 @@ private fun SmartFolderArtwork(
             Icon(Icons.Default.Lock, "Locked by Sanctuary",
                 Modifier.align(Alignment.BottomStart).size(size * .4f).background(Color.Black, CircleShape),
                 tint = Color.White)
+        } else {
+            launcherTileBadge(listOf(app), LocalLauncherUnreadCounts.current,
+                LocalLauncherNotificationBadges.current, LocalLauncherCapturedUnreadMode.current)?.let { mark ->
+                val modifier = Modifier.align(Alignment.TopEnd).testTag(mark.tag)
+                if (mark.label == null) Badge(modifier, Color(0xFFB51E38), Color.White)
+                else Badge(modifier, Color(0xFFB51E38), Color.White) { Text(mark.label.orEmpty()) }
+            }
         }
     }
 }

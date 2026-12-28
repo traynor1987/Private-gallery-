@@ -60,7 +60,8 @@ import uk.co.traynor.privategallery.core.messaging.NativeSmsDraft
 import uk.co.traynor.privategallery.core.messaging.NativeSmsSim
 import uk.co.traynor.privategallery.core.messaging.nativeMmsSendFailure
 import uk.co.traynor.privategallery.core.messaging.sendNativeMmsAndWaitForReceipt
-import uk.co.traynor.privategallery.ui.NovaFeaturePanel
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,7 @@ import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
 import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionReminderDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
 import uk.co.traynor.privategallery.core.messaging.currentSmsComposeTarget
@@ -1536,6 +1538,17 @@ class GuardianInboxActivity : ComponentActivity() {
                                             canReviewCompanionWhatsUp(it, row, source)
                                         } } == true
                                     },
+                                    scheduleMessageReminder = { row, source, excerpt, draft, automatic, stillSelected ->
+                                        val sourceThread = thread
+                                        if (sourceThread == null) false else {
+                                            fun allowed() = stillSelected() && canReviewCompanionWhatsUp(sourceThread, row, source) &&
+                                                (!automatic || (GuardianCapture.isEnabled(applicationContext) && GuardianNotificationListener.hasAccess(applicationContext)))
+                                            val exact = currentCompanionSuggestion(row, source, sourceThread.stableId, automatic, ::allowed)
+                                            val confirmed = CompanionReminderDraft.confirmed(draft.title, draft.date?.toString().orEmpty(), draft.time?.toString().orEmpty())
+                                            exact?.excerpt() == excerpt && confirmed == draft && allowed() &&
+                                                openCompanionScheduledReminder(this@GuardianInboxActivity, draft, ::allowed)
+                                        }
+                                    },
                                     onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
                                     prepareNovaExcerpts = { ids -> thread?.let { prepareWhatsUpNova(it, ids) }.orEmpty() },
                                     sendToNova = { request, consent ->
@@ -1599,20 +1612,40 @@ class GuardianInboxActivity : ComponentActivity() {
                                     nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                         {
-                                            NovaFeaturePanel(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                                                Text("Android messaging", style = MaterialTheme.typography.titleMedium)
-                                                if (currentRole.needsRecovery) {
-                                                    Text("Android selected What’s Up but did not grant usable SMS access. Choose another messaging app in Android to restore message delivery and draft handoff.")
-                                                    Button(onClick = ::openAndroidMessagingDefaults) { Text("Open Android default apps") }
-                                                } else if (currentRole.holdsRole) {
-                                                    Text("What’s Up is the current default messaging app. Switching apps in Android restores notification history and SMS draft handoff.")
-                                                    Button(onClick = { if (canUseNativeMessaging()) nativeHistory = true }) {
-                                                        Text("Review native SMS and MMS history")
+                                            NovaCompactCard {
+                                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text("Android messaging", style = MaterialTheme.typography.titleMedium)
+                                                    NovaCompactDivider()
+                                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                        Column(Modifier.weight(1f)) {
+                                                            Text("Default SMS app", style = MaterialTheme.typography.titleSmall)
+                                                            Text("Current status in Android", style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        }
+                                                        Text(when {
+                                                            currentRole.needsRecovery -> "Needs recovery"
+                                                            currentRole.holdsRole -> "What’s Up"
+                                                            else -> "Not selected"
+                                                        }, style = MaterialTheme.typography.labelLarge,
+                                                            color = if (currentRole.needsRecovery) MaterialTheme.colorScheme.error
+                                                            else MaterialTheme.colorScheme.primary)
                                                     }
-                                                    TextButton(onClick = ::openAndroidMessagingDefaults) { Text("Change default messaging app") }
-                                                } else {
-                                                    Text("Choose What’s Up in Android to receive SMS and review carrier MMS here. Android lets you switch back to your previous messaging app.")
-                                                    Button(onClick = ::requestNativeMessagingRole) { Text("Choose default messaging app") }
+                                                    if (currentRole.needsRecovery) {
+                                                        Text("Android selected What’s Up but did not grant usable SMS access. Choose another messaging app in Android to restore message delivery and draft handoff.",
+                                                            style = MaterialTheme.typography.bodySmall)
+                                                        Button(onClick = ::openAndroidMessagingDefaults, modifier = Modifier.fillMaxWidth()) { Text("Open Android default apps") }
+                                                    } else if (currentRole.holdsRole) {
+                                                        Text("What’s Up is the current default messaging app. Switching apps in Android restores notification history and SMS draft handoff.",
+                                                            style = MaterialTheme.typography.bodySmall)
+                                                        Button(onClick = { if (canUseNativeMessaging()) nativeHistory = true }, modifier = Modifier.fillMaxWidth()) {
+                                                            Text("Review native SMS and MMS history")
+                                                        }
+                                                        TextButton(onClick = ::openAndroidMessagingDefaults) { Text("Change default messaging app") }
+                                                    } else {
+                                                        Text("Choose What’s Up in Android to receive SMS and review carrier MMS here. Android lets you switch back to your previous messaging app.",
+                                                            style = MaterialTheme.typography.bodySmall)
+                                                        Button(onClick = ::requestNativeMessagingRole, modifier = Modifier.fillMaxWidth()) { Text("Choose default messaging app") }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1952,7 +1985,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 .mapTo(hashSetOf()) { it.stableId }
             if (!current.containsAll(ids)) return@runCatching false
             val granted = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), expected.provider,
-                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids, allConversations)
+                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids, allConversations, includeUnflaggedLowContext = true)
             store.grantMessageAnalysisScope(granted, now.wall) {
                 authorized() && remoteMessageConnection() == connection &&
                     GuardianWhatsUpPause.current(ctx) == pause && store.whatsUpConcealedConversations() == concealed
@@ -2333,7 +2366,7 @@ class GuardianInboxActivity : ComponentActivity() {
                                 canAnalyseGuardianMessage(row, preview) && providers.choice() == request.choice
                             }, approvedText = consent.payload)
                     }
-                }, canUse = { canAnalyseGuardianMessage(row, preview) })
+                }, canUse = { canAnalyseGuardianMessage(row, preview) }, embeddedInParentScroll = true)
         }
     }
 

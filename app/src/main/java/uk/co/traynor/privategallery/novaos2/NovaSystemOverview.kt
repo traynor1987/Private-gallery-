@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.NovaCompactStatus
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,8 +27,8 @@ import uk.co.traynor.privategallery.ui.novaPanel
 
 @Composable
 internal fun NovaSystemIconTile(icon: ImageVector) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(22.dp),
+    Surface(shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Icon(icon, contentDescription = null, modifier = Modifier.padding(8.dp).size(20.dp),
             tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
@@ -34,18 +36,7 @@ internal fun NovaSystemIconTile(icon: ImageVector) {
 @Composable
 internal fun NovaSystemOverview(title: String, detail: String, icon: ImageVector, modifier: Modifier = Modifier) {
     if (!LocalNovaPremium.current) return
-    val shape = RoundedCornerShape(22.dp)
-    Surface(modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.novaPanel(emphasis = true, shape = shape).fillMaxWidth().heightIn(min = 70.dp).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NovaSystemIconTile(icon)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
+    NovaCompactStatus(title, detail, icon, modifier)
 }
 
 @Composable

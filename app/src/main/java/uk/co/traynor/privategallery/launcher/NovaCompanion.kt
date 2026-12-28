@@ -5,11 +5,27 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
@@ -34,6 +49,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,6 +142,8 @@ internal fun NovaCompanion(
     var unavailable by remember { mutableStateOf(false) }
     var moreTools by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val window = LocalWindowInfo.current
     val liveWindow by rememberUpdatedState(window)
     val liveCanNavigate by rememberUpdatedState(canNavigate)
@@ -147,6 +166,8 @@ internal fun NovaCompanion(
                     ?.exchanges.orEmpty()
             else emptyList()
             panelChat?.retire()
+            focusManager.clearFocus()
+            keyboard?.hide()
         } else if (!keepDialogue || !mayKeepMinimizedDialogue()) minimizedDialogue = emptyList()
         expanded = false
         unavailable = false
@@ -227,6 +248,7 @@ internal fun NovaCompanion(
     var optedIn by remember(context) { mutableStateOf(CompanionIncomingSignal.optedIn(context)) }
     var lease by remember { mutableStateOf<CompanionIncomingSignalPolicy.Lease?>(null) }
     var signal by remember { mutableStateOf(CompanionIncomingAnalysis.NONE) }
+    var reminderAvailable by remember { mutableStateOf(false) }
     fun visibleSignalSurface() = attached && optedIn && window.isWindowFocused && liveSignalReview != null && liveSignalSurface()
     DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = CompanionIncomingAnalysis.NONE } }
     LaunchedEffect(context, optedIn, window.isWindowFocused) {
@@ -234,9 +256,13 @@ internal fun NovaCompanion(
             while (attached) {
                 if (!visibleSignalSurface() || !CompanionIncomingSignal.allowed(context)) {
                     CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE
+                    reminderAvailable = false
                 } else {
                     if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
                     signal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
+                    val nextReminder = expanded && signal == CompanionIncomingAnalysis.LOWER &&
+                        CompanionIncomingSignal.reminderAvailable(context, lease, ::visibleSignalSurface)
+                    reminderAvailable = nextReminder
                 }
                 delay(500)
             }
@@ -245,7 +271,8 @@ internal fun NovaCompanion(
     val incoming = signal.takeIf {
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
-    val signalShown = incoming.visible()
+    val signalShown = incoming.visible() && incoming != CompanionIncomingAnalysis.LOWER
+    val showReminder = incoming == CompanionIncomingAnalysis.LOWER && reminderAvailable
     val signalWarning = incoming.warning
     fun reviewSignal() {
         val expected = lease
@@ -258,65 +285,48 @@ internal fun NovaCompanion(
             }
         }
     }
-    Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    fun dismissReminder() {
+        val expected = lease
+        signalScope.launch {
+            if (CompanionIncomingSignal.dismiss(context, expected, ::visibleSignalSurface)) {
+                if (lease == expected) {
+                    reminderAvailable = false
+                    signal = CompanionIncomingAnalysis.NONE
+                }
+            }
+        }
+    }
+    // This layout has no full-screen pointer modifier. The launcher remains visible and
+    // interactive except over the measured panel or actual bubble bounds.
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (expanded) Modifier.safeDrawingPadding() else Modifier)) {
+        val panelHeight = minOf(panelMaxHeight, (maxHeight - 84.dp).coerceAtLeast(minOf(156.dp, maxHeight - 24.dp)).coerceAtLeast(0.dp))
         if (expanded) {
             DisposableEffect(Unit) { onDispose { onPanelPositioned(null) } }
-            Card(Modifier.widthIn(max = 320.dp).heightIn(max = panelMaxHeight).testTag("nova-companion-panel")
-                .onGloballyPositioned { onPanelPositioned(it) }) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(44.dp), attention = incoming)
+            Surface(modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 12.dp)
+                .widthIn(max = 620.dp).fillMaxWidth().height(panelHeight)
+                .testTag("nova-companion-panel").onGloballyPositioned { onPanelPositioned(it) },
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                tonalElevation = 4.dp, shadowElevation = 12.dp) {
+                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        NovaCompanionCharacter(Modifier.size(40.dp), attention = incoming)
                         Spacer(Modifier.size(8.dp))
-                        Text("Nova Companion", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = ::minimize) { Text("Close") }
-                    }
-                    // A live permitted marker is the first thing to review, not another entry in a shortcut grid.
-                    // Until the authenticated review opens, never expose source identity, content or counts.
-                    // The chat remains the primary interface. Incoming processing is
-                    // a separate generic status until an authenticated exact-source review.
-                    Text("How can I help?", style = MaterialTheme.typography.titleMedium)
-                    if (signalShown) {
-                        Surface(color = when (incoming) {
-                            CompanionIncomingAnalysis.HARMFUL -> MaterialTheme.colorScheme.errorContainer
-                            CompanionIncomingAnalysis.CAUTION -> MaterialTheme.colorScheme.tertiaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        },
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth().testTag(if (signalWarning)
-                                "nova-companion-attention" else "nova-companion-incoming-status")) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(incoming.label, style = MaterialTheme.typography.titleSmall)
-                                Text(when (incoming) {
-                                    CompanionIncomingAnalysis.PENDING -> "Waiting for the existing approved analysis. No preview or warning is available yet."
-                                    CompanionIncomingAnalysis.CAUTION -> "Nova found possible concern in a saved AI prediction. Unlock to review; Guardian protection is unchanged."
-                                    CompanionIncomingAnalysis.HARMFUL -> "Nova found a potentially harmful pattern in a saved AI prediction. Unlock to review; Guardian protection is unchanged."
-                                    CompanionIncomingAnalysis.LOWER -> "No concern warning from the saved prediction. Unlock if you want to review the message."
-                                    CompanionIncomingAnalysis.INSUFFICIENT -> "The saved prediction does not establish a concern. Unlock if you want to review."
-                                    CompanionIncomingAnalysis.EXCLUDED -> "No automatic AI result for this notification. You can choose local review."
-                                    else -> "No verified AI result is available. You can choose local review."
-                                }, style = MaterialTheme.typography.bodyMedium)
-                                if (incoming.reviewable) Button(onClick = ::reviewSignal, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Review captured notification")
-                                }
-                            }
+                        Column(Modifier.weight(1f)) {
+                            Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
+                            Text("Private chat", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                    } else if (optedIn && liveSignalReview != null && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)) {
-                        Text("No incoming attention marker right now.", style = MaterialTheme.typography.bodySmall)
+                        IconButton(onClick = { moreTools = !moreTools }, modifier = Modifier.testTag("companion-menu")) {
+                            Icon(Icons.Default.MoreVert, if (moreTools) "Close Companion menu" else "Companion menu")
+                        }
+                        IconButton(onClick = ::minimize, modifier = Modifier.testTag("companion-minimize")) {
+                            Icon(Icons.Default.KeyboardArrowDown, "Minimize Companion")
+                        }
                     }
                     fun navigate(destination: CompanionPolicy.Destination) {
                         if (attached && canNavigate(destination) && onDestination(destination)) collapse()
                         else unavailable = true
-                    }
-                    if (onMessageAssistant != null && !signalShown) {
-                        OutlinedButton(enabled = attached && canNavigate(CompanionPolicy.Destination.MESSAGES),
-                            onClick = {
-                                if (attached && canNavigate(CompanionPolicy.Destination.MESSAGES) &&
-                                    runCatching { onMessageAssistant() }.getOrDefault(false)) collapse()
-                                else unavailable = true
-                            }, modifier = Modifier.fillMaxWidth().testTag("companion-message-assistant")) {
-                            Text("Review with Nova")
-                        }
                     }
                     FloatingCompanionConversation(
                         allowed = { expanded && mayChat() },
@@ -327,59 +337,113 @@ internal fun NovaCompanion(
                         },
                         onPanelChat = { panelChat = it },
                         onTransferred = ::collapse,
-                    )
-                    TextButton(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
-                        onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) },
-                        modifier = Modifier.fillMaxWidth()) { Text("Open full Ask Nova") }
-                    val destinations = listOf(
-                        "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
-                        "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
-                        "Held messages" to CompanionPolicy.Destination.HELD,
-                        "Review messages" to CompanionPolicy.Destination.MESSAGES,
-                    ) + if (moreTools) listOf(
-                        "Guardian" to CompanionPolicy.Destination.GUARDIAN,
-                        "Notes" to CompanionPolicy.Destination.NOTES,
-                        "Tasks" to CompanionPolicy.Destination.TASKS,
-                        "Calendar" to CompanionPolicy.Destination.CALENDAR,
-                        "Notifications" to CompanionPolicy.Destination.NOTIFICATIONS,
-                    ) else emptyList()
-                    destinations.chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            pair.forEach { (label, destination) ->
-                                OutlinedButton(modifier = Modifier.weight(1f),
-                                    enabled = canNavigate(destination),
-                                    onClick = { navigate(destination) }) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium)
+                        menuOpen = moreTools,
+                        closeMenu = { moreTools = false },
+                        contextualOffers = {
+                            if (signalShown) {
+                                Surface(color = when (incoming) {
+                                    CompanionIncomingAnalysis.HARMFUL -> MaterialTheme.colorScheme.errorContainer
+                                    CompanionIncomingAnalysis.CAUTION -> MaterialTheme.colorScheme.tertiaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }, shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag(if (signalWarning)
+                                        "nova-companion-attention" else "nova-companion-incoming-status")) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(incoming.label, style = MaterialTheme.typography.titleSmall)
+                                        // Never surface identities, counts or bodies here. Only the exact saved
+                                        // assessment's safe attention state until authenticated review.
+                                        Text(when (incoming) {
+                                            CompanionIncomingAnalysis.PENDING -> "Waiting for approved AI analysis. No assessment is available yet."
+                                            CompanionIncomingAnalysis.CAUTION -> "A new message may be upsetting. Review privately when you feel ready."
+                                            CompanionIncomingAnalysis.HARMFUL -> "A saved AI assessment suggests a potentially harmful message. Review privately when you feel ready."
+                                            CompanionIncomingAnalysis.INSUFFICIENT -> "The saved prediction is inconclusive."
+                                            CompanionIncomingAnalysis.EXCLUDED -> "No automatic AI result for this notification. You can choose local review."
+                                            else -> "No verified AI result is available. You can choose local review."
+                                        }, style = MaterialTheme.typography.bodyMedium)
+                                        if (incoming.reviewable) Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review privately") }
+                                            TextButton(onClick = ::minimize) { Text("Not now") }
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                    TextButton(onClick = { moreTools = !moreTools }) {
-                        Text(if (moreTools) "Fewer tools" else "More tools")
-                    }
-                    if (liveSignalReview != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Incoming attention", style = MaterialTheme.typography.labelMedium)
-                                Text("Off by default. Shows the analysis status of a new eligible notification while Nova is visible; never its content, source or count.",
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                            Switch(checked = optedIn, enabled = attached && liveSignalSurface(),
-                                onCheckedChange = { enabled ->
-                                    if (attached && liveSignalSurface() &&
-                                        runCatching { signalPrefs.edit().putBoolean(CompanionIncomingSignal.PREF,enabled).commit() }.getOrDefault(false)) {
-                                        optedIn = enabled
-                                        if (!enabled) { CompanionIncomingSignal.revoke(); signal = CompanionIncomingAnalysis.NONE }
+                            if (showReminder) Surface(Modifier.fillMaxWidth().testTag("companion-incoming-reminder"),
+                                color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Possible reminder", style = MaterialTheme.typography.titleSmall)
+                                    Text("A completed AI assessment suggests a practical request. Unlock to review the exact request, edit the reminder and confirm it.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review reminder") }
+                                        TextButton(onClick = ::dismissReminder) { Text("Dismiss") }
                                     }
-                                }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
-                        }
-                    }
-                    if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
-                    if (onMoveSide != null) TextButton(onClick = onMoveSide) { Text("Move to other side") }
+                                }
+                            }
+                        },
+                        extraMenu = {
+                            if (onMessageAssistant != null && !signalShown) {
+                                OutlinedButton(enabled = attached && canNavigate(CompanionPolicy.Destination.MESSAGES),
+                                    onClick = {
+                                        if (attached && canNavigate(CompanionPolicy.Destination.MESSAGES) &&
+                                            runCatching { onMessageAssistant() }.getOrDefault(false)) collapse()
+                                        else unavailable = true
+                                    }, modifier = Modifier.fillMaxWidth().testTag("companion-message-assistant")) { Text("Review with Nova") }
+                            }
+                            TextButton(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
+                                onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) }) { Text("Open full Ask Nova") }
+                            val destinations = listOf(
+                                "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
+                                "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
+                                "Held messages" to CompanionPolicy.Destination.HELD,
+                                "Review messages" to CompanionPolicy.Destination.MESSAGES,
+                                "Guardian" to CompanionPolicy.Destination.GUARDIAN,
+                                "Notes" to CompanionPolicy.Destination.NOTES,
+                                "Tasks" to CompanionPolicy.Destination.TASKS,
+                                "Calendar" to CompanionPolicy.Destination.CALENDAR,
+                                "Notifications" to CompanionPolicy.Destination.NOTIFICATIONS,
+                            )
+                            destinations.forEach { (label, destination) ->
+                                TextButton(onClick = { navigate(destination) }, enabled = canNavigate(destination)) { Text(label) }
+                            }
+                            if (liveSignalReview != null) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Incoming attention", style = MaterialTheme.typography.labelMedium)
+                                        Text("Off by default. Shows an eligible notification's analysis status, never its content, source or count.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = optedIn, enabled = attached && liveSignalSurface(),
+                                        onCheckedChange = { enabled ->
+                                            if (attached && liveSignalSurface() &&
+                                                runCatching { signalPrefs.edit().putBoolean(CompanionIncomingSignal.PREF,enabled).commit() }.getOrDefault(false)) {
+                                                optedIn = enabled
+                                                if (!enabled) {
+                                                    CompanionIncomingSignal.revoke()
+                                                    signal = CompanionIncomingAnalysis.NONE
+                                                    reminderAvailable = false
+                                                }
+                                            }
+                                        }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
+                                }
+                            }
+                            if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
+                            if (onMoveSide != null) TextButton(onClick = onMoveSide) { Text("Move to other side") }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
-        FloatingActionButton(onClick = {
+        // Expanded bubble is above the card, leaving composer/keyboard unobstructed.
+        // Closing restores the exact saved normalized bubble position.
+        val expandedBubble = Modifier.align(if (onStartSide) Alignment.BottomStart else Alignment.BottomEnd)
+            .offset(y = -panelHeight - 20.dp).padding(horizontal = 12.dp)
+        val collapsedBubble = if (modifier == Modifier)
+            Modifier.align(if (onStartSide) Alignment.BottomStart else Alignment.BottomEnd).padding(12.dp)
+        else Modifier.align(AbsoluteAlignment.TopLeft).then(modifier)
+        val bubbleVisible = !expanded || maxHeight >= panelHeight + 84.dp
+        LaunchedEffect(bubbleVisible) { if (!bubbleVisible) onBubblePositioned(null) }
+        if (bubbleVisible) FloatingActionButton(onClick = {
             if (attached) {
                 if (expanded) minimize()
                 else {
@@ -387,8 +451,8 @@ internal fun NovaCompanion(
                     expanded = true
                 }
             }
-        },
-            modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
+        }, shape = RoundedCornerShape(24.dp), containerColor = MaterialTheme.colorScheme.surface,
+            modifier = (if (expanded) expandedBubble else collapsedBubble).size(56.dp).testTag("nova-companion-bubble")
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
@@ -432,6 +496,11 @@ private fun FloatingCompanionConversation(
     takeMinimizedDialogue: () -> List<IntelligenceExchange>,
     onPanelChat: (CompanionChat?) -> Unit,
     onTransferred: () -> Unit,
+    menuOpen: Boolean,
+    closeMenu: () -> Unit,
+    contextualOffers: @Composable () -> Unit,
+    extraMenu: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -457,82 +526,134 @@ private fun FloatingCompanionConversation(
         voice.permissionResult(it)
     }
     DisposableEffect(voice) { onDispose { voice.retire() } }
+    var anotherPanel by remember(chat) { mutableStateOf(false) }
     LaunchedEffect(chat) {
         chat.restoreRemembered(takeMinimizedDialogue())
+        anotherPanel = chat.current.value.anotherPanelOpen
         while (chat.active()) delay(250)
         input = ""
         voice.retire()
         chat.retire()
     }
-    Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium)
-    Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
-    TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
-        onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) {
-        Text("Check connection")
+    val historyScroll = rememberScrollState()
+    val menuScroll = rememberScrollState()
+    LaunchedEffect(state.exchanges.size, state.review, state.busy, state.reminder, menuOpen) {
+        if (!menuOpen) historyScroll.scrollTo(historyScroll.maxValue)
     }
-    if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
-    if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
-    if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
-        if (state.memoryId == null) {
-            Text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup is a separate Primary opt-in.",
-                style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
-            if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
-        } else {
-            Text("Remembering up to 32 exchanges on this device.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
-        }
-        if (state.exchanges.isNotEmpty()) TextButton(onClick = chat::newChat) { Text("New chat") }
-    }
-    state.exchanges.forEach { exchange ->
-        Text("You: ${exchange.question}", style = MaterialTheme.typography.bodySmall)
-        Text("Nova: ${exchange.answer}", style = MaterialTheme.typography.bodyMedium)
-    }
-    if (state.reminder == null) TextButton(enabled = canEnter(), onClick = chat::newReminder,
-        modifier = Modifier.testTag("companion-create-reminder")) { Text("Create reminder here") }
-    state.reminder?.let { draft ->
-        CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
-            chat.current.value.reminder === draft }, onConfirm = { exact ->
-            val opened = openCompanionScheduledReminder(context, exact) {
-                chat.active() && !chat.current.value.memorySaving && chat.current.value.reminder === draft
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Only the chat scrolls. Composer, header, voice and send never scroll away.
+        Column(Modifier.weight(1f).fillMaxWidth()
+            .verticalScroll(if (menuOpen) menuScroll else historyScroll)
+            .testTag(if (menuOpen) "companion-menu-items" else "companion-chat-history")
+            .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (anotherPanel) Text("Another Nova Companion panel is open. Minimise this panel and reopen it.", style = MaterialTheme.typography.bodySmall)
+            if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
+            if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
+            if (menuOpen) {
+                Text(chat.providerTitle(), style = MaterialTheme.typography.titleSmall)
+                Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
+                TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
+                    onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) { Text("Check connection") }
+                if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
+                    if (state.exchanges.isNotEmpty()) TextButton(onClick = { chat.newChat(); closeMenu() }) { Text("New chat") }
+                    if (state.memoryId == null) {
+                        Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Primary. Backup requires separate opt-in.", style = MaterialTheme.typography.labelSmall)
+                        TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
+                        if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
+                    } else {
+                        Text("Memory on · up to 32 exchanges; up to 8 earlier exchanges used as permitted AI context", style = MaterialTheme.typography.labelSmall)
+                        TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
+                    }
+                }
+                if (state.reminder == null) TextButton(enabled = canEnter(), onClick = { chat.newReminder(); closeMenu() },
+                    modifier = Modifier.testTag("companion-create-reminder")) { Text("Create reminder here") }
+                extraMenu()
+            } else {
+                if (state.exchanges.isEmpty() && !anotherPanel) Row(verticalAlignment = Alignment.Top) {
+                    NovaCompanionCharacter(Modifier.size(28.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                        Text("How can I help?", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                state.exchanges.forEach { exchange ->
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(.82f)) {
+                            Text("You: ${exchange.question}", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        NovaCompanionCharacter(Modifier.size(28.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(.88f)) {
+                            Text("Nova: ${exchange.answer}", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                contextualOffers()
+                state.reminder?.let { draft ->
+                    CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
+                        chat.current.value.reminder === draft }, onConfirm = { exact ->
+                        val opened = openCompanionScheduledReminder(context, exact) {
+                            chat.active() && !chat.current.value.memorySaving && chat.current.value.reminder === draft
+                        }
+                        if (opened) { chat.clearReminder(); onTransferred() }
+                        opened
+                    }, cancel = chat::clearReminder)
+                }
+                state.review?.let { review ->
+                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("Send this exact text to ${review.choice.provider.dataRecipients}? Paid limits apply.")
+                            Text(review.payload)
+                            Row {
+                                Button(onClick = { chat.approve(review) }) { Text("Confirm send") }
+                                TextButton(onClick = chat::cancelReview) { Text("Cancel send") }
+                            }
+                        }
+                    }
+                }
+                if (state.busy) {
+                    Text("Waiting for Nova…")
+                    TextButton(onClick = chat::cancelRequest) { Text("Cancel request") }
+                }
             }
-            if (opened) { chat.clearReminder(); onTransferred() }
-            opened
-        }, cancel = chat::clearReminder)
-    }
-    state.review?.let { review ->
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Column(Modifier.padding(8.dp)) {
-                Text("Send this exact text to ${review.choice.provider.dataRecipients}? Paid limits apply.")
-                Text(review.payload)
-                Button(onClick = { chat.approve(review) }) { Text("Confirm send") }
-                TextButton(onClick = chat::cancelReview) { Text("Cancel send") }
+        }
+        voiceState.label?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-voice-state")) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(enabled = canEnter(), onClick = {
+                if (canEnter()) {
+                    if (voiceState.listening) voice.cancel()
+                    else if (voice.hasPermission()) voice.start()
+                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }, modifier = Modifier.testTag("companion-voice-input")) {
+                Icon(if (voiceState.listening) Icons.Default.MicOff else Icons.Default.Mic,
+                    if (voiceState.listening) "Cancel voice input" else "Voice input (on device)")
             }
+            OutlinedTextField(input, onValueChange = { if (chat.active()) input = it.take(ASSISTANT_QUESTION_LIMIT) },
+                placeholder = { Text("Ask Nova…") }, maxLines = 2, shape = RoundedCornerShape(24.dp),
+                enabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null && !voiceState.listening,
+                modifier = Modifier.weight(1f).testTag("companion-chat-input"))
+            Spacer(Modifier.size(4.dp))
+            IconButton(enabled = input.isNotBlank() && state.memoryReady && !state.memorySaving && !state.busy &&
+                state.review == null && !voiceState.listening && chat.active(), onClick = {
+                if (chat.active()) {
+                    val text = input
+                    input = ""
+                    closeMenu()
+                    chat.send(text)
+                }
+            }, modifier = Modifier.testTag("companion-chat-send"),
+                colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)) { Icon(Icons.Default.Send, "Send to Nova") }
         }
     }
-    if (state.busy) {
-        Text("Waiting for Nova…")
-        TextButton(onClick = chat::cancelRequest) { Text("Cancel request") }
-    }
-    OutlinedButton(enabled = canEnter(), onClick = {
-        if (!canEnter()) return@OutlinedButton
-        if (voiceState.listening) voice.cancel()
-        else if (voice.hasPermission()) voice.start()
-        else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-    }, modifier = Modifier.fillMaxWidth().testTag("companion-voice-input")) {
-        Text(if (voiceState.listening) "Cancel voice input" else "Voice input (on device)")
-    }
-    voiceState.label?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-voice-state")) }
-    OutlinedTextField(input, onValueChange = { if (chat.active()) input = it.take(ASSISTANT_QUESTION_LIMIT) },
-        label = { Text("Ask Nova or paste a message") }, maxLines = 3,
-        enabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null && !voiceState.listening, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
-    Button(enabled = input.isNotBlank() && state.memoryReady && !state.memorySaving && !state.busy && state.review == null && !voiceState.listening && chat.active(), onClick = {
-        if (chat.active()) {
-            val text = input
-            input = ""
-            chat.send(text)
-        }
-    }, modifier = Modifier.fillMaxWidth().testTag("companion-chat-send")) { Text("Ask Nova") }
+
 }
 
 
@@ -552,24 +673,35 @@ internal fun CompanionScheduleForm(
         var time by remember { mutableStateOf(draft.time?.toString().orEmpty()) }
         var failure by remember { mutableStateOf(false) }
         val exact = CompanionReminderDraft.confirmed(title, date, time)
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().testTag("companion-schedule-form")) {
-            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        var editing by remember { mutableStateOf(exact == null) }
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("companion-schedule-form")) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Confirm reminder", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(title, { if (canConfirm()) title = it.take(200) }, label = { Text("Title") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("companion-reminder-title"))
-                OutlinedTextField(date, { if (canConfirm()) date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("companion-reminder-date"))
-                OutlinedTextField(time, { if (canConfirm()) time = it.take(5) }, label = { Text("Time (HH:MM)") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("companion-reminder-time"))
-                Text("Nothing saved yet. Confirm these exact details, then unlock Primary to create the reminder.",
+                if (editing) {
+                    OutlinedTextField(title, { if (canConfirm()) title = it.take(200) }, label = { Text("Title") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("companion-reminder-title"))
+                    OutlinedTextField(date, { if (canConfirm()) date = it.take(10) }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("companion-reminder-date"))
+                    OutlinedTextField(time, { if (canConfirm()) time = it.take(5) }, label = { Text("Time (HH:MM)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("companion-reminder-time"))
+                } else {
+                    Text(title, style = MaterialTheme.typography.bodyLarge)
+                    Text("$date · $time", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Nothing saved yet. Unlock Primary to save and receive the confirmation with Undo inside Nova.",
                     style = MaterialTheme.typography.bodySmall)
                 if (exact == null) Text("Choose an unambiguous future date and time.", style = MaterialTheme.typography.bodySmall)
                 if (failure) Text("Could not open secure confirmation. Nothing was saved.", style = MaterialTheme.typography.bodySmall)
-                Button(enabled = exact != null && canConfirm(), onClick = {
-                    val fresh = CompanionReminderDraft.confirmed(title, date, time)
-                    if (fresh != null && canConfirm()) failure = !onConfirm(fresh)
-                }, modifier = Modifier.fillMaxWidth().testTag("companion-confirm-reminder")) { Text("Confirm & unlock to save") }
-                TextButton(onClick = cancel) { Text("Cancel reminder") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(enabled = canConfirm() && (!editing || exact != null),
+                        onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
+                    Button(enabled = exact != null && canConfirm(), onClick = {
+                        val fresh = CompanionReminderDraft.confirmed(title, date, time)
+                        if (fresh != null && canConfirm()) failure = !onConfirm(fresh)
+                    }, modifier = Modifier.weight(1f).testTag("companion-confirm-reminder")) { Text("Add reminder") }
+                    TextButton(onClick = cancel) { Text("Dismiss") }
+                }
             }
         }
     }

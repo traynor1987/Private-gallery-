@@ -1,6 +1,15 @@
 package uk.co.traynor.privategallery.launcher
 
 import android.content.Intent
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -73,24 +82,29 @@ internal fun LauncherSmartSettings(
                 }
             }
         }
-        Text("Recent app limit", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LAUNCHER_RECENT_LIMITS.forEach { limit ->
-                FilterChip(
-                    selected = limit == state.recentLimit,
-                    onClick = { tracking.setRecentLimit(limit) },
-                    label = { Text(limit.toString()) },
-                )
+        NovaCompactDivider()
+        var limitsOpen by rememberSaveable { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth()) {
+            NovaCompactRow("Recent app limit", state.recentLimit.toString(), onClick = { limitsOpen = true },
+                trailing = { androidx.compose.material3.Icon(Icons.Default.ArrowDropDown, null) })
+            DropdownMenu(expanded = limitsOpen, onDismissRequest = { limitsOpen = false }) {
+                LAUNCHER_RECENT_LIMITS.forEach { limit ->
+                    DropdownMenuItem(text = { Text(limit.toString()) }, onClick = {
+                        limitsOpen = false; tracking.setRecentLimit(limit)
+                    })
+                }
             }
         }
-        LauncherToggle("Show recents on Home", state.showHomeRecents, tracking::setShowHomeRecents)
-        LauncherToggle("Show suggestions", state.showSuggestions, tracking::setShowSuggestions)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { dialog = SmartSettingsDialog.PINS }) { Text("Pinned suggestions") }
-            OutlinedButton(onClick = { dialog = SmartSettingsDialog.EXCLUSIONS }) { Text("Excluded apps") }
-            TextButton(onClick = { dialog = SmartSettingsDialog.CLEAR_HISTORY }) { Text("Clear app history") }
-            TextButton(onClick = { dialog = SmartSettingsDialog.RESET_SUGGESTIONS }) { Text("Reset suggestions") }
-        }
+        LauncherSettingsSwitch("Show recents on Home", state.showHomeRecents, onChange = tracking::setShowHomeRecents)
+        LauncherSettingsSwitch("Show suggestions", state.showSuggestions, onChange = tracking::setShowSuggestions)
+        NovaCompactDivider()
+        NovaCompactRow("Pinned suggestions", onClick = { dialog = SmartSettingsDialog.PINS })
+        NovaCompactDivider()
+        NovaCompactRow("Excluded apps", onClick = { dialog = SmartSettingsDialog.EXCLUSIONS })
+        NovaCompactDivider()
+        NovaCompactRow("Clear app history", onClick = { dialog = SmartSettingsDialog.CLEAR_HISTORY })
+        NovaCompactDivider()
+        NovaCompactRow("Reset suggestions", onClick = { dialog = SmartSettingsDialog.RESET_SUGGESTIONS })
     }
 
     when (dialog) {

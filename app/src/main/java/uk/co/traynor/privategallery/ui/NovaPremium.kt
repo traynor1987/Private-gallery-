@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -28,6 +32,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -161,5 +167,98 @@ internal fun NovaIlluminatedIcon(icon: ImageVector, modifier: Modifier = Modifie
             drawCircle(colors.primaryContainer.copy(alpha = .28f), radius = size.minDimension * .42f)
         }
         Icon(icon, null, Modifier.size(22.dp), tint = tint)
+    }
+}
+
+/** Compact grouped chrome. Callers retain all navigation, consent and authentication authority. */
+@Composable
+internal fun NovaCompactCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Surface(modifier.fillMaxWidth(), shape = shape, color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().novaPanel(base = colors.surfaceContainerLow, shape = shape),
+            content = content)
+    }
+}
+
+@Composable
+internal fun NovaCompactSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.onSurface)
+        NovaCompactCard(content = content)
+    }
+}
+
+/** Passive and interactive rows share the same layout. Leave onClick null for trailing controls;
+ * their own semantics, enabled state and callbacks must remain independent. */
+@Composable
+internal fun NovaCompactRow(
+    title: String,
+    detail: String? = null,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val action = if (onClick == null) Modifier
+        else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    val titleColor = if (enabled) {
+        if (accent == colors.error) colors.error else colors.onSurface
+    } else colors.onSurface.copy(alpha = .38f)
+    val subtitleColor = if (enabled) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = .38f)
+    Row(modifier.fillMaxWidth().then(action).heightIn(min = 52.dp)
+        .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (icon != null) {
+            val tint = if (enabled) accent else subtitleColor
+            Box(Modifier.size(38.dp).background(tint.copy(alpha = .12f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(21.dp), tint = tint) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            if (!detail.isNullOrBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = subtitleColor)
+        }
+        if (trailing != null) trailing()
+        else if (onClick != null) Icon(Icons.Default.ChevronRight, null, Modifier.size(20.dp), tint = subtitleColor)
+    }
+}
+
+@Composable
+internal fun NovaCompactDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f))
+}
+
+@Composable
+internal fun NovaCompactStatus(
+    title: String,
+    detail: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Surface(modifier.fillMaxWidth(), shape = shape, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, accent.copy(alpha = .5f))) {
+        Row(Modifier.novaPanel(accent = accent, shape = shape).fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(28.dp), tint = accent)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = accent)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
     }
 }

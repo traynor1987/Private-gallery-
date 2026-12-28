@@ -33,6 +33,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -247,6 +250,9 @@ class NovaLauncherActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        // Compose applies IME insets. System panning would move the panel a second time.
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val guardianProbeBuild = BuildConfig.DEBUG && packageName.endsWith(".guardianprobe")
         model = store.read().let { if (guardianProbeBuild) it.copy(configured = true) else it }
         smartFolderPresentation = identitySettings.smartFolderPresentation()
@@ -1310,18 +1316,33 @@ class NovaLauncherActivity : ComponentActivity() {
         }
         val edit = LocalEditHomeWidget.current
         val footprint = widget.footprint?.span ?: model.homePage(widget.wide, widget.page).widgets[widget.id]?.span
-        AndroidView(
-            update = { it.onEdit = edit; it.updateFootprint(footprint) },
-            factory = { context ->
-                GuardedWidgetFrame(context, widget.id, provider).also { frame ->
-                    frame.updateFootprint(footprint)
-                    widgetFrames += frame
+        @Composable
+        fun NativeWidget(viewModifier: Modifier) {
+            AndroidView(
+                update = { it.onEdit = edit; it.updateFootprint(footprint) },
+                factory = { context ->
+                    GuardedWidgetFrame(context, widget.id, provider).also { frame ->
+                        frame.updateFootprint(footprint)
+                        widgetFrames += frame
+                    }
+                },
+                modifier = viewModifier.fillMaxWidth(),
+                onReset = null,
+                onRelease = { frame -> widgetFrames -= frame; frame.disableContent() },
+            )
+        }
+        if (provider.provider.packageName == LAUNCHER_YOUTUBE_MUSIC_WIDGET_PACKAGE) {
+            val track = rememberLauncherWidgetTrack(provider.provider.packageName)
+            Column(modifier.fillMaxWidth()) {
+                // Keep the saved widget footprint unchanged. The real provider controls
+                // remain native RemoteViews and use their existing guarded viewport.
+                track?.let {
+                    Text(it.label, Modifier.padding(horizontal = 6.dp),
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            },
-            modifier = modifier.fillMaxWidth(),
-            onReset = null,
-            onRelease = { frame -> widgetFrames -= frame; frame.disableContent() },
-        )
+                NativeWidget(Modifier.weight(1f))
+            }
+        } else NativeWidget(modifier)
     }
 
     /** Widget PendingIntent destinations are opaque. Detach remote content on policy changes

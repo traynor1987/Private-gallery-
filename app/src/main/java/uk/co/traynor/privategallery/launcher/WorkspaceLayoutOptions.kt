@@ -1,5 +1,9 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -46,23 +50,20 @@ internal fun WorkspaceLayoutOptions(openWorkspace: () -> Unit, reloadLauncher: (
         }
     }
 
-    Text("Workspace Layout", style = MaterialTheme.typography.titleMedium)
-    Text(if (status.mode == WorkspaceLayoutMode.MIRROR) "Mirror Layouts" else "Separate Layouts")
-    Text(
+    NovaCompactRow("Workspace Layout", if (status.mode == WorkspaceLayoutMode.MIRROR) "Mirror Layouts" else "Separate Layouts")
+    LauncherSettingsHelp("Workspace mirroring details",
         "Mirroring shares compatible Nova app shortcuts, their folders and dock entries, grid, and bundled wallpaper. " +
-            "Android apps, smart folders, App Library, personal wallpaper and widgets remain local. Edit shared entries in Nova Launcher.",
-        style = MaterialTheme.typography.bodySmall,
-    )
+            "Android apps, smart folders, App Library, personal wallpaper and widgets remain local. Edit shared entries in Nova Launcher.")
+    NovaCompactDivider()
     if (status.pending != null) {
-        OutlinedButton(openWorkspace, Modifier.testTag("workspace-layout-continue")) { Text("Continue in authenticated Primary NovaOS") }
-        TextButton(onClick = { finish(store.cancelPending()) }) { Text("Cancel pending change") }
+        NovaCompactRow("Continue in authenticated Primary NovaOS", modifier = Modifier.testTag("workspace-layout-continue"), onClick = openWorkspace)
+        NovaCompactRow("Cancel pending change", onClick = { finish(store.cancelPending()) })
     } else {
-        OutlinedButton(onClick = { choosing = true }, modifier = Modifier.testTag("workspace-layout-choose")) {
-            Text(if (status.mode == WorkspaceLayoutMode.SEPARATE) "Mirror Layouts" else "Separate Layouts")
-        }
+        NovaCompactRow(if (status.mode == WorkspaceLayoutMode.SEPARATE) "Mirror Layouts" else "Separate Layouts",
+            modifier = Modifier.testTag("workspace-layout-choose"), onClick = { choosing = true })
     }
     if (status.pending == null && store.hasEarlierLauncherLayout()) {
-        TextButton(onClick = { restoring = true }) { Text("Restore earlier Nova Launcher layout") }
+        NovaCompactRow("Restore earlier Nova Launcher layout", onClick = { restoring = true })
     }
     if (restoring) {
         GuardianAlertDialog(

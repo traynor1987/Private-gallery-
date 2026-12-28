@@ -25,7 +25,27 @@ internal enum class ConversationEvidenceKind(val label: String) {
 }
 
 /** Deliberately aggregate-safe: no message text, summary, pattern names or identity. */
-internal data class ConversationMessageEvidence(val kind: ConversationEvidenceKind, val points: Int = 0)
+internal data class ConversationMessageEvidence(
+    val kind: ConversationEvidenceKind,
+    val points: Int = 0,
+    // Trend may combine independent cue families, not overlapping labels; cumulative
+    // history retains the conservative strongest-cue-per-message accounting.
+    val trendPoints: Int = points,
+)
+
+/** Distinct wording families count at most once per message. Overlapping tags
+ * (e.g. guilt/emotional pressure) are not independent evidence of separate acts. */
+internal fun weightedConversationHarm(patterns: Collection<String>): Int {
+    val families = listOf(
+        setOf("THREAT", "COERCION"),
+        setOf("INSULT", "HOSTILE_COMMAND", "PASSIVE_AGGRESSION"),
+        setOf("GASLIGHTING", "BLAME_SHIFTING"),
+        setOf("EMOTIONAL_PRESSURE", "GUILT"),
+        setOf("REPEATED_DEMAND", "BOUNDARY_PRESSURE", "REPEATED_CONTACT"),
+    )
+    val tags = patterns.toSet()
+    return families.sumOf { family -> conversationConcernPoints(tags.intersect(family)) }.coerceAtMost(150)
+}
 
 private val unassessed = ConversationMessageEvidence(ConversationEvidenceKind.UNASSESSED)
 private val neutral = ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL)
@@ -48,7 +68,11 @@ internal fun ScopedMessageAdvisory.conversationEvidence(): ConversationMessageEv
             "EMPATHETIC" in intents && points == 0 -> ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC)
             else -> neutral
         }
-        points > 0 -> concerningMessageEvidence(points, lesson.assessment == "UNCERTAIN" || lesson.uncertainty == "HIGH")
+        points > 0 -> {
+            val uncertain = lesson.assessment == "UNCERTAIN" || lesson.uncertainty == "HIGH"
+            concerningMessageEvidence(points, uncertain).copy(
+                trendPoints = if (uncertain) minOf(points, 25) else maxOf(points, weightedConversationHarm(lesson.patterns)))
+        }
         else -> inconclusive
     }
 }
@@ -56,7 +80,9 @@ internal fun ScopedMessageAdvisory.conversationEvidence(): ConversationMessageEv
 internal fun localConversationEvidence(row: GuardianInboxRow): ConversationMessageEvidence {
     val assessed = when {
         row.assessment == GuardianAssessment.UPSETTING && row.assessmentReason == GuardianAssessmentReason.CONCERNING_CUE ->
-            concerningMessageEvidence(conversationConcernPoints(row.patterns.orEmpty().map { it.name }))
+            concerningMessageEvidence(conversationConcernPoints(row.patterns.orEmpty().map { it.name })).let { result ->
+                result.copy(trendPoints = maxOf(result.points, weightedConversationHarm(row.patterns.orEmpty().map { it.name })))
+            }
         row.assessment == GuardianAssessment.LOW_RISK && (row.assessmentReason != null || (row.localModelVersion ?: 0) in 1..2) -> neutral
         row.assessment != null && (row.assessmentReason != null || (row.localModelVersion ?: 0) in 1..2) -> inconclusive
         else -> unassessed
@@ -128,4 +154,34 @@ internal fun conversationEvidenceTotals(
         period(nowMillis - day * 30, nowMillis + 1), all.groupingBy { it.kind }.eachCount(),
         all.filter { it.kind == ConversationEvidenceKind.CAUTION }.sumOf { it.points.toLong() },
         all.filter { it.kind == ConversationEvidenceKind.HARMFUL }.sumOf { it.points.toLong() })
+}
+
+/** An independently signed seven-day score: ordinary wording contributes zero,
+ * empathetic evidence -25, and evidenced harm positive weights. Cumulative concern
+ * remains separate. This measures retained, classified cues, never a person's health
+ * or a diagnosis. Coverage uses decisive AI results, not local or inconclusive guesses. */
+internal data class ConversationRecentTrend(val score: Int?, val recentRetained: Int, val recentDecisive: Int,
+    val allRetained: Int, val allDecisive: Int) {
+    val sparseOverall: Boolean get() = allRetained == 0 || allDecisive.toLong() * 5 < allRetained.toLong() * 3
+    val needle: Float? get() = score?.let { (it + 500) / 1000f }
+}
+internal fun conversationRecentTrend(
+    messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>, nowMillis: Long,
+): ConversationRecentTrend {
+    val rows = messages.distinctBy { it.id }
+    val decisive = setOf(ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL,
+        ConversationEvidenceKind.CAUTION, ConversationEvidenceKind.HARMFUL)
+    fun classified(row: GuardianInboxRow) = cloudEvidence[row.id]?.kind in decisive
+    val recent = rows.filter { it.time <= nowMillis && it.time >= nowMillis - 7L * 86_400_000 }
+    val reliable = recent.count(::classified)
+    val enough = recent.isNotEmpty() && reliable.toLong() * 5 >= recent.size.toLong() * 3
+    val score = if (!enough) null else recent.sumOf { row ->
+        val result = conversationMessageEvidence(row, cloudEvidence[row.id])
+        when {
+            result.kind == ConversationEvidenceKind.EMPATHETIC -> -25
+            result.points > 0 -> result.trendPoints.coerceIn(0, 150)
+            else -> 0
+        }.toLong()
+    }.coerceIn(-500L, 500L).toInt()
+    return ConversationRecentTrend(score, recent.size, reliable, rows.size, rows.count(::classified))
 }

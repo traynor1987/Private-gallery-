@@ -13,6 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 
 private data class HiddenSearchResult(
     val label: String,
@@ -91,12 +95,14 @@ internal fun AuthenticatedSpaceSearch(
         results?.let { matches ->
             LazyColumn(state = navigation.resultsScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(matches, key = { it.destination.app.storageId + ":" + it.destination.id }) { hit ->
-                    CoreWorkspaceCard(onClick = { if (space.current()) onOpen(hit.destination) },
-                        enabled = true, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(hit.label, style = MaterialTheme.typography.titleSmall)
-                            Text(hit.details, style = MaterialTheme.typography.bodySmall)
-                        }
+                    NovaCompactCard {
+                        NovaCompactRow(hit.label, hit.details, when (hit.details) {
+                            "Notes" -> Icons.Default.Edit
+                            "Tasks" -> Icons.Default.TaskAlt
+                            "Calendar" -> Icons.Default.CalendarMonth
+                            "Clipboard" -> Icons.Default.ContentPaste
+                            else -> Icons.Default.Search
+                        }, enabled = true, onClick = { if (space.current()) onOpen(hit.destination) })
                     }
                 }
             }

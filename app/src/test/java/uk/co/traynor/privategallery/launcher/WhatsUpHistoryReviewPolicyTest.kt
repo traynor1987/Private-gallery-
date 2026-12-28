@@ -80,4 +80,47 @@ class WhatsUpHistoryReviewPolicyTest {
         assertEquals(1, targets.ids.size)
         assertEquals(0, targets.cached)
     }
+    @Test fun historicalRangeKeepsExactEligibleIdsAndNeverAddsUnconsentedRows() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val today = java.time.LocalDate.of(2026, 12, 27)
+        fun at(daysAgo: Long) = today.minusDays(daysAgo).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val first = row("today", "MAIN_WHATSAPP").copy(time = at(0))
+        val second = first.copy(id = "week", time = at(5))
+        val older = first.copy(id = "older", time = at(29))
+        val entries = whatsUpConversationEntries(listOf(first, second, older), false)
+        val exact = HistoryReviewPlan(linkedMapOf("today" to HistoryCaptureStatus.OUTSIDE_SCOPE,
+            "week" to HistoryCaptureStatus.READY, "older" to HistoryCaptureStatus.CLAIMED))
+        val week = cloudHistoryRangePlan(exact, entries, NovaAnalysisRange.WEEK, today, zone, null, null)
+        assertEquals(setOf("today", "week"), week.statusById.keys)
+        assertEquals(listOf("week"), week.pending)
+        assertEquals(listOf("week"), cloudHistoryRangePlan(exact, entries, NovaAnalysisRange.MONTH, today, zone, null, null).pending)
+        assertTrue(cloudHistoryRangePlan(exact, entries, NovaAnalysisRange.TODAY, today, zone, null, null).pending.isEmpty())
+    }
+
+    @Test fun localRangeNeverAddsProtectedOrOtherServiceIds() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val today = java.time.LocalDate.of(2026, 12, 27)
+        fun at(daysAgo: Long) = today.minusDays(daysAgo).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val first = row("today", "MAIN_WHATSAPP", true).copy(time = at(0))
+        val old = first.copy(id = "old", time = at(9), localHistoryReviewSaved = false)
+        val held = first.copy(id = "held", section = GuardianInboxSection.PROTECTED,
+            whatsUpHeld = true, assessment = GuardianAssessment.UPSETTING, localHistoryReviewSaved = false)
+        val other = row("other", "DUAL_MESSENGER").copy(time = at(0),
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 7L, "person:dual"))
+        val entries = whatsUpConversationEntries(listOf(first, old, held, other), false)
+        val selected = setOf("MAIN_WHATSAPP")
+        val week = localHistoryTargets(entries, LocalHistoryScope.SERVICES, selected,
+            range = NovaAnalysisRange.WEEK, today = today, zone = zone)
+        assertEquals(setOf("today"), week.ids)
+        assertEquals(1, week.cached)
+        assertEquals(2, week.retained)
+        val expanded = localHistoryTargets(entries, LocalHistoryScope.SERVICES, selected, ownerExpanded = true,
+            range = NovaAnalysisRange.WEEK, today = today, zone = zone)
+        assertEquals(setOf("today", "held"), expanded.ids)
+        val customInvalid = localHistoryTargets(entries, LocalHistoryScope.SERVICES, selected,
+            range = NovaAnalysisRange.CUSTOM, today = today, zone = zone,
+            from = today, to = today.minusDays(1))
+        assertTrue(customInvalid.ids.isEmpty())
+    }
+
 }

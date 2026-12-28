@@ -115,9 +115,35 @@ internal object CompanionIncomingSignal {
         val candidate = slot.candidate(lease,SystemClock.elapsedRealtime(),admitted()) ?: return CompanionIncomingAnalysis.NONE
         val status = analysis(context,lease,candidate,::admitted)
         if (!slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),status != null)) return CompanionIncomingAnalysis.NONE
+        if (!slot.presented(lease,candidate,SystemClock.elapsedRealtime(),admitted())) return CompanionIncomingAnalysis.NONE
         return if (status == CompanionIncomingAnalysis.PENDING &&
             slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted())) CompanionIncomingAnalysis.UNAVAILABLE
         else status ?: CompanionIncomingAnalysis.NONE
+    }
+
+    /** Render a generic practical offer only inside an already opened chat.
+     * A false result cannot discard a pending or potentially upsetting marker. */
+    suspend fun reminderAvailable(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): Boolean {
+        fun admitted() = visible() && allowed(context)
+        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return false
+        val available = withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionIncomingReminderAvailable(
+                    candidate.sourceId(), GuardianCapture.retention(context), guardianInboxClock(context)
+                ) { slot.current(lease) && admitted() }
+            }.getOrDefault(false)
+        }
+        return available && slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+    }
+
+    /** Dismiss the exact volatile signal, without deleting or marking a capture read. */
+    suspend fun dismiss(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): Boolean {
+        fun admitted() = visible() && allowed(context)
+        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return false
+        val retained = eligible(context,lease,candidate)
+        return slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)
     }
 
     /** Only an explicitly reviewed current completed/excluded/unavailable marker
@@ -125,7 +151,7 @@ internal object CompanionIncomingSignal {
     suspend fun reviewToken(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
         visible: () -> Boolean): String? {
         fun admitted() = visible() && allowed(context)
-        val candidate = slot.candidate(lease,SystemClock.elapsedRealtime(),admitted()) ?: return null
+        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return null
         val status = analysis(context,lease,candidate,::admitted) ?: return null
         if (!status.reviewable && !(status == CompanionIncomingAnalysis.PENDING &&
                 slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted()))) return null

@@ -151,7 +151,14 @@ internal fun IntelligenceScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     IntelligenceHeader()
                     IntelligenceGreeting(ZonedDateTime.now(), Modifier.testTag("intelligence-incoming-briefing"))
-                    Text("Daily briefing", style = MaterialTheme.typography.titleMedium)
+                    // Same card geometry as the active page, without reading or exposing private
+                    // data while merely swiping. Authenticated readers still start on activation.
+                    IntelligenceCard("Daily briefing") {
+                        Text(if(protectedBySanctuary) "Sanctuary active · private summaries paused" else "Briefing opens when the page settles",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(!protectedBySanctuary)Text("Guardian and provider status pending",style=MaterialTheme.typography.bodySmall)
+                    }
+                    if(guardianVisible)IntelligenceCard("Guardian") {Text(if(protectedBySanctuary)"Private review paused" else "Protected review",style=MaterialTheme.typography.bodySmall)}
+                    if(!protectedBySanctuary)IntelligenceCard("Tasks & calendar") {Text("Unlock Primary Space for private summaries.",style=MaterialTheme.typography.bodySmall)}
                 }
             }
         }

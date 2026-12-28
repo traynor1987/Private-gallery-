@@ -183,7 +183,7 @@ internal object GuardianCapture {
         Telephony.Sms.getDefaultSmsPackage(context)
     }.getOrNull()
 
-    private fun optedInSources(context: Context): Set<GuardianNotificationSource> = buildSet {
+    internal fun optedInSources(context: Context): Set<GuardianNotificationSource> = buildSet {
         if (prefs(context).getBoolean(MESSENGER_CAPTURE, false)) add(GuardianNotificationSource.MESSENGER)
         val approvedPhonePackage = prefs(context).getString(PHONE_CAPTURE_PACKAGE, null)
         if (approvedPhonePackage != null && approvedPhonePackage == defaultPhonePackage(context)) {

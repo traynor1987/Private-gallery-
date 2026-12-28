@@ -1,5 +1,25 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+
 import androidx.compose.material.icons.filled.Security
 import android.Manifest
 import android.app.NotificationManager
@@ -211,8 +231,8 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
         }
     }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
-        .testTag("nova-privacy-dashboard"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp)
+        .testTag("nova-privacy-dashboard"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         NovaSystemOverview("Privacy at a glance", "Permission grants, protection settings and device controls",
             androidx.compose.material.icons.Icons.Default.Security)
         openPermissions?.let { TextButton(onClick = it) { Text("Permissions & Access") } }
@@ -243,9 +263,19 @@ internal fun NovaPermissionsContent(
     openAppLock: (() -> Unit)? = null,
     openWorkspace: (() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
-        .testTag("nova-permissions-access"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TextButton(onClick = onRefresh) { Text("Refresh") }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp)
+        .testTag("nova-permissions-access"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Device access", style = MaterialTheme.typography.titleMedium)
+                Text("Android grants and separate NovaOS controls", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onRefresh) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Text("Refresh")
+            }
+        }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         NovaSystemSection("Android permissions and roles") {
             NovaPrivacyRow("Camera", snapshot?.camera?.label)
@@ -260,7 +290,7 @@ internal fun NovaPermissionsContent(
                 if (it) "NovaOS is the default messaging app" else "Another app or no default is selected"
             })
             PrivacySettingsButton("Manage default messaging app", Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, onSettings)
-            TextButton(onClick = onHealth) { Text("Manage Health Connect access") }
+            NovaCompactRow("Manage Health Connect access", icon = Icons.Default.Settings, onClick = onHealth)
         }
         NovaSystemSection("Android special access") {
             NovaPrivacyRow("Guardian notifications", snapshot?.guardian?.label)
@@ -276,10 +306,10 @@ internal fun NovaPermissionsContent(
             PrivacyActivityStatus(onSettings)
             NovaPrivacyRow("Cloud Teacher manual review preference", snapshot?.manualCloudConsent?.label)
             NovaPrivacyRow("Nova Tasks local assistant access", "Blocked. An authenticated owner can review and record a local Deny inside Nova Tasks.")
-            openWorkspace?.let { TextButton(onClick = it) { Text("Open workspace to review Nova Tasks") } }
+            openWorkspace?.let { NovaCompactRow("Open workspace to review Nova Tasks", icon = Icons.Default.Lock, onClick = it) }
         }
         NovaSystemSection("NovaOS confirmations") {
-            openAppLock?.let { TextButton(onClick = it) { Text("App Lock") } }
+            openAppLock?.let { NovaCompactRow("App Lock", icon = Icons.Default.Lock, onClick = it) }
             NovaPrivacyRow("Messaging", "Review and confirm each send.")
             NovaPrivacyRow("AI and cloud providers", "Review saved manual restrictions in AI provider settings. Every external question still requires the selected provider and exact content to be reviewed before sending.")
             NovaPrivacyRow("Contacts and calendar", "Android grants are separate from NovaOS access. Nova Contacts offers one exact foreground search or the existing 15-minute foreground review. Neither grants assistant or background access. Calendar retains its own review controls. No durable allow is available.")
@@ -296,15 +326,37 @@ private fun PrivacyActivityStatus(onSettings: (String) -> Unit) {
     Text("Private workspace consent records stay in their originating authenticated Space.", style = MaterialTheme.typography.bodySmall)
 }
 
+private fun privacyIcon(label: String) = when {
+    label.contains("Camera", true) -> Icons.Default.CameraAlt
+    label.contains("Microphone", true) -> Icons.Default.Mic
+    label.contains("location", true) -> Icons.Default.LocationOn
+    label.contains("Contacts", true) -> Icons.Default.Contacts
+    label.contains("Calendar", true) -> Icons.Default.DateRange
+    label.contains("Photos", true) -> Icons.Default.PhotoLibrary
+    label.contains("notification", true) -> Icons.Default.Notifications
+    label.contains("messaging", true) || label.contains("Messaging") -> Icons.Default.Sms
+    label.contains("VPN", true) || label.contains("Network privacy") -> Icons.Default.VpnKey
+    label.contains("cloud", true) || label.contains("AI", true) -> Icons.Default.Cloud
+    label.contains("cache", true) || label.contains("storage", true) || label.contains("backup", true) -> Icons.Default.Storage
+    label.contains("lock", true) -> Icons.Default.Lock
+    else -> Icons.Default.Security
+}
+
 @Composable
 private fun NovaPrivacyRow(label: String, value: String?) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Text(value ?: "Unavailable", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var expanded by remember(label) { mutableStateOf(false) }
+    if (value != null && value.length > 140) {
+        NovaCompactRow(label, if (expanded) "Hide details" else "View details",
+            privacyIcon(label), onClick = { expanded = !expanded })
+        if (expanded) Text(value, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        NovaCompactRow(label, value ?: "Unavailable", privacyIcon(label))
     }
+    NovaCompactDivider()
 }
 
 @Composable
 private fun PrivacySettingsButton(label: String, action: String, onSettings: (String) -> Unit) {
-    TextButton(onClick = { onSettings(action) }) { Text(label) }
+    NovaCompactRow(label, icon = Icons.Default.Settings, onClick = { onSettings(action) })
 }

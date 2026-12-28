@@ -1,7 +1,14 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaCompactCard
+import uk.co.traynor.privategallery.ui.NovaCompactSection
+import uk.co.traynor.privategallery.ui.NovaCompactRow
+import uk.co.traynor.privategallery.ui.NovaCompactDivider
+
 import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionPlacementStore
+import uk.co.traynor.privategallery.core.companion.CompanionSurfaceOwnership
 import uk.co.traynor.privategallery.intelligence.IntelligenceTab
 import uk.co.traynor.privategallery.intelligence.IntelligenceDestination
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
@@ -39,7 +46,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
@@ -54,7 +60,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,11 +83,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.R
@@ -237,12 +242,23 @@ private fun LauncherRuntime(
     }
     var companionPagerGate by remember(homeGeneration) { mutableStateOf<(() -> Boolean)?>(null) }
     var companionResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, _ ->
-            companionResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    // Home owns the shared bubble while the launcher is RESUMED; the outside
+    // host must be hidden before exposing Home's interactive surface.
+    val companionOwner = remember(lifecycle) { Any() }
+    val outsideCompanionVisible by CompanionSurfaceOwnership.outsideVisible.collectAsState()
+    DisposableEffect(lifecycle, companionOwner) {
+        fun updateOwnership() {
+            val resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            CompanionSurfaceOwnership.setHomeResumed(companionOwner, resumed)
+            companionResumed = resumed
         }
+        val observer = LifecycleEventObserver { _, _ -> updateOwnership() }
+        updateOwnership()
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            CompanionSurfaceOwnership.setHomeResumed(companionOwner, false)
+        }
     }
     var guardianOptions by remember(guardianContext) { mutableStateOf(GuardianHomeOptions.read(guardianContext)) }
     var coverGuardian by rememberSaveable(homeGeneration) { mutableStateOf(false) }
@@ -558,31 +574,33 @@ private fun LauncherRuntime(
             if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
         }
 
-        val companionPanelMaxHeight = (maxHeight - 176.dp).coerceIn(120.dp, 440.dp)
+        val companionPanelMaxHeight = (maxHeight * .67f).coerceIn(156.dp, 500.dp)
         val screenWidth = constraints.maxWidth
-        val screenHeight = constraints.maxHeight
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        // Persist geometry only, globally normalized to the available travel distance.
-        // The same interior position remains usable across cover, inner and orientation changes.
-        val placement = remember(guardianContext) {
-            guardianContext.getSharedPreferences("nova-companion-home-placement", android.content.Context.MODE_PRIVATE)
-        }
+        // One normalized placement shared by Home and the outside overlay. The
+        // stored horizontal coordinate snaps to a physical edge after a drag.
+        val placement = remember(guardianContext) { CompanionPlacementStore.load(guardianContext) }
         fun safeFraction(value: Float, fallback: Float) = if (value.isFinite()) value.coerceIn(0f, 1f) else fallback
-        var companionX by remember(placement) {
-            mutableStateOf(safeFraction(runCatching { placement.getFloat("x", 1f) }.getOrDefault(1f), 1f))
+        var companionX by remember(placement) { mutableStateOf(placement.x) }
+        var companionY by remember(placement) { mutableStateOf(placement.y) }
+        LaunchedEffect(guardianContext) {
+            CompanionPlacementStore.changes.collect { updated ->
+                if (updated != null) {
+                    companionX = updated.x
+                    companionY = updated.y
+                }
+            }
         }
-        var companionY by remember(placement) {
-            mutableStateOf(safeFraction(runCatching { placement.getFloat("y", .85f) }.getOrDefault(.85f), .85f))
-        }
-        var companionSize by remember(isInner, wide) { mutableStateOf(IntSize.Zero) }
         val companionMargin = with(LocalDensity.current) { 12.dp.roundToPx() }
         val companionBubbleSize = with(LocalDensity.current) { 56.dp.roundToPx() }
         val companionTravelX = (constraints.maxWidth - companionBubbleSize - 2 * companionMargin).coerceAtLeast(1)
         val companionTravelY = (constraints.maxHeight - companionBubbleSize - 2 * companionMargin).coerceAtLeast(1)
         val companionOnStart = if (rightToLeft) companionX >= .5f else companionX < .5f
         fun saveCompanionPlacement() {
-            runCatching { placement.edit().putFloat("x", companionX).putFloat("y", companionY).apply() }
+            val saved = CompanionPlacementStore.save(guardianContext, companionX, companionY)
+            companionX = saved.x
+            companionY = saved.y
         }
         var companionBubbleBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
         var companionPanelBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
@@ -659,7 +677,7 @@ private fun LauncherRuntime(
             reminderWidgetTasksAvailable(),
         )
         fun companionState() = CompanionPolicy.State(
-            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && companionEnabled, !outsideCompanionVisible && companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
             companionUnlocked(),
             runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false),
             surface == LauncherSurface.HOME && !intelligenceSelectedAcrossDisplays &&
@@ -699,10 +717,16 @@ private fun LauncherRuntime(
         // Counts are one privacy-gated source for Home, dock, open folders and the App Library.
         // The Companion's settled-page gate is not an unread-display permission.
         val unreadSurface = surface in setOf(LauncherSurface.HOME, LauncherSurface.DRAWER, LauncherSurface.LIBRARY)
-        val unreadCounts = rememberLauncherUnreadCounts(unreadSurface && !launcherProtected &&
+        val badgeSurface = unreadSurface && !launcherProtected &&
             sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
-            !intelligenceSelected && !lensArmed)
-        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
+            !intelligenceSelected && !lensArmed
+        val unreadCounts = rememberLauncherUnreadCounts(badgeSurface)
+        val notificationBadges = rememberLauncherNotificationBadges(badgeSurface)
+        val capturedUnreadMode = LauncherCapturedUnreadBadgePreference.observe(LocalContext.current)
+        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications,
+            LocalLauncherUnreadCounts provides unreadCounts,
+            LocalLauncherNotificationBadges provides notificationBadges,
+            LocalLauncherCapturedUnreadMode provides capturedUnreadMode) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
@@ -902,20 +926,26 @@ private fun LauncherRuntime(
                 }
                 LauncherSurface.LIBRARY_SETTINGS -> GuardianTheme {
                     LauncherPanel("App Library", { surface = LauncherSurface.SETTINGS }) {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                            smartSettings?.invoke(smartApps)
-                            if (!launcherProtected) LauncherLibraryPinSettings(libraryPins) { pins ->
-                                if (identitySettings.setLibraryPins(pins)) libraryPins = pins
-                            }
-                            actions.setSmartFolderPresentation?.let { selectMode ->
-                                LauncherSmartFolderModeSetting(smartFolderPresentation, selectMode)
-                            }
-                            val next = layout.withSmartFolderTemplate(
-                                onlyIfEmpty = false,
-                                capacity = state.appearance.gridFor(wide).let { it.columns(wide) * it.rows },
-                            )
-                            OutlinedButton(enabled = next != layout, onClick = { edit(next) }) {
-                                Text("Add or restore smart folders on Home page two")
+                        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxWidth()
+                                .weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            smartSettings?.let { settings -> NovaCompactCard {
+                                Column(Modifier.padding(8.dp)) { settings(smartApps) }
+                            } }
+                            NovaCompactSection("Categories and folders") {
+                                if (!launcherProtected) LauncherLibraryPinSettings(libraryPins) { pins ->
+                                    if (identitySettings.setLibraryPins(pins)) libraryPins = pins
+                                }
+                                actions.setSmartFolderPresentation?.let { selectMode ->
+                                    Column(Modifier.padding(8.dp)) { LauncherSmartFolderModeSetting(smartFolderPresentation, selectMode) }
+                                }
+                                val next = layout.withSmartFolderTemplate(
+                                    onlyIfEmpty = false,
+                                    capacity = state.appearance.gridFor(wide).let { it.columns(wide) * it.rows },
+                                )
+                                NovaCompactDivider()
+                                NovaCompactRow("Add or restore smart folders on Home page two",
+                                    enabled = next != layout, onClick = { edit(next) })
                             }
                         }
                     }
@@ -1131,16 +1161,10 @@ private fun LauncherRuntime(
                         signalSurfaceAllowed = { CompanionPolicy.canShow(companionState()) },
                         onSignalReview = companionBridge.openNotificationReminderReview,
                         onMessageAssistant = companionBridge.openMessageAssistant,
-                        modifier = Modifier.align(AbsoluteAlignment.TopLeft)
-                            .absoluteOffset {
-                                val w = companionSize.width.takeIf { it > 0 } ?: companionBubbleSize
-                                val h = companionSize.height.takeIf { it > 0 } ?: companionBubbleSize
-                                val dx = (screenWidth - w - 2 * companionMargin).coerceAtLeast(0)
-                                val dy = (screenHeight - h - 2 * companionMargin).coerceAtLeast(0)
-                                IntOffset(companionMargin + (companionX * dx).roundToInt(),
-                                    companionMargin + (companionY * dy).roundToInt())
-                            }
-                            .onSizeChanged { companionSize = it },
+                        modifier = Modifier.absoluteOffset {
+                            IntOffset(companionMargin + (companionX * companionTravelX).roundToInt(),
+                                companionMargin + (companionY * companionTravelY).roundToInt())
+                        },
                         onBubblePositioned = { child -> companionBubbleBounds = companionBounds(child) },
                         onPanelPositioned = { child -> companionPanelBounds = companionBounds(child) },
                         panelMaxHeight = companionPanelMaxHeight,
@@ -1157,7 +1181,7 @@ private fun LauncherRuntime(
                                 companionY = safeFraction(companionY + dy / companionTravelY, companionY)
                             }
                         },
-                        onMoveEnd = ::saveCompanionPlacement,
+                        onMoveEnd = { if (CompanionPolicy.canShow(companionState())) saveCompanionPlacement() },
                     )
                 }
             }
@@ -1472,7 +1496,9 @@ internal fun LauncherHome(
                                                         decisions.forLauncherApp(app)?.canLaunch == true
                                                 }
                                                 if (permitted) {
-                                                    actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                                    CompositionLocalProvider(LocalLauncherPagerPageActive provides activePage) {
+                                                        actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                                    }
                                                 }
                                             }
                                         }
@@ -1962,14 +1988,17 @@ internal fun LauncherTile(
         LauncherItem.Workspace -> "Open NovaOS"
     }
     val unreadCounts = LocalLauncherUnreadCounts.current
-    val unreadMembers = when (item) {
+    val notificationBadges = LocalLauncherNotificationBadges.current
+    val badgesAvailable = unreadCounts.isNotEmpty() || notificationBadges.isNotEmpty()
+    val unreadMembers = if (!badgesAvailable) emptyList() else when (item) {
         is LauncherItem.App -> listOfNotNull(app)
-        is LauncherItem.Folder -> if (unreadCounts.isEmpty()) emptyList() else folderMembers(item)
-        is LauncherItem.SmartFolder -> if (unreadCounts.isEmpty()) emptyList() else smartMembers(item)
+        is LauncherItem.Folder -> folderMembers(item)
+        is LauncherItem.SmartFolder -> smartMembers(item)
         LauncherItem.Workspace -> emptyList()
     }
-    val unread = if (blocked || unreadCounts.isEmpty()) 0 else LauncherUnreadBadgePolicy.forMembers(
-        unreadMembers.filter { decisions.forLauncherApp(it)?.canLaunch != false }.map(LauncherApp::component), unreadCounts)
+    val badge = if (blocked || !badgesAvailable) null else launcherTileBadge(
+        unreadMembers.filter { decisions.forLauncherApp(it)?.canLaunch != false },
+        unreadCounts, notificationBadges, LocalLauncherCapturedUnreadMode.current)
     val haptics = LocalHapticFeedback.current
     val registration = remember(origin) { Any() }
     val bounds = if (interactive && gestures != null) {
@@ -1981,7 +2010,7 @@ internal fun LauncherTile(
             .then(if (app != null) Modifier.testTag("launcher-app-${app.component}") else Modifier)
             .semantics {
                 val described = app?.profileLabel?.let { "$label, $it" } ?: label
-                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (unread > 0 && !expandedSmartFolder) "$described, $unread unread messages" else described
+                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (badge != null) "$described, ${badge.description}" else described
                 if (interactive && gestures != null) {
                     onLongClick(label = "Options for $label") { gestures.showMenu(registration); true }
                 }
@@ -2069,14 +2098,15 @@ internal fun LauncherTile(
                         ) { Icon(Icons.Default.Lock, null, Modifier.padding(3.dp).size(13.dp)) }
                     }
                 }
-                if (unread > 0) {
-                    // Overlay the shared actual count on the artwork, never the label.
-                    Badge(
-                        Modifier.align(Alignment.TopEnd).testTag("launcher-carrier-unread-$unread"),
-                        containerColor = Color(0xFFB51E38), contentColor = Color.White,
-                    ) {
-                        Text(if (unread > 99) "99+" else unread.toString(),
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                badge?.let { mark ->
+                    // Overlay a real number or a dot on the artwork, never the label.
+                    val modifier = Modifier.align(Alignment.TopEnd).testTag(mark.tag)
+                    if (mark.label == null) {
+                        Badge(modifier, containerColor = Color(0xFFB51E38), contentColor = Color.White)
+                    } else {
+                        Badge(modifier, containerColor = Color(0xFFB51E38), contentColor = Color.White) {
+                            Text(mark.label.orEmpty(), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
                 }
             }
