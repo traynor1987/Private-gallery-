@@ -1,0 +1,74 @@
+name: NovaOS 111 published updater stability verification
+on:
+  push:
+    branches:
+      - diagnostic/novaos111-live-stability
+    paths:
+      - .github/workflows/novaos-build111-live-diagnostic.yml
+      - docs/build85/verify_live_build111_diagnostic.py
+permissions:
+  contents: read
+concurrency:
+  group: novaos111-live-stability-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  public-upgrade:
+    name: Verify published Build 110 to 111 updater (read-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Pin published stable release and predecessor
+        run: |
+          umask 077
+          root="$RUNNER_TEMP/novaos111-live-diagnostic"
+          mkdir -m 0700 -- "$root"
+          python3 - "$root/candidate.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          Path(sys.argv[1]).write_text(json.dumps({
+              'tag':'v2.6.8','version_code':111,'baseline_code':110,
+              'previous_release_id':499817554,
+              'baseline_sha256':'74a51527d322923a73d0abfb141dd2df40a83b3c3b3ebd0a04fb80b66cbe2260',
+              'source':'a2d2585e4e6e0df76c66400dc3de24e21a1170c1',
+              'apk_sha256':'efde3262948039f9a607a47c7a0b3ddb1ed943c8264145ca51c938c4ec7f7b7e',
+              'release_id':501076889,
+              'asset_sha256':{
+                  'private-gallery-release.apk':'efde3262948039f9a607a47c7a0b3ddb1ed943c8264145ca51c938c4ec7f7b7e',
+                  'private-gallery-release.apk.sha256':'8d92951bf3a8167337b6b9e09d9afc4e35658c29b3d811c7ecb0d8dc7224e658',
+                  'private-gallery-release.metadata.json':'e5c1d18a8ffa55be17751c9bc6ce7b86b13781aba773fc352a9e8119d24f9c71'}})+'\n')
+          PY
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify genuine installed predecessor and live stable update
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build111_diagnostic.py --candidate "$RUNNER_TEMP/novaos111-live-diagnostic/candidate.json" --output "$RUNNER_TEMP/novaos111-live-diagnostic/evidence"
+      - name: Retain sanitized read-only evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos111-live-stability-evidence
+          path: ${{ runner.temp }}/novaos111-live-diagnostic/evidence
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove disposable public verification files
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos111-live-diagnostic"
