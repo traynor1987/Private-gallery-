@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionChat
+import uk.co.traynor.privategallery.core.companion.CompanionLocalData
 import uk.co.traynor.privategallery.core.companion.CompanionVoiceInput
 import uk.co.traynor.privategallery.core.companion.companionChatAuthority
 import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
@@ -537,7 +538,7 @@ private fun FloatingCompanionConversation(
     }
     val historyScroll = rememberScrollState()
     val menuScroll = rememberScrollState()
-    LaunchedEffect(state.exchanges.size, state.review, state.busy, state.reminder, menuOpen) {
+    LaunchedEffect(state.exchanges.size, state.localResult, state.review, state.busy, state.reminder, menuOpen) {
         if (!menuOpen) historyScroll.scrollTo(historyScroll.maxValue)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -556,7 +557,14 @@ private fun FloatingCompanionConversation(
                 TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
                     onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) { Text("Check connection") }
                 if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
-                    if (state.exchanges.isNotEmpty()) TextButton(onClick = { chat.newChat(); closeMenu() }) { Text("New chat") }
+                    Text("Local data access · never sent to AI", style = MaterialTheme.typography.titleSmall)
+                    CompanionLocalData.Access.entries.forEach { access ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(access.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = chat.localAccessEnabled(access), onCheckedChange = { chat.setLocalAccess(access, it) })
+                        }
+                    }
+                    if (state.exchanges.isNotEmpty() || state.localResult != null) TextButton(onClick = { chat.newChat(); closeMenu() }) { Text("New chat") }
                     if (state.memoryId == null) {
                         Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Primary. Backup requires separate opt-in.", style = MaterialTheme.typography.labelSmall)
                         TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
@@ -570,14 +578,14 @@ private fun FloatingCompanionConversation(
                     modifier = Modifier.testTag("companion-create-reminder")) { Text("Create reminder here") }
                 extraMenu()
             } else {
-                if (state.exchanges.isEmpty() && !anotherPanel) Row(verticalAlignment = Alignment.Top) {
+                if (state.exchanges.isEmpty() && state.localResult == null && !anotherPanel) Row(verticalAlignment = Alignment.Top) {
                     NovaCompanionCharacter(Modifier.size(28.dp))
                     Spacer(Modifier.size(8.dp))
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                         Text("How can I help?", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                state.exchanges.forEach { exchange ->
+                (state.exchanges + listOfNotNull(chat.visibleLocalResult())).forEach { exchange ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(.82f)) {
@@ -593,6 +601,8 @@ private fun FloatingCompanionConversation(
                         }
                     }
                 }
+                if (state.localPrimaryIntent != null && chat.visibleLocalResult() != null)
+                    TextButton(onClick = { if (chat.openLocalPrimary()) onTransferred() }) { Text("Review in authenticated Primary") }
                 contextualOffers()
                 state.reminder?.let { draft ->
                     CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
@@ -706,3 +716,4 @@ internal fun CompanionScheduleForm(
         }
     }
 }
+

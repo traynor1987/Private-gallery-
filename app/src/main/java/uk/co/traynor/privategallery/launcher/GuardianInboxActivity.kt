@@ -1502,6 +1502,17 @@ class GuardianInboxActivity : ComponentActivity() {
                                     onAdaptiveDismissal = { recommendation, dismissed, stillEnabled ->
                                         thread?.let { saveWhatsUpAdaptiveDismissal(it, recommendation, dismissed, stillEnabled) } == true
                                     },
+                                    onInsightFeedback = { row, feedback, stillVisible ->
+                                        val selected = thread
+                                        if (selected == null) false else withContext(Dispatchers.IO) {
+                                            fun authorized() = stillVisible() && canReview() &&
+                                                companionReminderAuthority() && canUseWhatsUpNova(selected, withExcerpts = true)
+                                            if (!authorized()) false else runCatching {
+                                                GuardianCaptureStore(applicationContext).saveInsightFeedback(
+                                                    selected.stableId, row.id, feedback, GuardianCapture.retention(applicationContext), ::authorized)
+                                            }.getOrDefault(false)
+                                        }
+                                    },
                                     canReviewReminderSuggestion = { row, source ->
                                         thread?.let { canReviewCompanionWhatsUp(it, row, source) } == true
                                     },
@@ -1601,6 +1612,21 @@ class GuardianInboxActivity : ComponentActivity() {
                                         review = ::reviewRemoteMessage,
                                         plan = ::remoteHistoryPlan,
                                         budget = ::remoteMessageReviewBudget,
+                                        loadJournal = {
+                                            withContext(Dispatchers.IO) {
+                                                if (!canReview() || !whatsUpConcealmentLoaded || diagnostic) null
+                                                else GuardianCaptureStore(applicationContext).readOwnerHistoryJournal {
+                                                    canReview() && whatsUpConcealmentLoaded && !diagnostic
+                                                }
+                                            }
+                                        },
+                                        saveJournal = { journal ->
+                                            withContext(Dispatchers.IO) {
+                                                GuardianCaptureStore(applicationContext).writeOwnerHistoryJournal(journal) {
+                                                    canReview() && whatsUpConcealmentLoaded && !diagnostic
+                                                }
+                                            }
+                                        },
                                     ),
                                     onShowSendersChanged = { enabled ->
                                         if (canReview() && !diagnostic) {

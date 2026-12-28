@@ -185,3 +185,17 @@ internal fun conversationRecentTrend(
     }.coerceIn(-500L, 500L).toInt()
     return ConversationRecentTrend(score, recent.size, reliable, rows.size, rows.count(::classified))
 }
+
+/** Exact period coverage uses the same decisive classification and elapsed boundaries as the recent score. */
+internal data class ConversationPeriodCoverage(val retained: Int, val decisive: Int) {
+    val percentage: Int get() = if (retained == 0) 0 else (100L * decisive / retained).toInt()
+}
+internal fun conversationPeriodCoverage(
+    messages: List<GuardianInboxRow>, cloudEvidence: Map<String, ConversationMessageEvidence>,
+    startInclusive: Long, endInclusive: Long,
+): ConversationPeriodCoverage {
+    val rows = messages.distinctBy { it.id }.filter { it.time in startInclusive..endInclusive }
+    val decisiveKinds = setOf(ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL,
+        ConversationEvidenceKind.CAUTION, ConversationEvidenceKind.HARMFUL)
+    return ConversationPeriodCoverage(rows.size, rows.count { cloudEvidence[it.id]?.kind in decisiveKinds })
+}

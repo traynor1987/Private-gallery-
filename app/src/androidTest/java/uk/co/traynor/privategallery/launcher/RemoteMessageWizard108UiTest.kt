@@ -80,6 +80,8 @@ class RemoteMessageWizard108UiTest {
         reveal("whats-up-cloud-history-consent").performClick()
         reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, historyCount) }
+        compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("1 of 1 checked", substring = true)
+        compose.onNodeWithText("Done").performClick()
         compose.onNodeWithTag("whats-up-intelligence-tab-automatic").performClick()
         reveal("whats-up-cloud-revoke").performClick()
         compose.runOnIdle { assertEquals(1, revokeCount); assertEquals(1, historyCount) }
@@ -125,11 +127,14 @@ class RemoteMessageWizard108UiTest {
             return compose.onNodeWithTag(tag).performScrollTo()
         }
         reveal("whats-up-cloud-history-consent").performClick()
-        repeat(2) {
-            reveal("whats-up-cloud-history-start").performClick()
-            reveal("whats-up-cloud-history-progress").assertTextContains("0 of 1 checked", substring = true)
-        }
         reveal("whats-up-cloud-history-start").performClick()
+        repeat(2) {
+            compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("0 of 1 checked", substring = true)
+            compose.onNodeWithText("Unavailable · 1").assertIsDisplayed()
+            compose.onNodeWithText("Resume").performClick()
+        }
+        compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("1 of 1 checked", substring = true)
+        compose.onNodeWithText("Done").performClick()
         reveal("whats-up-cloud-history-progress").assertTextContains("1 of 1 checked", substring = true)
         compose.runOnIdle { assertEquals(3, attempts) }
     }
@@ -211,6 +216,8 @@ class RemoteMessageWizard108UiTest {
         reveal(historyConsent).assertIsOff().performClick().assertIsOn()
         reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
         compose.runOnIdle { assertTrue(submitted) }
+        compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("1 of 1 checked", substring = true)
+        compose.onNodeWithText("Done").performClick()
         reveal("whats-up-cloud-history-progress").assertTextContains("1 of 1 checked", substring = true)
     }
     @Test fun allHistoryDrainsAcrossConversationsAndDoesNotResendAnUnconfirmedClaim() {
@@ -262,9 +269,13 @@ class RemoteMessageWizard108UiTest {
         }
         reveal("whats-up-cloud-history-consent").performClick()
         reveal("whats-up-cloud-history-start").performClick()
+        compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("30 of 30 checked", substring = true)
+        compose.onNodeWithText("Unconfirmed · 1").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
         reveal("whats-up-cloud-history-progress").assertTextContains("30 of 30 checked", substring = true)
         compose.runOnIdle { assertEquals(rows.map { it.id }.toSet(), attempted) }
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
     }
 
 }
+

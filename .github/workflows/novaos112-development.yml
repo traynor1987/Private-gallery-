@@ -1,0 +1,71 @@
+name: NovaOS 112 draft compiler and synthetic JVM checks
+on:
+  push:
+    branches: [development/novaos112]
+    paths:
+      - 'app/**'
+      - 'docs/novaos112/**'
+      - 'scripts/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - '.github/workflows/novaos112-development.yml'
+permissions:
+  contents: read
+concurrency:
+  group: novaos112-compiler-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  compiler:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/development/novaos112' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Install approved Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
+      - name: Record runner memory
+        run: free -h
+      - name: Verify fixture process ownership regression
+        run: python3 -B scripts/tests/test_ci_onion_probe_recovery.py
+      - name: Verify the pinned Tesseract model before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
+      - name: Compile source and tests without signing
+        run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 --no-daemon --console=plain
+      - name: Run focused JVM regressions
+        run: ./gradlew :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.core.companion.CompanionLocalQueryTest' --tests 'uk.co.traynor.privategallery.core.guardian.AdaptiveSanctuaryDecision112Test' --tests 'uk.co.traynor.privategallery.launcher.LauncherWidgetViewportPolicyTest' --tests 'uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisClientTest' --tests 'uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisStatus110Test' --tests 'uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisLedgerTest' --tests 'uk.co.traynor.privategallery.core.backup.BackupPolicyTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionIncomingSignalPolicyTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionReminderDraftTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicyTest' --tests 'uk.co.traynor.privategallery.core.guardian.GuardianIncomingMessageAnalysisTest' --tests 'uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest' --tests 'uk.co.traynor.privategallery.launcher.ScopedMessageAdvisoryUiTest' --tests 'uk.co.traynor.privategallery.launcher.WhatsUpHistoryReviewPolicyTest' --tests 'uk.co.traynor.privategallery.launcher.ConversationConcernPointsTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCommandsTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest' --tests 'uk.co.traynor.privategallery.intelligence.ConversationMemoryCodecTest' --tests 'uk.co.traynor.privategallery.launcher.LauncherHomeCellsTest' --tests 'uk.co.traynor.privategallery.launcher.LauncherThemesStudioTest' --tests 'uk.co.traynor.privategallery.core.backup.PortableNovaMessageMemoryTest' --tests 'uk.co.traynor.privategallery.core.guardian.GuardianAnalysisEligibility111Test' --tests 'uk.co.traynor.privategallery.launcher.ConversationRecentTrend111Test' --tests 'uk.co.traynor.privategallery.launcher.LauncherNotificationBadgePolicy111Test' --tests 'uk.co.traynor.privategallery.launcher.LauncherWidgetMediaTitle111Test' --tests 'uk.co.traynor.privategallery.core.vpn.IPVanishImport111Test' --tests 'uk.co.traynor.privategallery.core.companion.CompanionPracticalOfferPolicyTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionOverlayPositionTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionConversationLease12Test' --tests 'uk.co.traynor.privategallery.novaos2.DiscoverRoadmapTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionOutsidePolicyTest' --tests 'uk.co.traynor.privategallery.core.companion.CompanionOutsideVoiceHandoff111Test' -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 --no-daemon --console=plain
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run synthetic gateway regressions (no credentials or network provider)
+        run: node --test scripts/cloud_gateway_worker/gateway.test.mjs
+      - name: Run synthetic Nova Brain protocol regressions
+        working-directory: scripts/cloud_teacher
+        run: python3 -B -m unittest test_protocol test_server

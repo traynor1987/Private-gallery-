@@ -102,7 +102,12 @@ internal data class GuardianInboxRow(
     val localHistoryReviewSaved: Boolean = false,
     val localHistoryConcernPoints: Int = 0,
     val localHistoryAssessment: GuardianAssessment? = null,
+    val insightFeedback: NovaInsightFeedback? = null,
 )
+
+internal enum class NovaInsightFeedback(val label: String) {
+    FRIENDLY_BANTER("Friendly banter"), UPSET_ME("It upset me"), INCORRECT("Incorrect")
+}
 
 internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
     guardianNoticeKind(assessment, if (assessmentReason != null && assessment != GuardianAssessment.UPSETTING)
@@ -170,6 +175,35 @@ internal data class HistoryReviewPlan(val statusById: Map<String, HistoryCapture
     override fun toString() = "HistoryReviewPlan(redacted)"
 }
 
+internal data class OwnerHistoryJournal(
+    val scopeId: String, val queue: List<String>, val total: Int,
+    val saved: Int = 0, val skipped: Int = 0, val unavailable: Int = 0, val unconfirmed: Int = 0,
+    val includesProtected: Boolean = false, val inFlight: Boolean = false,
+    val consecutiveUnconfirmed: Int = 0,
+) {
+    init {
+        require(scopeId.isNotBlank() && scopeId.length <= 256)
+        require(total in 1..16_384 && queue.size <= total && queue.distinct().size == queue.size &&
+            queue.all { it.isNotBlank() && it.length <= 256 })
+        require(listOf(saved, skipped, unavailable, unconfirmed, consecutiveUnconfirmed).all { it in 0..total })
+        require(saved + skipped + unconfirmed == total - queue.size || saved + skipped + unavailable + unconfirmed == total - queue.size)
+        require(!inFlight || queue.isNotEmpty())
+    }
+    fun encode() = JSONObject().put("scope", scopeId).put("queue", JSONArray(queue)).put("total", total)
+        .put("saved", saved).put("skipped", skipped).put("unavailable", unavailable).put("unconfirmed", unconfirmed)
+        .put("includesProtected", includesProtected).put("inFlight", inFlight).put("consecutive", consecutiveUnconfirmed)
+    override fun toString() = "OwnerHistoryJournal(redacted)"
+    companion object {
+        fun decode(value: JSONObject): OwnerHistoryJournal {
+            val items = value.getJSONArray("queue")
+            require(items.length() <= 16_384)
+            return OwnerHistoryJournal(value.getString("scope"), List(items.length(), items::getString), value.getInt("total"),
+                value.getInt("saved"), value.getInt("skipped"), value.getInt("unavailable"), value.getInt("unconfirmed"),
+                value.getBoolean("includesProtected"), value.getBoolean("inFlight"), value.getInt("consecutive"))
+        }
+    }
+}
+
 private fun decodeLocalHistoryPatternArray(array: JSONArray): Set<NovaBrainPattern>? {
     if (array.length() > NovaBrainPattern.entries.size) return null
     val labels = linkedSetOf<NovaBrainPattern>()
@@ -201,12 +235,13 @@ internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
 )
 
 /** Private, bounded archive. The capture phase exposes aggregate counts only. */
-internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false, private val messengerTrust: Boolean = false, private val analysisLedger: Boolean = false) {
+internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false, private val messengerTrust: Boolean = false, private val analysisLedger: Boolean = false, private val historyJournal: Boolean = false) {
     constructor(context: Context) : this(context.applicationContext, false)
 
-    private val destination = File(context.noBackupFilesDir, when { analysisLedger -> "nova-message-analysis-ledger-v1.enc"; messengerTrust -> "whats-up-messenger-trusted-v1.enc"; whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
-    private val alias = when { analysisLedger -> "nova-message-analysis-ledger-v1"; messengerTrust -> "nova-whats-up-messenger-trusted-v1"; whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
+    private val destination = File(context.noBackupFilesDir, when { historyJournal -> "nova-owner-history-journal-v1.enc"; analysisLedger -> "nova-message-analysis-ledger-v1.enc"; messengerTrust -> "whats-up-messenger-trusted-v1.enc"; whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
+    private val alias = when { historyJournal -> "nova-owner-history-journal-v1"; analysisLedger -> "nova-message-analysis-ledger-v1"; messengerTrust -> "nova-whats-up-messenger-trusted-v1"; whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
     private val aad = when {
+        historyJournal -> "NovaOS owner history review journal v1".toByteArray(Charsets.UTF_8)
         analysisLedger -> "NovaOS automatic message analysis ledger v1".toByteArray(Charsets.UTF_8)
         messengerTrust -> "NovaOS Whats Up Messenger trusted contacts v1".toByteArray(Charsets.UTF_8)
         whatsUpConceal -> "NovaOS Whats Up concealed conversations v1".toByteArray(Charsets.UTF_8)
@@ -1142,6 +1177,23 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
     }
 
+    /** Queue progress metadata uses a distinct local encrypted archive. It never changes claims or spending. */
+    fun readOwnerHistoryJournal(stillAuthorized: () -> Boolean): OwnerHistoryJournal? = synchronized(lock) {
+        if (!stillAuthorized()) return@synchronized null
+        val archive = GuardianCaptureStore(context, training = false, historyJournal = true)
+        archive.read().singleOrNull()?.let { OwnerHistoryJournal.decode(it) }?.takeIf { stillAuthorized() }
+    }
+
+    fun writeOwnerHistoryJournal(journal: OwnerHistoryJournal?, stillAuthorized: () -> Boolean): Boolean = synchronized(lock) {
+        if (!stillAuthorized()) return@synchronized false
+        val archive = GuardianCaptureStore(context, training = false, historyJournal = true)
+        val rows = listOfNotNull(journal?.encode())
+        val blob = archive.encode(rows)
+        if (blob.size > MAX_BYTES) return@synchronized false
+        guardianGuardedAtomicWrite(archive.atomic, blob, stillAuthorized) &&
+            archive.readBlob()?.contentEquals(blob) == true
+    }
+
     /** The encrypted, owner-approved authority is independent of capture or provider selection. */
     fun readMessageAnalysisScope(): AutomaticMessageAnalysisScope? = synchronized(lock) {
         if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return@synchronized null
@@ -1915,6 +1967,31 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         true
     }
 
+    /** Local owner feedback is not a Guardian label, cloud assessment, or permission change. */
+    fun saveInsightFeedback(conversationId: String, id: String, feedback: NovaInsightFeedback,
+        days: Int, stillAuthorized: () -> Boolean): Boolean = synchronized(lock) {
+        val now = guardianInboxClock(context)
+        val rows = retainedRows(days, now.wall)
+        val stored = rows.singleOrNull { it.optString("id") == id && !it.optBoolean("deleted") && !it.has("hold") }
+            ?: return@synchronized false
+        val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(whatsUpRows(days, now), false)
+            .singleOrNull { it.stableId == conversationId } ?: return@synchronized false
+        val source = entry.messages.singleOrNull { it.id == id } ?: return@synchronized false
+        if (!eligibleMessageAdvisoryDisplay(source)) return@synchronized false
+        fun current(): Boolean {
+            val concealed = whatsUpConcealedConversations()
+            val paused = GuardianWhatsUpPause.current(context)
+            return stillAuthorized() && GuardianCapture.retention(context) == days &&
+                GuardianNotificationListener.hasConnectedAccess(context) &&
+                conversationId !in concealed && concealed.values.none { ids -> ids.any(entry.sourceIds::contains) } &&
+                entry.messages.none { paused?.blocks(it) == true } &&
+                GuardianCapture.automaticReminderSourceAllowed(context, source, monitoredContacts())
+        }
+        if (!current()) return@synchronized false
+        stored.put("novaInsightFeedbackV1", feedback.name)
+        fits(rows) && writeAdaptiveGuarded(rows, ::current)
+    }
+
     /** The decision and preview body must come from the same current archive read. */
     fun automaticAlertPreview(
         selected: GuardianInboxRow, days: Int, now: GuardianInboxClock, mode: GuardianPresentationMode,
@@ -2337,7 +2414,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             localHistoryReviewSaved = decodeLocalHistoryV2(row) != null,
             localHistoryConcernPoints = uk.co.traynor.privategallery.launcher.conversationConcernPoints(
                 decodeLocalHistoryV2(row)?.second.orEmpty().map { it.name }),
-            localHistoryAssessment = decodeLocalHistoryV2(row)?.first)
+            localHistoryAssessment = decodeLocalHistoryV2(row)?.first,
+            insightFeedback = NovaInsightFeedback.entries.firstOrNull { it.name == row.optString("novaInsightFeedbackV1") })
         // Purpose hints are independent of safety. The authenticated thread can receive
         // exactly the same unflagged, readable low-context rows it may already open.
         // Never expose hints for partial, protected or upsetting rows.

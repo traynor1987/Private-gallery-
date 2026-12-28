@@ -20,6 +20,15 @@ final class LauncherWidgetViewportPolicy {
         return content + padding;
     }
 
+    // A supplemental label may use only the unused band above the centered native
+    // widget. Account for integer host.layout offset and scale rounding conservatively.
+    static boolean topCaptionFits(int width, int height, int childWidth, int childHeight, int captionHeight) {
+        if (captionHeight <= 0 || width <= 0 || height <= 0 || childWidth <= 0 || childHeight <= 0) return false;
+        float scale = fitScale(width, height, childWidth, childHeight);
+        double top = (height - childHeight) / 2 + (1d - scale) * childHeight / 2;
+        return Math.floor(top) >= captionHeight;
+    }
+
     static float fitScale(int width, int height, int childWidth, int childHeight) {
         if (width <= 0 || height <= 0 || childWidth <= 0 || childHeight <= 0) return 0f;
         return Math.min(1f, Math.min((float) width / childWidth, (float) height / childHeight));

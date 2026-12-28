@@ -33,7 +33,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +54,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
@@ -92,6 +98,7 @@ import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 import uk.co.traynor.privategallery.novaos2.desktop.startDesktopApp
 import uk.co.traynor.privategallery.novaos2.novaSystemSettingsIntent
 import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
+import kotlin.math.roundToInt
 
 /** Android Home task. Protected launcher changes verify the Primary PIN without starting a vault session. */
 class NovaLauncherActivity : ComponentActivity() {
@@ -1159,8 +1166,15 @@ class NovaLauncherActivity : ComponentActivity() {
                 val provider = request.providers[entries.indexOf(choice)]
                 val density = resources.displayMetrics.densityDpi
                 runCatching {
-                    if (preview) provider.loadPreviewImage(this, density)?.toBitmap(width = 320, height = 160)?.asImageBitmap()
-                    else provider.loadIcon(this, density)?.toBitmap(width = 64, height = 64)?.asImageBitmap()
+                    if (preview) provider.loadPreviewImage(this, density)?.let { image ->
+                        val width = image.intrinsicWidth
+                        val height = image.intrinsicHeight
+                        if (width <= 0 || height <= 0) null else {
+                            val scale = minOf(1f, 512f / maxOf(width, height))
+                            image.toBitmap(width = (width * scale).roundToInt().coerceAtLeast(1),
+                                height = (height * scale).roundToInt().coerceAtLeast(1)).asImageBitmap()
+                        }
+                    } else provider.loadIcon(this, density)?.toBitmap(width = 64, height = 64)?.asImageBitmap()
                 }.getOrNull()
             },
             onBack = { picker = null },
@@ -1333,14 +1347,27 @@ class NovaLauncherActivity : ComponentActivity() {
         }
         if (provider.provider.packageName == LAUNCHER_YOUTUBE_MUSIC_WIDGET_PACKAGE) {
             val track = rememberLauncherWidgetTrack(provider.provider.packageName)
-            Column(modifier.fillMaxWidth()) {
-                // Keep the saved widget footprint unchanged. The real provider controls
-                // remain native RemoteViews and use their existing guarded viewport.
-                track?.let {
-                    Text(it.label, Modifier.padding(horizontal = 6.dp),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val density = LocalDensity.current
+            val bounds = remember(provider) { LauncherWidgetBounds(this, provider) }
+            BoxWithConstraints(modifier.fillMaxWidth()) {
+                val widthPx = if (constraints.hasBoundedWidth) with(density) { maxWidth.roundToPx() } else 0
+                val heightPx = if (constraints.hasBoundedHeight) with(density) { maxHeight.roundToPx() } else 0
+                val captionHeight = with(density) { 24.dp.roundToPx() }
+                val hasCaptionSpace = constraints.hasBoundedWidth && constraints.hasBoundedHeight &&
+                    runCatching {
+                        LauncherWidgetViewportPolicy.topCaptionFits(widthPx, heightPx,
+                            bounds.horizontal.hostSize(widthPx, footprint?.columns ?: 0),
+                            bounds.vertical.hostSize(heightPx, footprint?.rows ?: 0), captionHeight)
+                    }.getOrDefault(false)
+                // Never take space from the provider or cover its actual controls merely
+                // to duplicate metadata. The actual native widget fills the footprint.
+                NativeWidget(Modifier.fillMaxSize().then(if (track != null && !hasCaptionSpace)
+                    Modifier.semantics { stateDescription = track.label } else Modifier))
+                if (hasCaptionSpace && track != null) {
+                    Text(track.label, Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp)
+                        .heightIn(max = 24.dp).clipToBounds(), style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                NativeWidget(Modifier.weight(1f))
             }
         } else NativeWidget(modifier)
     }

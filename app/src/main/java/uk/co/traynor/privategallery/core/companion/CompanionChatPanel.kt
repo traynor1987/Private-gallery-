@@ -288,11 +288,18 @@ internal class CompanionChatPanel(
         }
         if (state.memorySaving) text("Checking encrypted chat memory…", color = muted)
         if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.", color = muted)
-        if (state.exchanges.isEmpty() && state.review == null && !state.busy)
+        if (state.exchanges.isEmpty() && state.localResult == null && state.review == null && !state.busy)
             bubble("Hi — what can I help with?", owner = false)
         state.exchanges.forEach { exchange ->
             bubble(exchange.question, owner = true)
             bubble(exchange.answer, owner = false)
+        }
+        chat.visibleLocalResult()?.let { exchange ->
+            bubble(exchange.question, owner = true)
+            bubble(exchange.answer, owner = false)
+            if (state.localPrimaryIntent != null) button("Review in authenticated Primary") {
+                if (chat.openLocalPrimary()) closeAfterTransfer()
+            }
         }
         // The host maintains this metadata-only marker and exact review lease.
         // Reattaching does not change its visibility or extend the lease.
@@ -324,6 +331,13 @@ internal class CompanionChatPanel(
             if (!state.checkingConnection && !state.busy && state.review == null)
                 button("Check connection", options) { chat.checkConnection() }
             if (canEnter(state)) {
+                text("Local data access · never shared with a cloud provider", options, teal, bold = true)
+                CompanionLocalData.Access.entries.forEach { access ->
+                    val enabled = chat.localAccessEnabled(access)
+                    button("${if (enabled) "Revoke" else "Allow"} · ${access.label}", options) {
+                        chat.setLocalAccess(access, !enabled)
+                    }
+                }
                 if (state.memoryId == null) {
                     text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)
                     button("Remember future chats", options) { chat.enableMemory() }
@@ -332,7 +346,7 @@ internal class CompanionChatPanel(
                     text("Remembering up to ${ConversationMemoryCodec.LIMIT} exchanges on this device. Up to ${ConversationMemoryCodec.CONTEXT_LIMIT} earlier exchanges may be included after exact review.", options, muted)
                     button("Turn off & delete memory", options) { chat.disableMemory() }
                 }
-                if (state.exchanges.isNotEmpty()) button("New chat", options) { settingsShown = false; chat.newChat() }
+                if (state.exchanges.isNotEmpty() || state.localResult != null) button("New chat", options) { settingsShown = false; chat.newChat() }
                 if (state.reminder == null) button("New reminder", options) { settingsShown = false; chat.newReminder() }
             }
             if (onVoiceRequested == null) text("Voice input is available on Nova Home. This outside panel never records audio.", options, muted)
@@ -368,3 +382,4 @@ internal class CompanionChatPanel(
         return exchanges
     }
 }
+

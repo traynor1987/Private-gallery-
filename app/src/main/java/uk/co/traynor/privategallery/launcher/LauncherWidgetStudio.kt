@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
@@ -34,6 +36,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 internal data class LauncherWidgetChoice(val id: String, val label: String, val appLabel: String)
@@ -49,11 +53,27 @@ internal fun LauncherWidgetStudio(
 ) {
     var query by remember { mutableStateOf("") }
     var selection by remember(choices) { mutableStateOf(choices.firstOrNull()) }
-    val matches = choices.filter { it.label.contains(query.trim(), ignoreCase = true) ||
-        it.appLabel.contains(query.trim(), ignoreCase = true) }
+    val term = query.trim()
+    val matches = remember(choices, term) { choices.filter {
+        val packageName = it.id.substringBefore('/')
+        it.label.contains(term, ignoreCase = true) || it.appLabel.contains(term, ignoreCase = true) ||
+            packageName.contains(term, ignoreCase = true)
+    } }
+    val providers = remember(matches) {
+        matches.groupBy { it.id.substringBefore('/') }.toList().sortedBy { (_, widgets) ->
+            widgets.first().appLabel.lowercase()
+        }
+    }
+    var expandedProviders by remember(providers, term) {
+        mutableStateOf(if (term.isNotEmpty()) providers.map { it.first }.toSet()
+            else emptySet<String>())
+    }
     val selected = selection?.takeIf { it in matches }
     val options = selected?.let(sizes).orEmpty()
-    val previewImage = remember(selected) { selected?.let { artwork(it, true) } }
+    val previewImage by produceState<ImageBitmap?>(null, selected) {
+        value = null
+        value = selected?.let { withContext(Dispatchers.IO) { artwork(it, true) } }
+    }
     var selectedSpan by remember(selected) { mutableStateOf<LauncherCellSpan?>(null) }
     val span = selectedSpan?.takeIf { it in options } ?: options.firstOrNull()
     var anchor by remember(selected) { mutableStateOf<LauncherCell?>(null) }
@@ -74,10 +94,11 @@ internal fun LauncherWidgetStudio(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Widgets, null, Modifier.size(20.dp))
                             Text(selected.label, Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text("Preview", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                            Text(selected.appLabel, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                         }
-                        if (previewImage != null) Image(previewImage, "Provider preview", Modifier.fillMaxWidth().height(78.dp),
+                        if (previewImage != null) Image(previewImage!!, "Provider preview", Modifier.fillMaxWidth().height(78.dp),
                             contentScale = ContentScale.Fit)
+                        else Text("Provider preview unavailable", style = MaterialTheme.typography.labelMedium)
                         if (span == null) Text("This widget has no supported size for this display.")
                         else {
                             Text("Grid size", style = MaterialTheme.typography.labelLarge)
@@ -90,23 +111,47 @@ internal fun LauncherWidgetStudio(
                 }
             }
             if (matches.isEmpty()) item { Text("No matching widgets") }
-            matches.groupBy { it.id.substringBefore('/') }.forEach { (app, appWidgets) ->
+            providers.forEach { (app, appWidgets) ->
+                val expanded = app in expandedProviders
                 item("provider:$app") {
-                    val icon = remember(app) { artwork(appWidgets.first(), false) }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (icon == null) Icon(Icons.Default.Widgets, null, Modifier.size(24.dp))
-                        else Image(icon, null, Modifier.size(24.dp))
-                        Text(appWidgets.first().appLabel, style = MaterialTheme.typography.titleSmall)
+                    val icon by produceState<ImageBitmap?>(null, app, appWidgets.first()) {
+                        value = null
+                        value = withContext(Dispatchers.IO) { artwork(appWidgets.first(), false) }
+                    }
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                            expandedProviders = if (expanded) expandedProviders - app else expandedProviders + app
+                        }.heightIn(min = 56.dp).padding(horizontal = 12.dp).testTag("launcher-widget-provider:$app"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (icon == null) Icon(Icons.Default.Widgets, null, Modifier.size(32.dp))
+                            else Image(icon!!, null, Modifier.size(32.dp))
+                            Text(appWidgets.first().appLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text("${appWidgets.size}", style = MaterialTheme.typography.labelLarge)
+                            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                if (expanded) "Collapse widgets" else "Expand widgets")
+                        }
                     }
                 }
-                items(appWidgets, key = LauncherWidgetChoice::id) { choice ->
+                if (expanded) items(appWidgets, key = LauncherWidgetChoice::id) { choice ->
+                    val thumbnail by produceState<ImageBitmap?>(null, choice) {
+                        value = null
+                        value = withContext(Dispatchers.IO) { artwork(choice, true) }
+                    }
+                    val supportedSizes = sizes(choice)
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().selectable(choice == selected, onClick = { selection = choice }, role = Role.RadioButton)
-                            .novaPanel(emphasis = choice == selected).heightIn(min = 54.dp).padding(horizontal = 14.dp),
+                            .novaPanel(emphasis = choice == selected).heightIn(min = 72.dp).padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Widgets, null, tint = MaterialTheme.colorScheme.primary)
-                            Text(choice.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            if (thumbnail == null) Icon(Icons.Default.Widgets, null,
+                                Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                            else Image(thumbnail!!, "Provider preview", Modifier.size(88.dp, 56.dp),
+                                contentScale = ContentScale.Fit)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(choice.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(if (supportedSizes.isEmpty()) "Unavailable on this display" else
+                                    supportedSizes.joinToString(" · ") { "${it.columns} × ${it.rows}" },
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
                             if (choice == selected) Text("Selected", style = MaterialTheme.typography.labelMedium)
                         }
                     }

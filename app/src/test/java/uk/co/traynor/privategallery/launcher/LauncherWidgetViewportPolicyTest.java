@@ -27,8 +27,22 @@ public class LauncherWidgetViewportPolicyTest {
             eq(Math.max(336, Math.min(516, available)), LauncherWidgetViewportPolicy.hostDimension(available, 320, 120, 500, 4, 4, 16));
         }
     }
+    @Test public void captionCannotSqueezeOrCoverCenteredNativeControls() {
+        // At the preferred 4x1 footprint the full native viewport takes priority.
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 96, 336, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(320, 80, 336, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(260, 96, 336, 96, 24) ? 1 : 0);
+        // Only real unused space may show the supplemental title.
+        eq(1, LauncherWidgetViewportPolicy.topCaptionFits(336, 144, 336, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 143, 336, 96, 24) ? 1 : 0);
+        eq(1, LauncherWidgetViewportPolicy.topCaptionFits(200, 144, 400, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(0, 144, 400, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 144, 336, 96, 0) ? 1 : 0);
+    }
     public static void main(String[] args) {
         new LauncherWidgetViewportPolicyTest().declaredTargetRetainsProviderInitialViewportButCompactResizeDoesNot();
+        new LauncherWidgetViewportPolicyTest().captionCannotSqueezeOrCoverCenteredNativeControls();
         System.out.println("PASS native widget geometry checks=" + checks);
     }
 }
+
