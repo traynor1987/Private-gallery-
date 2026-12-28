@@ -11,9 +11,10 @@ from novaos_build100_baseline import digest_file
 from novaos_build100_evidence import ArtifactPin
 from novaos_build100_intake import commit_tree, git, is_sha, require
 from novaos_build104_dispatch import owner
-from novaos_build104_receipts import attempt_jobs, check_job, latest_job, paged_items, parse, verified_run
+from novaos_build104_receipts import check_job, latest_job, paged_items, parse, verified_run
 from novaos107_rehearsal_artifact import artifact
 from novaos_build111_rehearsal_pins import *
+from novaos_build111_certification_history import certification_attempt_jobs
 from novaos_build111_rehearsal_runtime import check_fixture_manifest, check_original_signature, hosted_context
 from novaos_build111_release_assets import inspect_candidate
 from verify_signed_upgrade1711 import verify as verify_payload, SIGNATURE
@@ -228,7 +229,7 @@ def authenticate_certification(api):
 
     # Normalize GitHub's relisted carried-forward jobs before requiring the
     # specific successful original executions and the one actual shard rerun and aggregate-only retry.
-    jobs = attempt_jobs(api, run)
+    jobs = certification_attempt_jobs(api, run)
     require(set(jobs) == {1, 2, 3}, "Unexpected certification attempt inventory")
     for attempt, expected in certification_history().items():
         observed = sorted((row["name"], row["id"], row["conclusion"])

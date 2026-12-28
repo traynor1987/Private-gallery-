@@ -1,6 +1,7 @@
 # Marker-free retry with exact retained production APK and dual-version Notes/Tasks fixture.
 # Exact named upload action boundaries prevent overlap at rounded GitHub step seconds.
 # Marker-free preflight authenticates the certified candidate and preparation receipts.
+# Build 111 V4 certification history uses the exact already-certified placeholder normalizer.
 # This rehearsal lane uses the existing original signer and retains only its verified receipt.
 name: NovaOS Build 111 receipt-only rehearsal
 on:
