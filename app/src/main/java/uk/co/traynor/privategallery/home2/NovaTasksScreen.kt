@@ -35,10 +35,13 @@ private data class TaskEditor(
     val reminderText: String = task.remindAt?.toString().orEmpty(),
     val reminderOnly: Boolean = false,
 )
-private data class TaskDeliverySnapshot(
+internal data class TaskDeliverySnapshot(
     val snapshot: NovaTaskLibrary.Snapshot,
     val states: Map<String, CompanionReminderPolicy.DeliveryState>,
-)
+) {
+    fun statesFor(current: NovaTaskLibrary.Snapshot?): Map<String, CompanionReminderPolicy.DeliveryState> =
+        if (snapshot == current) states else emptyMap()
+}
 private data class ProjectEditor(val original: String, val name: String)
 private enum class TaskConfirmation { DELETE, DISCARD }
 
@@ -79,7 +82,7 @@ internal fun NovaTasksScreen(
     var reload by remember(space) { mutableIntStateOf(0) }
     var confirmation by remember(space) { mutableStateOf<TaskConfirmation?>(null) }
     var deliveryPublication by remember(space) { mutableStateOf<TaskDeliverySnapshot?>(null) }
-    val deliveryStates = deliveryPublication?.takeIf { it.snapshot === snapshot }?.states.orEmpty()
+    val deliveryStates = deliveryPublication?.statesFor(snapshot).orEmpty()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Delivery changes independently of task text (alarm dispatch and snooze); never infer it from wall time.
     LaunchedEffect(space, snapshot, lifecycle, loading) {
@@ -90,7 +93,7 @@ internal fun NovaTasksScreen(
                 val result = withContext(Dispatchers.IO) {
                     runCatching { NovaReminders.taskDeliveryStates(space, saved.tasks) }
                 }
-                if (!space.current() || snapshot !== saved) return@LaunchedEffect
+                if (!space.current() || snapshot != saved) return@LaunchedEffect
                 deliveryPublication = TaskDeliverySnapshot(saved, result.getOrDefault(emptyMap()))
             } else deliveryPublication = null
             delay(3_000)
@@ -184,7 +187,8 @@ internal fun NovaTasksScreen(
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (!loading && snapshot == null) TextButton(onClick = { reload++ }) { Text("Try again") }
         val current = editor
-        val savedTasks = snapshot?.tasks.orEmpty()
+        val displayedSnapshot = snapshot
+        val savedTasks = displayedSnapshot?.tasks.orEmpty()
         if (current == null) {
             NovaCoreAppActions {
                 Button(enabled = !loading && snapshot != null, onClick = {
@@ -289,7 +293,11 @@ internal fun NovaTasksScreen(
                                                     runCatching { NovaReminders.taskDeliveryStates(space, savedTasks) }
                                                 }
                                                 val activeSnapshot = snapshot
-                                                if (!space.current() || activeSnapshot == null || activeSnapshot.tasks !== savedTasks) return@launch
+                                                if (!space.current()) return@launch
+                                                if (activeSnapshot == null || activeSnapshot != displayedSnapshot) {
+                                                    loading = false
+                                                    return@launch
+                                                }
                                                 deliveryPublication = if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
                                                     TaskDeliverySnapshot(activeSnapshot, refreshed.getOrDefault(emptyMap())) else null
                                                 status = when {

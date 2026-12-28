@@ -82,7 +82,13 @@ class CompanionReminder107UiTest {
                     val task = NovaTask(UUID.randomUUID().toString(), "Synthetic due reminder",
                         due = LocalDate.now().minusDays(1), remindAt = LocalTime.NOON, persistentReminder = true)
                     val library = NovaTaskLibrary(space)
-                    checkNotNull(library.save(library.read(), listOf(task)))
+                    val initial = checkNotNull(library.save(library.read(), listOf(task)))
+                    val equivalent = library.read()
+                    assertTrue(initial !== equivalent)
+                    assertEquals(initial, equivalent)
+                    val state = TaskDeliverySnapshot(initial, mapOf(task.id to CompanionReminderPolicy.DeliveryState.DUE))
+                    assertEquals(CompanionReminderPolicy.DeliveryState.DUE, state.statesFor(equivalent)[task.id])
+                    assertTrue(state.statesFor(equivalent.copy(revision = (equivalent.revision ?: 0L) + 1L)).isEmpty())
                     compose.setContent { NovaTasksScreen(space, onBack = {}) }
                     try {
                         compose.waitUntil(10_000) {
