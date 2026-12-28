@@ -58,7 +58,7 @@ class NovaHomePresentation17101Test {
    compose.runOnIdle{dark=theme;width=size.first;height=size.second;font=scale}
    val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
    compose.onNodeWithText("NovaOS").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult){it(layouts)}
-   val expectedForeground = if (theme) Color(0xFFEAF2FF) else Color(0xFF102439)
+   val expectedForeground = if (theme) Color(0xFFEDF5F8) else Color(0xFF102A34)
    assertEquals("Home text must inherit the Premium theme foreground",
     expectedForeground, layouts.single().layoutInput.style.color)
    compose.onNodeWithContentDescription("Lock Space").assertIsDisplayed()

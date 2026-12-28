@@ -2366,7 +2366,7 @@ class GuardianInboxActivity : ComponentActivity() {
                                 canAnalyseGuardianMessage(row, preview) && providers.choice() == request.choice
                             }, approvedText = consent.payload)
                     }
-                }, canUse = { canAnalyseGuardianMessage(row, preview) })
+                }, canUse = { canAnalyseGuardianMessage(row, preview) }, embeddedInParentScroll = true)
         }
     }
 

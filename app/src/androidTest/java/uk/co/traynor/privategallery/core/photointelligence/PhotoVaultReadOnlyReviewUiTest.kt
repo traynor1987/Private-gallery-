@@ -30,7 +30,9 @@ class PhotoVaultReadOnlyReviewUiTest {
         compose.onNodeWithText("Women’s portraits").performClick()
         compose.runOnIdle{org.junit.Assert.assertEquals(PhotoReviewDisplayPolicy.PORTRAIT_QUERY,draft.value)}
         compose.onNodeWithText("Ranked by search similarity, not identity or certainty.").assertExists()
-        compose.onNodeWithText("Hidden Vault photo (read-only)").assertExists()
+        compose.onNodeWithText("Hidden · read-only").assertExists()
+        compose.onNodeWithTag("photo-review-open-low-sensitive").assertExists()
+        compose.onNodeWithTag("photo-review-select-low-sensitive").assertDoesNotExist()
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
     }
     @Test fun semanticBulkSelectionOnlyIncludesDisplayedRankedRows(){
@@ -53,15 +55,20 @@ class PhotoVaultReadOnlyReviewUiTest {
         compose.onNodeWithText("31 shown").assertExists()
     }
     @Test fun hiddenVaultReviewHasNoSelectionOrTransferActions(){
+        val previews=mutableListOf<PhotoReviewPolicy.Item>()
         compose.setContent{
             MaterialTheme{
                 PhotoIntelligenceReviewDialog(1,true,false,state(PhotoReviewPolicy.Source.HIDDEN),
-                    onSelection={_,_->error("Read-only selection")},onProtectedPreview={},onStopScan={},
+                    onSelection={_,_->error("Read-only selection")},onProtectedPreview={previews.add(it)},onStopScan={},
                     onConfirmMove={_,_->error("Read-only transfer")},onClose={},readOnly=true)
             }
         }
-        compose.onNodeWithText("Hidden Vault photo (read-only)").assertExists()
-        compose.onNodeWithText("Preview").assertExists()
+        compose.onNodeWithText("Hidden · read-only").assertExists()
+        compose.onNodeWithText("Open photo").assertExists()
+        compose.onNodeWithTag("photo-review-select-synthetic-id").assertDoesNotExist()
+        compose.onNodeWithTag("photo-review-open-synthetic-id").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(
+            listOf(PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.HIDDEN,"synthetic-id","revision")),previews) }
         compose.onNodeWithText("Select shown").assertDoesNotExist()
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
         compose.onNodeWithText("Review move to Primary Vault").assertDoesNotExist()
@@ -111,10 +118,13 @@ class PhotoVaultReadOnlyReviewUiTest {
                     onConfirmMove={_,_->error("Read-only transfer")},onClose={closed.set(true)},readOnly=true)
             }
         }
-        compose.onNodeWithText("Primary Vault photo").assertExists()
+        compose.onNodeWithText("Primary").assertExists()
+        compose.onNodeWithTag("photo-review-open-synthetic-id").assertExists()
+        compose.onNodeWithTag("photo-review-select-synthetic-id").assertDoesNotExist()
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
         compose.runOnIdle{primary.value=false}
         compose.waitUntil(5000){closed.get()}
-        compose.onNodeWithText("Primary Vault photo").assertDoesNotExist()
+        compose.onNodeWithTag("photo-review-open-synthetic-id").assertDoesNotExist()
+        compose.onNodeWithText("Primary").assertDoesNotExist()
     }
 }

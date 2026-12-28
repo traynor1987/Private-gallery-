@@ -1537,7 +1537,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-nova-preview-expand").performScrollTo().performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                         compose.onNodeWithText("Send to Nova").assertDoesNotExist()
-                        approve.performClick()
+                        approve.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
                     }
                     review()
                     waitFor("On-device wording review")

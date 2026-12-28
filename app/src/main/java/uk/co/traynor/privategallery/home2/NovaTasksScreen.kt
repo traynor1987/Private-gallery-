@@ -35,6 +35,10 @@ private data class TaskEditor(
     val reminderText: String = task.remindAt?.toString().orEmpty(),
     val reminderOnly: Boolean = false,
 )
+private data class TaskDeliverySnapshot(
+    val snapshot: NovaTaskLibrary.Snapshot,
+    val states: Map<String, CompanionReminderPolicy.DeliveryState>,
+)
 private data class ProjectEditor(val original: String, val name: String)
 private enum class TaskConfirmation { DELETE, DISCARD }
 
@@ -74,7 +78,8 @@ internal fun NovaTasksScreen(
     var reviewAssistantRead by remember(space) { mutableStateOf(false) }
     var reload by remember(space) { mutableIntStateOf(0) }
     var confirmation by remember(space) { mutableStateOf<TaskConfirmation?>(null) }
-    var deliveryStates by remember(space, snapshot) { mutableStateOf<Map<String, CompanionReminderPolicy.DeliveryState>>(emptyMap()) }
+    var deliveryPublication by remember(space) { mutableStateOf<TaskDeliverySnapshot?>(null) }
+    val deliveryStates = deliveryPublication?.takeIf { it.snapshot === snapshot }?.states.orEmpty()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Delivery changes independently of task text (alarm dispatch and snooze); never infer it from wall time.
     LaunchedEffect(space, snapshot, lifecycle, loading) {
@@ -86,8 +91,8 @@ internal fun NovaTasksScreen(
                     runCatching { NovaReminders.taskDeliveryStates(space, saved.tasks) }
                 }
                 if (!space.current() || snapshot !== saved) return@LaunchedEffect
-                deliveryStates = result.getOrDefault(emptyMap())
-            } else deliveryStates = emptyMap()
+                deliveryPublication = TaskDeliverySnapshot(saved, result.getOrDefault(emptyMap()))
+            } else deliveryPublication = null
             delay(3_000)
         }
     }
@@ -96,13 +101,22 @@ internal fun NovaTasksScreen(
         val result = withContext(Dispatchers.IO) {
             runCatching { NovaTaskLibrary(space).let { it to it.read() } }
         }
-        val reminderError = withContext(Dispatchers.IO) {
-            result.getOrNull()?.second?.let { !hidden && runCatching { NovaReminders.syncTasks(space, it.tasks) }.isFailure } ?: false
+        // Read the real delivery index immediately after synchronising the authenticated snapshot.
+        // Publishing both together avoids waiting for a separate polling effect on first open.
+        val (reminderError, firstDelivery) = withContext(Dispatchers.IO) {
+            val saved = result.getOrNull()?.second
+            if (hidden || saved == null || !space.current()) false to null
+            else {
+                val sync = runCatching { NovaReminders.syncTasks(space, saved.tasks) }
+                val states = runCatching { NovaReminders.taskDeliveryStates(space, saved.tasks) }
+                (sync.isFailure || states.isFailure) to TaskDeliverySnapshot(saved, states.getOrDefault(emptyMap()))
+            }
         }
         if (!space.current()) return@LaunchedEffect
         result.onSuccess { (opened, saved) ->
             store = opened
             snapshot = saved
+            deliveryPublication = firstDelivery.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
             val requested = openTaskId?.let { id -> saved.tasks.find { it.id == id } }
             if (requested != null) editor = TaskEditor(requested, requested.due?.toString().orEmpty())
             if (CompanionReminderPolicy.mayOpenDraft(space.spaceId == "primary", space.current(), true,
@@ -274,8 +288,10 @@ internal fun NovaTasksScreen(
                                                 val refreshed = withContext(Dispatchers.IO) {
                                                     runCatching { NovaReminders.taskDeliveryStates(space, savedTasks) }
                                                 }
-                                                if (!space.current() || snapshot?.tasks != savedTasks) return@launch
-                                                deliveryStates = refreshed.getOrDefault(emptyMap())
+                                                val activeSnapshot = snapshot
+                                                if (!space.current() || activeSnapshot == null || activeSnapshot.tasks !== savedTasks) return@launch
+                                                deliveryPublication = if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                                                    TaskDeliverySnapshot(activeSnapshot, refreshed.getOrDefault(emptyMap())) else null
                                                 status = when {
                                                     result.isFailure -> "Reminder could not be snoozed. Reopen Tasks to refresh."
                                                     result.getOrNull() == true -> "Reminder snoozed for 15 minutes"

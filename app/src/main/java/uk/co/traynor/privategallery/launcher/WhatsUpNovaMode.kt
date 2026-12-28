@@ -231,6 +231,7 @@ internal fun WhatsUpNovaComposer(
     send: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUse: () -> Boolean,
     modifier: Modifier = Modifier,
+    embeddedInParentScroll: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
@@ -360,7 +361,7 @@ internal fun WhatsUpNovaComposer(
 
     Surface(modifier.fillMaxWidth().testTag("whats-up-nova-composer"), tonalElevation = 3.dp) {
         val editingDates = state.datePickerOpen && !concealed
-        Column(Modifier.then(if (editingDates) Modifier.fillMaxSize() else if (consent != null || state.options || state.settingsExpanded)
+        Column(Modifier.then(if (editingDates) Modifier.fillMaxSize() else if (!embeddedInParentScroll && (consent != null || state.options || state.settingsExpanded))
             Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (editingDates) {
