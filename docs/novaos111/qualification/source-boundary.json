@@ -1,0 +1,1702 @@
+{
+  "baseline": {
+    "certifiedProduct": "04385702c9220b6ef333ff341003dd70897acc33",
+    "commit": "b575b62397ac9aaf5549bfc669a9cc51607d88fe",
+    "tree": "6d7f199c670d16bf646902ec879ff286cb58e1c3"
+  },
+  "changedEntries": {
+    ".github/workflows/fast-development.yml": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "47621e4188ed7bcafac7018711de7a7c72d14a9a",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "ea38a9ac5304f5816d0d4afb81564edbc08e95d6",
+        "type": "blob"
+      }
+    },
+    ".github/workflows/novaos111-development.yml": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "20ae2dd62728e1c421853a8435ab8d22d8d1478b"
+      }
+    },
+    "app/build.gradle.kts": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "debac35d6c681ca9ef7de01ccf49ddc20b229e8f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "038dceaa7eab54f7a71b8333bc175dd01375a9c2",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "85860ff5e9fb148d6585a09baebbb287b58bd79d",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionContinuity111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "993bef0934e0e34d094f8f6e7c908bad3a432d3c",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoicePrivate111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "f67f06be10e3146b27f1ebc58c8fdaa31b74515d",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionUnifiedOverlay111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "dabba55e6125043d5df307adff7f0273d08791a7",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianDurableAnalysis111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "02e9bb46ce5b742efadbf58ef93f9fd78b7c4938",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoGrid111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "47795c922855e5827082bb43b8b83c39ce7d174b",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoGrid111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "b3ff20bf7641cebf0ebd2c94b186d9547338ecf9",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReadOnlyReviewUiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f83451008cce0f49bf8cba98326324ea3286db3f"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3dab015a992daa87476736eb984459f01ac4fa46"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/HiddenDiscoverabilityRegressionTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "4a7fa6ee12c710e6781dbaaa76338952fdc18baf",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "3734c5af1c3c7d32eb035bf859208722943bc346",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/HiddenSpaceDashboardUiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "21044fcdec68a93ba87c9002ace772aee09dbf6b",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "7c8668829972aa67a4572c1b1cdcff48887be96b",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionReminder107UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96a29e2b73fa48e7b43b01a86be5d65b3a2d799c"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f92ff58c37693b24992c7e0c4bdd754f0bd8c498"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder110UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "ef513ea2ade3c263538b12dbd041e492994e1cbf",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "4c9fa3eda547c3257d8a5d3ffd5d377d7d9b9ed2",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionOutsideCatalogue111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "4f2b3c8f9296de7d4061242cc836d221c1991008",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview107UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "9c290992d0e16ee1242605d435073beed66634b9",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "02fb76668c6e0ad74dfdbed4ad4e3e9c16249d30",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/ConversationSpectrum110UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "72976b8cdc4b2346b71000566b90d2f7cd6f0cda",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "a4b0938e1c9a6b5309cde16ea2dedf30d6a66c69",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherHomeLibraryPager73UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "738aee53b610524ff6edf8972adfb109f2262ced"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a1481b7085f80f1b5d1400552d2e4ff85db7dfb"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadge111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "f09656bd7e6f4293347c63684213e37948308639",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherPremiumSettings111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "4ccbdddf1dff96afedbc82b77d24b08769c479bd",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherThemesStudioUiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "a22cf93dccff9e8c7ae713e2b64d3f85bd67dadc",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "f4717063b72afe944fc8b94629ef1551e155ac94",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/MessageIntelligence110UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "6625d7f7325383403dab5e8cea6a27b71b21d678",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "c45caa56a7f32e04d35b2b6656bd9fc5a6a641fe",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion107UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "0166dc0136d58f8a29fd294df177a1b008c34c3f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "2332ddaa90c0dda294a987d99cbb84c11150fee2",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "7d5de9178848f8dfadbf6cfd829742e5e1a99eb8",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/RemoteMessageWizard108UiTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "3f7f09d316d28b5306b8c9df10acc6e2cc0bd3e2",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "c5993c99587f4e9c4c457f80c441e90b65a1ef00",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "4317e399caf9d58dd66b314f792f2e97752ee70c",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d5b8920c90c7c9539ff78e86add55af83e7ce7f9"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLocalHistory111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "f6119dfff6d91f1c45d2f039a0fd4509628b2ee8",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/NovaHomePresentation17101Test.kt": {
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b71f32f8485f969010d66a4986bd033f379157db"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fde52982afbf7567a11cd164b655b6a4c5388440"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaPremiumSystem111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "45404b895ca4ba7de0e8be46a0816bdd36f0bb78",
+        "type": "blob"
+      }
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/ui/NovaCompactDesign111UiTest.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "3a2763124920ae9af7f8821b295c2e24333b50c4",
+        "type": "blob"
+      }
+    },
+    "app/src/main/AndroidManifest.xml": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "9915a31535c4106d171ed7645fa3a0358f249c4e",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "2be5205fe72983f899ad0324428179bc7c98e58b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClient.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "16c6257e4ccdfa1c2b3b5025dd9818d09bc9c050",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "5069cc35031e19e1e0e2454d13187339fbd88a8d",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "ca4b9b56fdd91d062dece65d899ef7a4d32d04a3",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "7fd98effb436b9fb3cb47d2036689f94065e5195",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "041990388e50c7ab85ee2ebf73e5e0e2219aff8a",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "3814f64429ba1f4d2e202798198b1cf3803172f3",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "183619f398be341990f7d590d17cbee649b2af5f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "c79eb7d96ec0d0b6a1f1c352efb719773b1a38dc",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "037304c176a85271bbef842c99ca2d30582db4ca",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "2e67ef22e7a903c85c758596bc45c645ae2648ec",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicy.java": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "f89edbe6ff132f9f415b1169cb6939d86767801c",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "561e7108b2658a7f7e51a8c6af1ffbfa9118547b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "ad83706c1838a346fc30d2f4b1a054df978bb50d",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "6f619e49abc03769d744b6349f07eddbc6742a33",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceActivity.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "39636ea883e9bba2dcb005cfa014bcc253f25d4a",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceHandoff.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "5acb98da237f4e189f087857a0f615b83b8291c8",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOverlayPosition.java": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "a0217366b764253027c47a63ba9b96336e804ca8",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "16e134b659ffe0f82a5b20c12b4273fb66e9ff2f",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPlacementStore.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "9f2e7d14a05bb9f25b06349fc8db408a36589a3d",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPracticalOfferPolicy.java": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "99db8ebba2eea0fc66f9c2ae020771602cf9db30",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionSurfaceOwnership.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "ea9f59dc8dee87e1214c3f67fc11c7b162cc741d",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "f5f7b5de1511bc22d146f9321cf4055c62277302",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "1df4f5847b233dd907a7e552734349f29eeda763",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "504a7f1284f2e7bfb75d62bcbd7a675ee5851e2f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "1f10090c5af1973088f0921802a8d1442777f5e6",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisDispatcher.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "e55b3d7e3ca1369438bc3ec0d3079bd8fefa69c2",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "7986531460546404e5c12b8a580c8061beb24347",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "9280b773913bc47df83ceb373ea75d00e4dfd434",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "ce6bf9a184db9b85bc1ea509e9d21357377da944",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "c81289955dd852bce8558ac21165440b937f0a24",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "d16b76e90262d975d1519587515c9c23a953145d",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoDeviceReviewHost.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "ada786785312e79d8507ebabc13f8a902325e3b2",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "d7f60074983936878d54a9653a086273d4420baf",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIntelligenceReviewDialog.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "b77e4e7195c51d32c5b9d5e5078d89cfaed9f664",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "fee91937290930fd6495af197b9658150cba550f",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReviewHost.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "595e7b72ce9a92469a8aa5bce769a7e42f76785f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "43e58e3320a7a72e88b61ff22b95b88f2a9e1f58",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/ProtectedReviewImage.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "940addc2a519532e7ca5a085ac4c49c2dce57e94",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn/EncryptedVpnProfileStore.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "c0e649bb259e35b1b526661f86911ce5f627e35f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "2885cad1bfd47666286a5d833f0dbe06f81413f1",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn/IPVanishSetup.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "11b874bc5c3526eb7a4cd23d1614ec604c09325b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn/VpnProfileRepository.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "8af783b011edd97f28b45e8a4c492260f997acad",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "cf9eb07d4162c3a3e51f0ff75f17d82bf75e682e",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "67b584055243387f94f6ba0b3823c433b437a459",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "16d76eb88aa6272ddb08aba98033f538b5e962e9",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CoreWorkspaceChrome.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "30240a89c49d20e2622361a51d810ebe4deb7bb7",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "9d50125ad3e068b2910c2cbee5792c84a17c0c3b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceDashboard.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "16e54378b6f89b338efa50c52e313f33abbab24a",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "7c6f7c3a34ad2e350aa4fe332d291a3c41309504",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceSearch.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "dd7c52c72f1ccc8a1ed8a96051db263a351576c7",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "ab6b2ed8b4ac4b0f2f9439a7fb7d4804d1dd1c2e",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaReminderReceiver.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "792f4bf11912b90017da092922a578ebb11fe651",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "18eb9bfc5ddcb03f5280b653518b8d0e33a4ff7d",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt": {
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0c5db3946c0fa4bcbf38b45d4963ff4172def2c6"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ae269dd4d2fa9a14112922272bd017ba9e7983e1"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/PrivateWorkspaceDashboard.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "9a71525013648b08e7324fcefaf930dd4bf00ef5",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "1bf90d85c8a655333048cda414a114fa81c7fefc",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/WorkspaceAppLibrary.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d5285d8f31d14737c2f05107976133a35b60ce2d",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "9b8d6811431aec716fb35cce3213232d09d9a957",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceScreen.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "5f29527c358d853475721753a7d3549594d5e584",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "75886087c0fbbb3c89d45c14993d8371b0ed5cf2",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionNotificationReviewPane.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "aa8a5a05855e41a489387e461aae98999d7ee698",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "6e8a6b09f26b4818f838acfa3165b67be4b3f527",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionOutsideSetting.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "ae931ba40a55b119bf7466e33d28565d1d663566",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "9f423e84ba24b2a09417e95cba16140019fdb5ad",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "cd95d282d10f6910bcdcdff3d33eeb3b1bb067e0",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "65d22126531c413910ee2897c515b407d89e2321",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/ConversationConcernPoints.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d384bbc351eda07c2f080c34c7a59802245034de",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "b3c50f1eac63b7d8ccaa9b01db39575f538f4060",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianHome.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "3d3d28fa9bd79a6a501be33237190e172ad667f0",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "e24c67ae6dad60157cd680ce156c5e00ebdafc8a",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "eca910c101a8a9d5f1443d90763ab67f7f0e8582",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bfaeecee17f972b55067174dd327b02644441563"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherExitProtectionUi.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "2295593e30693fad7580d60ca0d475a4e3a7d92e",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "4fe2b5c90d9da361011c1e630be6fd635afadf1c",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherFolderPanel.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "f3679d7d3e61e2caf8e0c168b24e59ec069e2d23",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "275f42a4696d04d2300c6d4b061e8a8a363e90b4",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherLibrary.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "c69491e7d3d22a6f3b821d0e7ad5886c3711aaf3",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "2215568f2587a1b5de1916c9c543411c94957f91",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadgePolicy.java": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "a354553b0da868dfa950b78dbe9256ed3cc876f9",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadges.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "e0d68c5b1d480f0a2df004114220cc43939e492f",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "08930be5db83107c0575fb8d2d63138047919204",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "2c0cb5f58c33137dc6ef09f05afaae3c33c3579e",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSmartFolderPresentation.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "450d76a0a9467f4989fa92f327f734fc128d392c",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "b41d4aa156e9e34fda654191f59a4cc573f11f3a",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSmartSettings.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "9fc47e27f1fbb48a4ba305084c373e801301c9e9",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "0da973f6d1eedef2992579f6d80caaeafdf75de0",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherThemesStudio.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "965cb755d0f825e6dba712eb18964bee78236a00",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "9de674c0fd6b24b5132f05a10a7e6c4c6ec46445",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadges.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "27951542865dd784fa7d3daa9f035259de358878",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "987490f36fe967f039ea7d661c6b0e01dfa6e808",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherWidgetMediaTitle.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "19b244a7aec208c468cc431b6c026b0105958449",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NotificationCompatibilityScreen.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "c039cb83c41a272cb846ea1ed0e4807fb461c83d",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "e17faba448108a647659c05c483ffcd3ac5c4262",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d3205197ef7733347d826eab19098c4936f8c82e",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "5e359b7cf724a7096ee965131b66f29d9811139b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "a071b2bc71f9c0bf1cb52e4cc99dcb349e736382",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "94dc34f402105b5c1080adbd1f66b5909878554d",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d4f6a1cfa4662ea5ec754902f6f49b099eef1f2e",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "9bca2587f6c5b3a56ace70739f04f55b4d5e62e3",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "b4a5dc11c27e84853c2e0e9dfde433955dbda99d",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "054d331245935ab1fb41e8a396cbfc99f54101ce",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpNovaMode.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "e1be2096480b9775602443163ff9394319d35ec9",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d6e55457362daae5ae8f72ae4ff86dcdba0c48fa"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "63f57c563eb984b2605b54cef7e555728f9e420d",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "755f3707ed19ad85b58acbf0773c22946fdcf894",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WorkspaceLayoutOptions.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "5dad39ed12efa6cebbd17629c09f0e692c7baecc",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "52318edfc916a9f01b22dc8abbc69c1ccf4cd7b0",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "ff6d20b631354de6ba7211c7abad972c925265fd",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaPrivacyDashboard.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "8d5834a6d4fcb44ce2216c301ee1fb9c71a5733e",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "e12abcf07bc730812170c596169ec6b63b7c1409",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaSystemOverview.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "fe52f734c7bf68da4ef0f16513b2869ce793566f",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "7cfba33e94ba049109950b1a6f127434f8ab7bb5",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaSystems.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d2a8e5ad5de73a4a6bcea90811f04a382229a52d",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "ee3e28a48a5754de41e0cf4f7abd035bf979e9fe",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaUtilities.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "1dc933ffe55ae30630042771eaec339f8579b8a6",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "288c793da5e5094e307e72de6c10aabdef0d1e8a",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/MediaChrome.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "3cb7d694f3c9930029181aad93d5977ac9b947be",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "f8f49afb1bf7797f423750a50d5f37c96f24ad97",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/NovaChrome.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "7be12d8cf74bd5d00fdd049b400639b0685d5c55",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "cccb67a60f0932bae8bbab3aa996127e55bd06e4",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/NovaPremium.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "f75812339d9bafc5a419b03777868cb92d5be278",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "ae84345c36989e11686afa59d9c6b7b7a46f5eb5",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateAppsLibrary.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "a7039db295e2af69f4005d3a44c41d5cf20079ee",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "5ee709b81de4bceeacab74e9bcfad6ebe197268b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateGalleryDesign.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d7cea50e0b47373a71e5825dfe9dc21599ca250b",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "866fd3f463641c43c355ba602407402d98b6eecb",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateGalleryTheme.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "d2a49dd1d3132cdf3a396ec6208def2e4c6fcad4",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "6c02eae906d5a98da1f2b09a372fea20695c084b",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateHome.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "df8a5d5cca9d5dd192a1e27add3a9396d2824e86",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "435ed2cd41c2975746fd4e12bd3344e9ea1671f9",
+        "type": "blob"
+      }
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/ui/RecentlyDeletedPanel.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "6941264c8088b43d0761b9aecb4019ae16a859ba",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "5dcfc7f739ff96659d89d93283affd72140e505c",
+        "type": "blob"
+      }
+    },
+    "app/src/main/res/raw/discover_roadmap.json": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "eeb633e1ec45fa93bdeaf7d9c0940dc6fa596910",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "1045bc44bf68d330801fffedcd936ae6bc57307c",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationLease12Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "1f342c437d449f21c43f5f09aa50161412ec7f5b",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicyTest.java": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "7916c1c569cf04c4ee82666c2f7cc88ac5acc0ef",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "7c564886c98eb91dd05a2d6ef864636596464a14",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicyTest.java": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "8ecdb71ed5c5db9fec09c9e24da5bc66bd9b269a",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "9b4b487b3a1c568e7c37064cf0025f78afded4b3",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceHandoff111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "49688d35c9628fcd7a9fec013bcbec2192427d7a",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionOverlayPositionTest.java": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "cce338c83ae87a3b3c4b82f9a84023de9da13cfc",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "cf48ec4ae2ef7cbdc3a3f746f36a7ba123795f36",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionPracticalOfferPolicyTest.java": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "910332175a1b697d24967c82b717b84a28feb6b7",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/guardian/GuardianAnalysisEligibility111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "b895150335c7e626bee39b75435bebd3e8364659",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/vpn/IPVanishImport111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "d101773b88972d1843b62ba75925a24ab02f356b",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/launcher/ConversationRecentTrend111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "68d660170d4f598fa1698fa33522b4c32dc0b222",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadgePolicy111Test.java": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "8fab8e9e499a95c706ddfc92e5ec16e2d95b18dc",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/launcher/LauncherWidgetMediaTitle111Test.kt": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "c5c6ea05de569565972941fdbb9a7a245242984e",
+        "type": "blob"
+      }
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewPolicyTest.kt": {
+      "baseline": {
+        "mode": "100644",
+        "sha": "3502c32d8454b64f4c88945d128a2003028ea90b",
+        "type": "blob"
+      },
+      "product": {
+        "mode": "100644",
+        "sha": "89764eace5514959f3478dca422e7a5b4eb4076e",
+        "type": "blob"
+      }
+    },
+    "docs/novaos111/launcher-design-audit.md": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "33638a0f949629ec76786c26096efa9f3e43265c",
+        "type": "blob"
+      }
+    },
+    "docs/novaos111/requirements.md": {
+      "baseline": null,
+      "product": {
+        "mode": "100644",
+        "sha": "ff35ca589170575d8d321eb64f6be4f344fd870a",
+        "type": "blob"
+      }
+    }
+  },
+  "product": {
+    "commit": "4b013c94dd9a36e9f020c875e4bbbed926a2c334",
+    "tree": "98dac4bf01a4f76cd72c18fa08472427fe307af8",
+    "versionCode": 111,
+    "versionName": "2.6.8"
+  },
+  "schema": 1,
+  "status": "INACTIVE_PENDING_EXACT_FOCUSED_ANDROID_AND_UNSIGNED_PACKAGE",
+  "unchangedProtectedEntries": {
+    ".github/workflows/acceptance175.yml": {
+      "mode": "100644",
+      "sha": "bce0a25a71765e2575873e98c0ab90e6ffbae982",
+      "type": "blob"
+    },
+    ".github/workflows/acceptance1751.yml": {
+      "mode": "100644",
+      "sha": "7e4fff64b15651eb1e8c22883c95b021698e770c",
+      "type": "blob"
+    },
+    ".github/workflows/acceptance1752.yml": {
+      "mode": "100644",
+      "sha": "9b6e401dba09f4d7d16b69132c3649dfa8d9e44f",
+      "type": "blob"
+    },
+    ".github/workflows/acceptance176.yml": {
+      "mode": "100644",
+      "sha": "3f7289ff7dc223132fac322836ac6fa2e5243577",
+      "type": "blob"
+    },
+    ".github/workflows/acceptance1761.yml": {
+      "mode": "100644",
+      "sha": "5d29a48b44e1ae9b8d01e750de15778db2f4659d",
+      "type": "blob"
+    },
+    ".github/workflows/acceptance1762.yml": {
+      "mode": "100644",
+      "sha": "eeebb185a4568f00b28104412d4558afec29502f",
+      "type": "blob"
+    },
+    ".github/workflows/android.yml": {
+      "mode": "100644",
+      "sha": "d5e167896aad2a3863ba08374ea1ebe75cd26d06",
+      "type": "blob"
+    },
+    ".github/workflows/camera-acceptance.yml": {
+      "mode": "100644",
+      "sha": "f170b6cdc41a32924ca24593ebc3e280fd26e8fd",
+      "type": "blob"
+    },
+    ".github/workflows/code80-upgrade-preflight.yml": {
+      "mode": "100644",
+      "sha": "20835eaaa6c76f95255d4e94235a3e693a679650",
+      "type": "blob"
+    },
+    ".github/workflows/diagnose1761-tor.yml": {
+      "mode": "100644",
+      "sha": "1af8fad028c0047807faebb9b4e36002e727a8aa",
+      "type": "blob"
+    },
+    ".github/workflows/finish175.yml": {
+      "mode": "100644",
+      "sha": "fa6625a3207fb7716ab5505611dbcd6bc0fb796c",
+      "type": "blob"
+    },
+    ".github/workflows/focused1762.yml": {
+      "mode": "100644",
+      "sha": "0cb9118996f9e2f3633145194fa9d5ca6cdfe5ad",
+      "type": "blob"
+    },
+    ".github/workflows/guardian-fold-acceptance.yml": {
+      "mode": "100644",
+      "sha": "54f223f78548fdfa9dac13fb68069c8980950dad",
+      "type": "blob"
+    },
+    ".github/workflows/hidden-space-development.yml": {
+      "mode": "100644",
+      "sha": "ee7e768fc05e67fa0f4a92922857d44fb2c9ff1b",
+      "type": "blob"
+    },
+    ".github/workflows/launcher-acceptance.yml": {
+      "mode": "100644",
+      "sha": "585639e999420dbcda9f4b9c90c963109e8ced80",
+      "type": "blob"
+    },
+    ".github/workflows/media176.yml": {
+      "mode": "100644",
+      "sha": "e731978ba12c8547d8dcc14479d3ef4dea159f0e",
+      "type": "blob"
+    },
+    ".github/workflows/nova-home-intelligence.yml": {
+      "mode": "100644",
+      "sha": "ffada9f813bc0940bdb0e1f956dad66ca51a255c",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build100-protected.yml": {
+      "mode": "100644",
+      "sha": "eb1ec4fffd80bce3112480fdd1a3fb04886cf867",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build100-publication.yml": {
+      "mode": "100644",
+      "sha": "65033afddfd2cc73af4c736d5ad384aca1fcf867",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build101-debug-upgrade.yml": {
+      "mode": "100644",
+      "sha": "b934aeaba29114e8f09735785d6e8c664ceff4d7",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build101-infrastructure.yml": {
+      "mode": "100644",
+      "sha": "2852bb73717b6e9f27ebf4c81b27e7f89a1b66e6",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build101-preview.yml": {
+      "mode": "100644",
+      "sha": "984a497f70cebdbd5122cbd2f4b5154296b04840",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build102-preview.yml": {
+      "mode": "100644",
+      "sha": "0a81a8d77fe37d628948f6b69f9d1476f8bd8782",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build103-preview.yml": {
+      "mode": "100644",
+      "sha": "1088eeb459c2ab62331cc2c6f52774c35120baeb",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build104-preview.yml": {
+      "mode": "100644",
+      "sha": "d026460038f7ecc80057500351eed610b8db6561",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build105-focused.yml": {
+      "mode": "100644",
+      "sha": "b170998e6fd3c71ff8805a530f9a7b7c70431b3d",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-build99-protected.yml": {
+      "mode": "100644",
+      "sha": "adac132acb1f3e79d5eb4a802b13efce4bb20a3c",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-publish-verified.yml": {
+      "mode": "100644",
+      "sha": "c76dcb50fcc6c7c3d7bcfb28f2ccd3fe28cece84",
+      "type": "blob"
+    },
+    ".github/workflows/novaos-security-shards.yml": {
+      "mode": "100644",
+      "sha": "07b5c821a10db0b691fab0c157988f55ee8d201b",
+      "type": "blob"
+    },
+    ".github/workflows/novaos100-whats-up-focused.yml": {
+      "mode": "100644",
+      "sha": "3a621424f06554be70107f7bdc099cfe2845e231",
+      "type": "blob"
+    },
+    ".github/workflows/novaos100-whats-up-full.yml": {
+      "mode": "100644",
+      "sha": "6bd86a0bf64710e2f1f88e52f3ee4b3e1a5df53a",
+      "type": "blob"
+    },
+    ".github/workflows/novaos106-notification-centre.yml": {
+      "mode": "100644",
+      "sha": "39fb8bf816e3f4d3942285af1a9505954d31ecb8",
+      "type": "blob"
+    },
+    ".github/workflows/novaos106-test-edition.yml": {
+      "mode": "100644",
+      "sha": "b855d2b36ea0fb98208df36cc302d1af9e9331cf",
+      "type": "blob"
+    },
+    ".github/workflows/novaos110-development.yml": {
+      "mode": "100644",
+      "sha": "b72c13728b6e92060f0650198e81cec645d8ecb9",
+      "type": "blob"
+    },
+    ".github/workflows/novaos2-api37.yml": {
+      "mode": "100644",
+      "sha": "40312ed33d5919a586ce89673cff4c28e24f9afd",
+      "type": "blob"
+    },
+    ".github/workflows/novaos99-compare.yml": {
+      "mode": "100644",
+      "sha": "3fea3abd2d15a6414fb36c01d90bdd3c18dd0598",
+      "type": "blob"
+    },
+    ".github/workflows/novaos99-full.yml": {
+      "mode": "100644",
+      "sha": "598d9209613692e430f9e9e90521889631491139",
+      "type": "blob"
+    },
+    ".github/workflows/novaos99-reproduce.yml": {
+      "mode": "100644",
+      "sha": "6f6b5dd09f6d579015aa00a01a6c6655cf24bfba",
+      "type": "blob"
+    },
+    ".github/workflows/patch1761.yml": {
+      "mode": "100644",
+      "sha": "a7b2130c1671e9319526c8d63bbb82574a6458bb",
+      "type": "blob"
+    },
+    ".github/workflows/periodic-security.yml": {
+      "mode": "100644",
+      "sha": "309efbb9a981d025260cfdcad5005be628f88539",
+      "type": "blob"
+    },
+    ".github/workflows/picker1762.yml": {
+      "mode": "100644",
+      "sha": "119a274fa7970f999f2b95f6731860353bb665a3",
+      "type": "blob"
+    },
+    ".github/workflows/refinement174.yml": {
+      "mode": "100644",
+      "sha": "a21672891696f47e74b6d9b065ea555f756490ed",
+      "type": "blob"
+    },
+    ".github/workflows/refinement175.yml": {
+      "mode": "100644",
+      "sha": "e7de67b2141e01dc89a132351f4e131e4da1d247",
+      "type": "blob"
+    },
+    ".github/workflows/refinement1751.yml": {
+      "mode": "100644",
+      "sha": "930e4a575e421a7d014aa6f1b6776d17a1bd7bd0",
+      "type": "blob"
+    },
+    ".github/workflows/release.yml": {
+      "mode": "100644",
+      "sha": "672026668c6be0dcd3c2b9b6326312eebfb254b8",
+      "type": "blob"
+    },
+    ".github/workflows/release172-acceptance.yml": {
+      "mode": "100644",
+      "sha": "e8d0b1dbe256b8ee3c5524b36e903e56d0142f6f",
+      "type": "blob"
+    },
+    ".github/workflows/repair1752.yml": {
+      "mode": "100644",
+      "sha": "09e0642adaaaac632a239814820e5580400a6871",
+      "type": "blob"
+    },
+    ".github/workflows/repair1761.yml": {
+      "mode": "100644",
+      "sha": "12632b8fdd4bdc6b839b42a90ba2030ccd53a253",
+      "type": "blob"
+    },
+    ".github/workflows/sanctuary-production.yml": {
+      "mode": "100644",
+      "sha": "3b3c4a2fb5f4ed1f441926f0af86eeb0e3e44e2a",
+      "type": "blob"
+    },
+    ".github/workflows/signed-device-test.yml": {
+      "mode": "100644",
+      "sha": "13b9aee2eac548307127e817b1746966a6cf70fd",
+      "type": "blob"
+    },
+    "app/src/androidTest/AndroidManifest.xml": {
+      "mode": "100644",
+      "sha": "bb6eea6a210b884c69af1b3034132d5398171667",
+      "type": "blob"
+    },
+    "app/src/androidTest/res/xml/launcher_widget_fixture70.xml": {
+      "mode": "100644",
+      "sha": "bffa889a6e15654db427bfb88b3b5c09034d4d45",
+      "type": "blob"
+    },
+    "app/src/debug/AndroidManifest.xml": {
+      "mode": "100644",
+      "sha": "c67b32cd8c759befddbfdd25716a0660374683c3",
+      "type": "blob"
+    },
+    "app/src/debug/res/xml/ci_accessibility178.xml": {
+      "mode": "100644",
+      "sha": "6eb20382856570c82c898da6d30fb2e763697501",
+      "type": "blob"
+    },
+    "app/src/debug/res/xml/hidden_network_security.xml": {
+      "mode": "100644",
+      "sha": "772f3c8f93fde2538784f85f21f82160cc9349a5",
+      "type": "blob"
+    },
+    "app/src/debug/res/xml/hidden_test_network_security.xml": {
+      "mode": "100644",
+      "sha": "6eca58162c8a594551339e100f48489324fdf1ec",
+      "type": "blob"
+    },
+    "app/src/main/res/xml/data_extraction_rules.xml": {
+      "mode": "100644",
+      "sha": "7c0686234d96dcdf4e00c91f337772647bb9fb27",
+      "type": "blob"
+    },
+    "app/src/main/res/xml/file_paths.xml": {
+      "mode": "100644",
+      "sha": "0c40b34806eeb0f34cdea639b976536240a78259",
+      "type": "blob"
+    },
+    "app/src/main/res/xml/hidden_network_security.xml": {
+      "mode": "100644",
+      "sha": "041eaaa2aa30f3c23aeeda6a2eda8107fb0b472d",
+      "type": "blob"
+    },
+    "app/src/main/res/xml/sanctuary_accessibility_service.xml": {
+      "mode": "100644",
+      "sha": "7bc179d971afdc410ce7eec37346959005e4fcb1",
+      "type": "blob"
+    },
+    "app/src/rehearsalEdition/AndroidManifest.xml": {
+      "mode": "100644",
+      "sha": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674",
+      "type": "blob"
+    },
+    "app/src/release/AndroidManifest.xml": {
+      "mode": "100644",
+      "sha": "d01566078a0cb85a21982ab856933b58aaa440f3",
+      "type": "blob"
+    },
+    "docs/novaos107/owned-runtime-production-pins.json": {
+      "mode": "100644",
+      "sha": "54cb6417971eb46305e040e6945818623c58499a",
+      "type": "blob"
+    },
+    "docs/novaos107/owned-runtime-production-pins.template.json": {
+      "mode": "100644",
+      "sha": "92c812b62290f04f041b092fd58912a75d2a84b4",
+      "type": "blob"
+    },
+    "docs/novaos107/photo-model-release-admission.json": {
+      "mode": "100644",
+      "sha": "c965943d2a5e46272079469dbc28c6a0a7557946",
+      "type": "blob"
+    },
+    "scripts/photointelligence/model_qualification.py": {
+      "mode": "100644",
+      "sha": "0d1d5462ad8cbabde8ce9daea00d97abbc71b685",
+      "type": "blob"
+    },
+    "scripts/photointelligence/model_qualification_test.py": {
+      "mode": "100644",
+      "sha": "576963dbe6f2ef5cc184f08fc4a962a27cf3d894",
+      "type": "blob"
+    },
+    "scripts/photointelligence/prepare_candidate_assets.sh": {
+      "mode": "100755",
+      "sha": "75926f7173c687d86b26c98aa6166dc333dfe85e",
+      "type": "blob"
+    },
+    "scripts/photointelligence/prepare_reviewed_notices.py": {
+      "mode": "100644",
+      "sha": "ba642b4af7ddaf7ff19db159530ba9ec1f32dd08",
+      "type": "blob"
+    },
+    "scripts/photointelligence/prepare_reviewed_notices_test.py": {
+      "mode": "100644",
+      "sha": "a321421b45e59ef1b1034af87504081b431e7293",
+      "type": "blob"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/semantic.py": {
+      "mode": "100644",
+      "sha": "30a5e328e95ad0d84bf14ed4fd24ab29529fc6f7",
+      "type": "blob"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/semantic.requirements.txt": {
+      "mode": "100644",
+      "sha": "cad0c4d9e9118bbc8936bc38341c9dfc06874f19",
+      "type": "blob"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/sensitive.py": {
+      "mode": "100644",
+      "sha": "7608f22854c842eee0f4c93a43f9cefdca606565",
+      "type": "blob"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/sensitive.requirements.txt": {
+      "mode": "100644",
+      "sha": "d1b86aad3a5fe46459c00811e4d027245124f807",
+      "type": "blob"
+    },
+    "scripts/photointelligence/rebuilt-test-runtime-recipes/owned-runtime-v6-build.txt": {
+      "mode": "100644",
+      "sha": "abcff565693bd68c129f472509a598f2dbea101f",
+      "type": "blob"
+    },
+    "scripts/photointelligence/stage_packaged_models.py": {
+      "mode": "100644",
+      "sha": "5b55fa8e10b163fe68fb473ba69708d826d48a73",
+      "type": "blob"
+    },
+    "scripts/photointelligence/stage_packaged_models_test.py": {
+      "mode": "100644",
+      "sha": "447af1ae55c1c7e84502d33cdb6e1aac84599a21",
+      "type": "blob"
+    },
+    "scripts/photointelligence/verify_packaged_models.py": {
+      "mode": "100644",
+      "sha": "8687f21566ee17904c0b63b49dc1d1c4993e32e3",
+      "type": "blob"
+    },
+    "scripts/photointelligence/verify_packaged_models_test.py": {
+      "mode": "100644",
+      "sha": "39631ab92521e5e739fb2898f1f71395fc5a472e",
+      "type": "blob"
+    }
+  }
+}
