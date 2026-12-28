@@ -11,7 +11,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -298,7 +298,7 @@ internal fun NovaCompanion(
     }
     // This layout has no full-screen pointer modifier. The launcher remains visible and
     // interactive except over the measured panel or actual bubble bounds.
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (expanded) Modifier.safeDrawingPadding() else Modifier)) {
         val panelHeight = minOf(panelMaxHeight, (maxHeight - 84.dp).coerceAtLeast(minOf(156.dp, maxHeight - 24.dp)).coerceAtLeast(0.dp))
         if (expanded) {
             DisposableEffect(Unit) { onDispose { onPanelPositioned(null) } }
@@ -649,7 +649,8 @@ private fun FloatingCompanionConversation(
                 }
             }, modifier = Modifier.testTag("companion-chat-send"),
                 colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Default.Send, "Send to Nova") }
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)) { Icon(Icons.Default.Send, "Send to Nova") }
         }
     }
 

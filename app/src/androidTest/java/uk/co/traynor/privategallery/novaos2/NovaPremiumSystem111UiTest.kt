@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.novaos2
 
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
@@ -48,10 +50,17 @@ class NovaPremiumSystem111UiTest {
     @Test fun permissionsDetailsExpandWithoutGrantingAndExistingAndroidRouteRemains() {
         var route: String? = null
         val full = "Review saved manual restrictions in AI provider settings. Every external question still requires the selected provider and exact content to be reviewed before sending."
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            @Suppress("DEPRECATION")
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         compose.setContent {
             MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, true)) {
+                androidx.compose.material3.Surface(androidx.compose.ui.Modifier.systemBarsPadding()) {
                 CompositionLocalProvider(LocalNovaPremium provides true) {
                     NovaPermissionsContent(null, null, {}, { route = it }, {})
+                }
                 }
             }
         }

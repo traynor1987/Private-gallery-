@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
@@ -41,8 +43,14 @@ class WhatsUpLocalHistory111UiTest {
             row.copy(id = "protected", section = GuardianInboxSection.PROTECTED, whatsUpHeld = true,
                 assessment = GuardianAssessment.UPSETTING)), false)
         val submitted = mutableListOf<String>()
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            @Suppress("DEPRECATION")
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         compose.setContent {
             MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, true)) {
+                androidx.compose.material3.Surface(androidx.compose.ui.Modifier.systemBarsPadding()) {
                 CompositionLocalProvider(LocalNovaPremium provides true) {
                 WhatsUpHistoryReviewWizard(entries, { true }, { ids, expanded, allowed ->
                     assertTrue(allowed())
@@ -50,6 +58,7 @@ class WhatsUpLocalHistory111UiTest {
                     submitted.addAll(ids)
                     LocalHistoryReviewBatch(ids.size, 0, 0)
                 }, {})
+                }
                 }
             }
         }

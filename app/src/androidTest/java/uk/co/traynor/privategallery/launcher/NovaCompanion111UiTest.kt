@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,11 @@ class NovaCompanion111UiTest {
             "Synthetic test requires chat memory to be off"
         }
         val routes = mutableListOf<String>()
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            @Suppress("DEPRECATION")
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         compose.setContent {
             MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, true)) {
                 Box(Modifier.fillMaxSize().testTag("companion-fixture")) {
@@ -67,11 +74,44 @@ class NovaCompanion111UiTest {
         send.assertIsDisplayed()
         compose.onNodeWithTag("companion-menu").performClick()
         // Keyboard may resize the panel; compose input and send remain visible.
+        input.performClick()
+        fun keyboardTop(): Int = compose.runOnIdle {
+            val window = compose.activity.window
+            val insets = window.decorView.rootWindowInsets
+            val ime = android.view.WindowInsets.Type.ime()
+            if (insets != null && insets.isVisible(ime) && insets.getInsets(ime).bottom > 0)
+                window.windowManager.currentWindowMetrics.bounds.bottom - insets.getInsets(ime).bottom
+            else -1
+        }
+        compose.waitUntil(10_000) { keyboardTop() > 0 }
         input.performTextInput("What time is it?")
         send.assertIsDisplayed().performClick()
         compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Nova: ", substring = true).performScrollTo().assertIsDisplayed()
+        input.performClick()
+        // A system pan can leave Compose root coordinates looking correct.
+        // Check the actual screen position after the IME animation as well.
+        val decor = compose.activity.window.decorView
+        fun screenY(): Int = compose.runOnIdle {
+            val location = IntArray(2)
+            decor.getLocationOnScreen(location)
+            location[1]
+        }
+        compose.waitUntil(10_000) {
+            val edge = keyboardTop()
+            val box = panel.fetchSemanticsNode().boundsInWindow
+            val y = screenY()
+            edge > 0 && box.top + y >= 0 && edge - (box.bottom + y) in 0f..48f
+        }
         captureNovaSystem("nova-111-companion-$display-chat")
+        val edge = keyboardTop()
+        val y = screenY()
+        for (node in listOf(compose.onNodeWithTag("companion-minimize"),
+                compose.onNodeWithText("Nova: ", substring = true), input, send)) {
+            val rect = node.assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            assertTrue("Visible chat control above keyboard: $rect offset $y edge $edge",
+                rect.top + y >= 0 && rect.bottom + y <= edge && rect.height > 0)
+        }
         compose.onNodeWithTag("companion-minimize").performClick()
         panel.assertDoesNotExist()
         compose.waitForIdle()
@@ -92,12 +132,19 @@ class NovaCompanion111UiTest {
         val permitted = mutableStateOf(true)
         val confirmations = mutableListOf<CompanionReminderDraft>()
         var dismissed = false
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            @Suppress("DEPRECATION")
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         compose.setContent {
             MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, true)) {
+                androidx.compose.material3.Surface(Modifier.systemBarsPadding()) {
                 CompanionScheduleForm(draft, canConfirm = { permitted.value }, onConfirm = {
                     confirmations.add(it)
                     false  // No authenticated transition permitted in fixture.
                 }, cancel = { dismissed = true })
+                }
             }
         }
         compose.onNodeWithText("Pick up milk").assertIsDisplayed()

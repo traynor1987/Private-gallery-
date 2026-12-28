@@ -198,6 +198,7 @@ jobs:
           printf 'fresh emulated device; airplane-mode on; WiFi disabled; no active default network or IPv4/IPv6 default routes; no API credentials\n' > "$out/network-scope.txt"
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell input keyevent KEYCODE_HOME
+          adb shell settings put secure show_ime_with_hard_keyboard 1
           sha256sum -c "$out/debug-apk-sha256.txt"
           device_result=0
           python3 - "$out" ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" -Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true <<'COLLECT' || device_result=$?

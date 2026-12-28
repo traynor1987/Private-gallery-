@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.ui
 
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -35,9 +37,14 @@ class NovaCompactDesign111UiTest {
         val checked = mutableStateOf(false)
         var routeClicks = 0
         var protectedClicks = 0
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            @Suppress("DEPRECATION")
+            compose.activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         compose.setContent {
             PrivateGalleryTheme(theme, useSystemAppearanceMode = false) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
                     NovaCompactStatus("Private session active",
                         "Your library and tools are available inside this space.", Icons.Default.Security)
                     NovaCompactSection("Private library") {

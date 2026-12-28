@@ -250,6 +250,9 @@ class NovaLauncherActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        // Compose applies IME insets. System panning would move the panel a second time.
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val guardianProbeBuild = BuildConfig.DEBUG && packageName.endsWith(".guardianprobe")
         model = store.read().let { if (guardianProbeBuild) it.copy(configured = true) else it }
         smartFolderPresentation = identitySettings.smartFolderPresentation()
