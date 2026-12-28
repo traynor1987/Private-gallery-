@@ -3,6 +3,19 @@
 set -euo pipefail
 [[ $# == 1 ]]
 surface=$1
+# Corrective diagnostic identities are not authorized by the normal lane.
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-post-v14-corrective-focus-* ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos107-corrective-focus.yml@* ]]; then
+    exit 1
+fi
+# Reserve the Build 107 diagnostic job identity before legacy dispatch so
+# a wrong workflow cannot fall through to the legacy onion runner guard.
+if [[ "${GITHUB_JOB:-}" == recipient_probe ]]; then
+    case "$surface" in
+        vpn|onion) exec bash scripts/verify_novaos_security_context.sh recipient_probe ;;
+        *) exit 1 ;;
+    esac
+fi
 pr_first=refs/heads/review/novaos100-whats-up-pr-first-checks-v11
 whats_up=traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml
 if [[ "${GITHUB_REF:-}" == "$pr_first" || "${GITHUB_WORKFLOW_REF:-}" == "$whats_up@"* ]]; then

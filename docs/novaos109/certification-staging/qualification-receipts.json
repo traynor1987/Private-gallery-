@@ -1,0 +1,1264 @@
+{
+  "schema": 1,
+  "status": "OBSERVED_EXACT_BUILD109_RECEIPTS_NOT_INDEPENDENT_CERTIFICATION_ADMISSION",
+  "repository": "traynor1987/Private-gallery-",
+  "repository_id": 1374324372,
+  "owner_id": 16270479,
+  "source": "e2033c381704b33d1c08d35113c12cc265153087",
+  "tree": "b92c9226be118fd1a5c0f87f43b4820934f7d712",
+  "runs": {
+    "model": {
+      "run": 51946179748,
+      "workflow_id": 468515795,
+      "workflow": ".github/workflows/novaos109-admitted-model-preview.yml",
+      "branch": "diagnostic/novaos109-model-isolation",
+      "wrapper": "0a1e326fd1addba2cefa1e036f3e497a2d14c90d",
+      "wrapper_tree": "32cfed2c0cac650f9264efe077156bde256a72a3",
+      "parents": [
+        "e2033c381704b33d1c08d35113c12cc265153087"
+      ],
+      "attempt": 1,
+      "conclusion": "success",
+      "actor": 16270479,
+      "triggering_actor": 16270479,
+      "job": [
+        {
+          "id": 160607572037,
+          "name": "Exact admitted focused qualification preview",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Admit exact owner push and temporary qualification scope",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare pinned Android 17 toolchain",
+              "conclusion": "success"
+            },
+            {
+              "name": "Retrieve exact independently reviewed admitted producer artifact",
+              "conclusion": "success"
+            },
+            {
+              "name": "Build exact model-equipped debug pair and verify approved bytes",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run five authenticated Whats Up journeys on a fresh emulator",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run remaining 27 model vault backup Nova journeys on a separate fresh emulator",
+              "conclusion": "success"
+            },
+            {
+              "name": "Validate combined exact 32-case inventory",
+              "conclusion": "success"
+            },
+            {
+              "name": "Check unsigned restricted model-equipped archive and scoped lint",
+              "conclusion": "success"
+            },
+            {
+              "name": "Dispose of runner-local APKs models native and source inputs",
+              "conclusion": "success"
+            },
+            {
+              "name": "Retain only exact preview text metadata",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "wrapper_delta": {
+        ".github/scripts/novaos109_admitted_model_preview.sh": [
+          "added",
+          "90fe6254d936ff124cbddf08b93de5b65f0ca881"
+        ],
+        ".github/workflows/novaos109-admitted-model-preview.yml": [
+          "added",
+          "1f944f42de0c160b03fb093ee045a21a960ee1c3"
+        ],
+        "docs/novaos109/qualification/source-boundary.json": [
+          "added",
+          "7228f6e32ec56b0cefe40f801270654eb3791c11"
+        ],
+        "docs/novaos109/qualification/verify_source_boundary.py": [
+          "added",
+          "16ebbfc787cf285950f47f4c1a18cff163949950"
+        ],
+        "scripts/qualification-producer-pin.json": [
+          "added",
+          "0222b42219ce78e48473048dc7742fef9f6cd947"
+        ],
+        "scripts/qualification_input_bundle.py": [
+          "added",
+          "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2"
+        ],
+        "scripts/qualification_producer_receipt.py": [
+          "added",
+          "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+        ]
+      },
+      "artifact": {
+        "id": 17913060713,
+        "name": "novaos109-model-isolation-metadata-attempt-1",
+        "upload": "Retain only exact preview text metadata",
+        "sha256": "1a95e0c871c086d41d4b8417620b8b424b12940b743c882b24cf11723126648e",
+        "size": 25118,
+        "members": {
+          "provenance.txt": {
+            "size": 1269,
+            "sha256": "228e5ebdbb3c84c0f115cc8412b07e5f5891a73cb01f7a8eb9e031f510b8a6ef"
+          },
+          "android17-sdk.json": {
+            "size": 217,
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8"
+          },
+          "producer-reuse.json": {
+            "size": 529,
+            "sha256": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510"
+          },
+          "runtime-evidence.txt": {
+            "size": 48,
+            "sha256": "c71078744be22d6b007dda1edfb3a5373d36f7798b9a0e69ad82626133efee31"
+          },
+          "semantic.json": {
+            "size": 13336,
+            "sha256": "29c6bd4c211760965909c70daddf530ffe74a6565218191ba017a3dd04510275"
+          },
+          "sensitive.json": {
+            "size": 8228,
+            "sha256": "519b4b2ab6c774aad4362102dc5ccd829f99864215893f578bb242c60d41df0a"
+          },
+          "semantic.python-versions.txt": {
+            "size": 541,
+            "sha256": "53c24acd850642189c8231330e3327e9644d818c90b9e0362d76a7519faed2fa"
+          },
+          "sensitive.python-versions.txt": {
+            "size": 547,
+            "sha256": "87eb124c90e5f61eaea04967dd1f17c8674a52300e7296cce99f09e709fae8ee"
+          },
+          "model-host.txt": {
+            "size": 3334,
+            "sha256": "adbf5fd1ac7b36c0e0590f01f794920ee45f465bb47bd4da9de37cead490cd84"
+          },
+          "no-secret-scan.txt": {
+            "size": 42,
+            "sha256": "c55f0809d9896bc39c75e113ad318fcb2b86dfefaacfe0727c99efaa39490e9f"
+          },
+          "debug-package.json": {
+            "size": 5893,
+            "sha256": "5c0ac8f4a570b966a5d8e598a8102e370f4b7e9a3c4b9cb1fb9d0e1e6c82ce5e"
+          },
+          "debug-apk-sha256.txt": {
+            "size": 240,
+            "sha256": "75dee717f4066d1260a1403c16bdd4a96fed4c2190cf21c62696f8ab0bf71f18"
+          },
+          "debug-test-signer.txt": {
+            "size": 311,
+            "sha256": "1915c20c12f1d0572bf9c58e12778736d02af7660998bdd8c35f873b24414999"
+          },
+          "debug-app-signer.txt": {
+            "size": 311,
+            "sha256": "1915c20c12f1d0572bf9c58e12778736d02af7660998bdd8c35f873b24414999"
+          },
+          "android-inventory.json": {
+            "size": 4196,
+            "sha256": "0941bda543093366463a2fa095d227a51c51513c284753a0120524cc1ad7d966"
+          },
+          "android-whats-up.json": {
+            "size": 638,
+            "sha256": "7442a8a62f1464f77a719899ee2d2435c8a76352f59a7ad11cb34c06f1b04d6d"
+          },
+          "android-other.json": {
+            "size": 3624,
+            "sha256": "6a39c9786db2ede3936371f6e431c75eda86b35ecbedf6a544c31ea80c132254"
+          },
+          "home-health-whats-up.txt": {
+            "size": 202,
+            "sha256": "eca133ee6ef60fad3cdab4dca566b957ba6d0339b423b248a2e471d7939f01a9"
+          },
+          "home-health-other.txt": {
+            "size": 202,
+            "sha256": "e6ba67c60d6cdd9256322e887b89d87780fdf6e2b972b2318211c8efb43094c5"
+          },
+          "network-scope-other.txt": {
+            "size": 75,
+            "sha256": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6"
+          },
+          "network-scope-whats-up.txt": {
+            "size": 75,
+            "sha256": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6"
+          },
+          "jvm-inventory.json": {
+            "size": 2133,
+            "sha256": "da76df4f1af0bc758e2c5163add842f8c1e737f373430cfcac378e11051a463d"
+          },
+          "jvm-TEST-uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest.xml": {
+            "size": 1246,
+            "sha256": "a793ebd0ed9a088b799cf559e33ca92c595d65a3f90f159675de73ecc39da949"
+          },
+          "jvm-TEST-uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest.xml": {
+            "size": 791,
+            "sha256": "f8e31d7210f66213b16f0c141796e72f3e837962d63b6d38bc6f1bdca05c6239"
+          },
+          "jvm-TEST-uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest.xml": {
+            "size": 1184,
+            "sha256": "aa326f32b707ceedf4415a413d7867c9512908059f2bae2bf735baac24cfcaa9"
+          },
+          "home-health.txt": {
+            "size": 202,
+            "sha256": "e6ba67c60d6cdd9256322e887b89d87780fdf6e2b972b2318211c8efb43094c5"
+          },
+          "network-scope.txt": {
+            "size": 75,
+            "sha256": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6"
+          },
+          "device-whats-up/sdk.txt": {
+            "size": 3,
+            "sha256": "b58a3da5fde2680191877ec88a1aa7d06927cc3b30cdf0d0db8c39b488891576"
+          },
+          "device-whats-up/build-fingerprint.txt": {
+            "size": 85,
+            "sha256": "c48dc581bd2abfaa3f122516d4d554c23b64a2ae633ecdde68fc16be6b7b7afd"
+          },
+          "device-whats-up/android-release.txt": {
+            "size": 3,
+            "sha256": "54183f4323f377b737433a1e98229ead0fdc686f93bab057ecb612daa94002b5"
+          },
+          "device-other/sdk.txt": {
+            "size": 3,
+            "sha256": "b58a3da5fde2680191877ec88a1aa7d06927cc3b30cdf0d0db8c39b488891576"
+          },
+          "device-other/android-release.txt": {
+            "size": 3,
+            "sha256": "54183f4323f377b737433a1e98229ead0fdc686f93bab057ecb612daa94002b5"
+          },
+          "device-other/build-fingerprint.txt": {
+            "size": 85,
+            "sha256": "c48dc581bd2abfaa3f122516d4d554c23b64a2ae633ecdde68fc16be6b7b7afd"
+          },
+          "device/sdk.txt": {
+            "size": 3,
+            "sha256": "b58a3da5fde2680191877ec88a1aa7d06927cc3b30cdf0d0db8c39b488891576"
+          },
+          "device/android-release.txt": {
+            "size": 3,
+            "sha256": "54183f4323f377b737433a1e98229ead0fdc686f93bab057ecb612daa94002b5"
+          },
+          "device/build-fingerprint.txt": {
+            "size": 85,
+            "sha256": "c48dc581bd2abfaa3f122516d4d554c23b64a2ae633ecdde68fc16be6b7b7afd"
+          },
+          "rehearsal-package.json": {
+            "size": 5893,
+            "sha256": "c520cb39fccffb114341ceab567420f59fd90e322d2c5d6aa3babd94efbe2ab1"
+          },
+          "rehearsal-unsigned.txt": {
+            "size": 98,
+            "sha256": "6c159094f8d923da9ce2558eb702ada3e07fcdaa8c6f4d622d35a718eff1e0a5"
+          },
+          "rehearsal-effective-manifest.xml": {
+            "size": 11477,
+            "sha256": "648e39b090610badd8d92bb29dc852f4a94135a8c256103a08ac9d5ace0a1b77"
+          },
+          "rehearsal-manifest-check.txt": {
+            "size": 87,
+            "sha256": "4d15175a2289b07f2192423ff3859cf9d49641936dcfe9fc105fa000d79cd78a"
+          },
+          "rehearsal-lint-check.txt": {
+            "size": 1108,
+            "sha256": "26bce1c65ec7c011802a5e5ef4743a6a5c09c5927dbba115aa7e341151023fe2"
+          },
+          "lint-scope.txt": {
+            "size": 112,
+            "sha256": "6ac158ab165c17c4fea77686b63283596eb711a780133ef730b3518f955ba9b8"
+          },
+          "cleanup.txt": {
+            "size": 49,
+            "sha256": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26"
+          }
+        },
+        "android-inventory.json": {
+          "cases": [
+            "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#actualMatchedActivityResultIsRequiredAndFreshAuthenticationCannotRenewOldPrompt",
+            "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#hiddenResultNeverFallsBackToPrimaryAndRejectedBytesAreWiped",
+            "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#measuredPopulatedFullRestorePreservesOriginalsAndReportsOnlyRealWork",
+            "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#retirementDuringMeasuredDestinationWriteNeverPublishesVerification",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+            "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDialogIsExplicitAndKeepsSavedNoteAndTasksUnchanged",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenNotebookProtectionChangesWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSavedSourceChangesWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSpaceRetiresWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryRequiresExactSavedOrdinarySourceAndNoDraftOrReplay",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexEnrollmentOwnerAndroidTest#wrongOwnerAndDeviceFactoryAreDeniedBeforeIndexAccess",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedHiddenReviewRejectsTamperedOriginalOnReuse",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedScopeRetirementInvalidatesRetainedReview",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#hiddenOriginalIsReadOnlyAndOldEpochCannotReviewAfterUnlock",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#primaryReviewRequiresSeparateCurrentAuthentication",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#realModelReviewedPrimarySelectionMovesOnlyVerifiedEncryptedCopy",
+            "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#durableHourAndAlwaysRequireForegroundExactReadsAndRevokeAcrossReopen",
+            "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#restrictiveMigrationExactReadReopenRevokeAndReplay",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed",
+            "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation",
+            "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage"
+          ],
+          "count": 32,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        },
+        "android-whats-up.json": {
+          "cases": [
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage"
+          ],
+          "count": 5,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        },
+        "android-other.json": {
+          "cases": [
+            "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#actualMatchedActivityResultIsRequiredAndFreshAuthenticationCannotRenewOldPrompt",
+            "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#hiddenResultNeverFallsBackToPrimaryAndRejectedBytesAreWiped",
+            "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#measuredPopulatedFullRestorePreservesOriginalsAndReportsOnlyRealWork",
+            "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#retirementDuringMeasuredDestinationWriteNeverPublishesVerification",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+            "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDialogIsExplicitAndKeepsSavedNoteAndTasksUnchanged",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenNotebookProtectionChangesWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSavedSourceChangesWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSpaceRetiresWhileVisible",
+            "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryRequiresExactSavedOrdinarySourceAndNoDraftOrReplay",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexEnrollmentOwnerAndroidTest#wrongOwnerAndDeviceFactoryAreDeniedBeforeIndexAccess",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedHiddenReviewRejectsTamperedOriginalOnReuse",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedScopeRetirementInvalidatesRetainedReview",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#hiddenOriginalIsReadOnlyAndOldEpochCannotReviewAfterUnlock",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#primaryReviewRequiresSeparateCurrentAuthentication",
+            "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#realModelReviewedPrimarySelectionMovesOnlyVerifiedEncryptedCopy",
+            "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#durableHourAndAlwaysRequireForegroundExactReadsAndRevokeAcrossReopen",
+            "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#restrictiveMigrationExactReadReopenRevokeAndReplay",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed",
+            "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation",
+            "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed"
+          ],
+          "count": 27,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        },
+        "jvm-inventory.json": {
+          "cases": [
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#crashWindowsQuarantineInsteadOfRevivingAnOlderApproval",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#currentIndependentMarkerRetiresReplayedAndMissingAppFilesAcrossFreshObjects",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#exactRouteBindingSurvivesReopenAcknowledgementAndRevocation",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#explicitPendingRetryReceiptAndTerminalMetadataSurviveReopen",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#legacyUnboundOutboxCannotAcquireNewRouteIdentity",
+            "uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#boundsPreserveUnicodeAndRejectOversizedBodies",
+            "uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#excerptsAreVerbatimAndNoMoreThanThree",
+            "uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#whitespaceAndEmptyNoteDoNotCreateContent",
+            "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#alwaysGrantRequiresFreshExplicitChoiceAndRevocationWitness",
+            "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#hourGrantExactScopeClockExpiryAndReplayFailClosed",
+            "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#missingCorruptAndInterruptedStatesNeverReset",
+            "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#oneExactDispatchExpiresRevokesAndCannotSurviveRestart",
+            "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#onlyRestrictiveEnrollmentThenExactExplicitAskAndRevoke"
+          ],
+          "count": 13,
+          "errors": 0,
+          "failures": 0,
+          "report_sha256": {
+            "jvm-TEST-uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest.xml": "a793ebd0ed9a088b799cf559e33ca92c595d65a3f90f159675de73ecc39da949",
+            "jvm-TEST-uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest.xml": "f8e31d7210f66213b16f0c141796e72f3e837962d63b6d38bc6f1bdca05c6239",
+            "jvm-TEST-uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest.xml": "aa326f32b707ceedf4415a413d7867c9512908059f2bae2bf735baac24cfcaa9"
+          },
+          "skipped": 0
+        },
+        "producer-reuse.json": {
+          "artifact_id": 17474357042,
+          "artifact_sha256": "a5197ce8de035565287ccd0a01e2afa892eb50ff1294ffd0fef6b8b5a72dbd4a",
+          "bundle_sha256": "9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055",
+          "entries": 34,
+          "job_id": 156980411552,
+          "metadata_id": 17473934747,
+          "metadata_sha256": "baf1b0d836521a55d27717a92f615af9d239f4b0cd63c5f7d4309efc3b6727ee",
+          "run": 50860394209,
+          "scope": "REUSED_EXACT_ADMITTED_INPUTS_ONLY",
+          "source": "cc1560b8ff46787f8f60632f7d9f688c79d1099b",
+          "wrapper": "573974514239a970bc403c8a3417c755dd3eaf61"
+        }
+      }
+    },
+    "release": {
+      "run": 51942236272,
+      "workflow_id": 468517283,
+      "workflow": ".github/workflows/novaos109-unsigned-production-equivalent.yml",
+      "branch": "diagnostic/novaos109-unsigned-repair-equivalent",
+      "wrapper": "c237558375a2f24ea6c717024a83d0f3c186fb40",
+      "wrapper_tree": "c268986a89c983aca0414cbda8c9cb5455185e2c",
+      "parents": [
+        "e2033c381704b33d1c08d35113c12cc265153087"
+      ],
+      "attempt": 1,
+      "conclusion": "success",
+      "actor": 16270479,
+      "triggering_actor": 16270479,
+      "job": [
+        {
+          "id": 160595158717,
+          "name": "Exact reviewed unsigned production-equivalent package",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Admit exact owner push and temporary qualification scope",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare pinned Android 17 toolchain",
+              "conclusion": "success"
+            },
+            {
+              "name": "Authenticate prior independent manifest witnesses, version-only transform and admitted producer",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify exact unsigned production-equivalent APK",
+              "conclusion": "success"
+            },
+            {
+              "name": "Dispose of runner-local admitted binaries",
+              "conclusion": "success"
+            },
+            {
+              "name": "Retain exact bounded manifest text evidence",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "wrapper_delta": {
+        ".github/scripts/novaos109_unsigned_production_equivalent.sh": [
+          "added",
+          "97cff78cc5036cf2a3ceadf9e9ab38d1e0a56b88"
+        ],
+        ".github/workflows/novaos109-unsigned-production-equivalent.yml": [
+          "added",
+          "bf70ab744c6dade06d24317f73314a3c0f1e87a7"
+        ],
+        "docs/novaos107/protected-lane-draft/authenticate-v23-package-review.py": [
+          "added",
+          "9b4733ec94ae76be4b5377aa0b667f8b4f7e4ddf"
+        ],
+        "docs/novaos107/protected-lane-draft/expected-decoded-manifest.xml": [
+          "added",
+          "8c668288fbd77d0659af5fb39eb012fff1aebdaf"
+        ],
+        "docs/novaos107/protected-lane-draft/manifest-evidence.py": [
+          "added",
+          "11c1aa2e5f4eb6fac182dda0e0c80a3083f713c8"
+        ],
+        "docs/novaos107/protected-lane-draft/resource-link-mapping.json": [
+          "added",
+          "aea267f60e9955765c33af8a6c6283f6d610b448"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-package-review-pin.json": [
+          "added",
+          "bad722ffea29bdc1a5d35b12eb9df9ba8c1dc0c6"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/candidate-merge-receipt.json": [
+          "added",
+          "814055d7ad5ae6ff38ef42f7d1d9531758f52da5"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/candidate-merged-manifest.xml": [
+          "added",
+          "216ee0f49a065fc0e5c585404c7d74203aeb22b0"
+        ],
+        "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/manifest-input-receipt.json": [
+          "added",
+          "05a87778b914aa1fe982f02fc4b52836e086eba4"
+        ],
+        "docs/novaos108/protected-admission-draft/expected-decoded-manifest-108.xml": [
+          "added",
+          "62731d15152cd3dc0bb953f7426925143f10d625"
+        ],
+        "docs/novaos109/qualification/expected-decoded-manifest-109.xml": [
+          "added",
+          "3d9da9fff64f1ed99885ddbb8516a403d26a8537"
+        ],
+        "scripts/qualification-producer-pin.json": [
+          "added",
+          "0222b42219ce78e48473048dc7742fef9f6cd947"
+        ],
+        "scripts/qualification_input_bundle.py": [
+          "added",
+          "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2"
+        ],
+        "scripts/qualification_producer_receipt.py": [
+          "added",
+          "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+        ]
+      },
+      "artifact": {
+        "id": 17910520543,
+        "name": "novaos109-final-unsigned-package-attempt-1",
+        "upload": "Retain exact bounded manifest text evidence",
+        "sha256": "68a7b1defc4163eb7ae4e60752e56d81f35057769c5363b974dbc6f8ad394c22",
+        "size": 4136,
+        "members": {
+          "unsigned-package-receipt.json": {
+            "size": 1023,
+            "sha256": "389d0b3b00b58fd5c20967ae8203cf884bb56917d3c760a794e400b3aa08c6d7"
+          },
+          "version-only-manifest-receipt.json": {
+            "size": 497,
+            "sha256": "1b1774180a2dc005c820690136e59a1ea0bc32a7d31700d9858bffe290949a9c"
+          },
+          "unsigned-preflight-auth.json": {
+            "size": 1738,
+            "sha256": "2ede8a3a52eac70ac65f7eb7cdc405659a2d160d0ad4bacc1b43067dade4f82b"
+          },
+          "provenance.txt": {
+            "size": 1758,
+            "sha256": "fdbaf8713484bd4a21cb9e58a9948a6db830892ed479fb1e4281a4e625bae6f1"
+          },
+          "producer-reuse.json": {
+            "size": 529,
+            "sha256": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510"
+          },
+          "android17-sdk.json": {
+            "size": 217,
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8"
+          },
+          "cleanup.txt": {
+            "size": 49,
+            "sha256": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26"
+          }
+        },
+        "unsigned-package-receipt.json": {
+          "apk_retained": false,
+          "checks": [
+            "compile",
+            "lint",
+            "classpath-and-assets",
+            "merged-manifest",
+            "unsigned-zip",
+            "no-signer",
+            "backup-exclusions",
+            "pinned-model-and-runtime",
+            "Tor-native",
+            "OCR-two-64-bit-ABI",
+            "16KiB-alignment"
+          ],
+          "derivative_commit": "4358907daca1f5c12375d0cfa07aec5cf7b40660",
+          "identity": {
+            "bytes": 222828732,
+            "expected_manifest_sha256": "6f9d3c9158d3d7b6ecdecba177aa49bd5571834fadacdac9931dfc3f54003a07",
+            "merged_manifest_contract_sha256": "f9de867ea58f231b240e70b7b378ec3ccb0fecbfdab49263475c46e94823f26b",
+            "native_abis": [
+              "arm64-v8a",
+              "armeabi-v7a",
+              "x86",
+              "x86_64"
+            ],
+            "package": "uk.co.traynor.privategallery",
+            "sha256": "fd953a47b9918c7d8be5b1b566ac36079a4bcfc22ba88705acceed6c03305950",
+            "signed": false,
+            "source_manifest_declarations_checked": 74,
+            "versionCode": 109,
+            "versionName": "2.6.6"
+          },
+          "product_commit": "e2033c381704b33d1c08d35113c12cc265153087",
+          "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+          "status": "unsigned-candidate-verified-not-retained"
+        },
+        "version-only-manifest-receipt.json": {
+          "expected_manifest_sha256": "6f9d3c9158d3d7b6ecdecba177aa49bd5571834fadacdac9931dfc3f54003a07",
+          "independent_exact_109_review_claimed": false,
+          "modified_attributes": [
+            "android:versionCode",
+            "android:versionName"
+          ],
+          "prior_manifest_sha256": "4e1f81b186006985ef355835877ca970957289d9d4530c8cf7009bfeaf5d3c57",
+          "prior_source": "aed34ee7e3f69e29cf5372e7761b76591979e696",
+          "source": "e2033c381704b33d1c08d35113c12cc265153087",
+          "status": "authenticated-prior-independent-witness-version-only-transform"
+        },
+        "producer-reuse.json": {
+          "artifact_id": 17474357042,
+          "artifact_sha256": "a5197ce8de035565287ccd0a01e2afa892eb50ff1294ffd0fef6b8b5a72dbd4a",
+          "bundle_sha256": "9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055",
+          "entries": 34,
+          "job_id": 156980411552,
+          "metadata_id": 17473934747,
+          "metadata_sha256": "baf1b0d836521a55d27717a92f615af9d239f4b0cd63c5f7d4309efc3b6727ee",
+          "run": 50860394209,
+          "scope": "REUSED_EXACT_ADMITTED_INPUTS_ONLY",
+          "source": "cc1560b8ff46787f8f60632f7d9f688c79d1099b",
+          "wrapper": "573974514239a970bc403c8a3417c755dd3eaf61"
+        }
+      }
+    },
+    "focused": {
+      "run": 51942335770,
+      "workflow_id": 467989641,
+      "workflow": ".github/workflows/novaos109-focused-android.yml",
+      "branch": "diagnostic/novaos109-repaired-focused-android",
+      "wrapper": "d49302bb6313eda1fcb755da92b41754075d33db",
+      "wrapper_tree": "428c874674da462289850cdef4fe40786d650396",
+      "parents": [
+        "e2033c381704b33d1c08d35113c12cc265153087"
+      ],
+      "attempt": 1,
+      "conclusion": "failure",
+      "actor": 16270479,
+      "triggering_actor": 16270479,
+      "job": [
+        {
+          "id": 160595482654,
+          "name": "focused",
+          "conclusion": "failure",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify overlay and bind exact product source",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Restore dependency cache, never save",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare pinned API 37 and compiler",
+              "conclusion": "success"
+            },
+            {
+              "name": "Compile exact debug app and instrumentation, no release signer or APK upload",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare API 37 emulator",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare immutable runner-local diagnostic script",
+              "conclusion": "success"
+            },
+            {
+              "name": "Synthetic Android feature verification",
+              "conclusion": "failure"
+            },
+            {
+              "name": "Require exact synthetic Android test inventory",
+              "conclusion": "failure"
+            },
+            {
+              "name": "Retain only sanitized diagnostic metadata",
+              "conclusion": "success"
+            },
+            {
+              "name": "Clean runner-local package and debug signer",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "wrapper_delta": {
+        ".github/workflows/novaos109-focused-android.yml": [
+          "added",
+          "62a508ff2aa839d0f3ccd5341ce828889536756a"
+        ]
+      },
+      "artifact": {
+        "id": 17910118757,
+        "name": "novaos109-repaired-focused-android-metadata",
+        "upload": "Retain only sanitized diagnostic metadata",
+        "sha256": "2ddd09b61fc062984d8362a401beedd1fa9f3711b9471811a3ee6d972a0d2e85",
+        "size": 5200,
+        "members": {
+          "android-inventory.json": {
+            "size": 14608,
+            "sha256": "9664a7a7e39727a818f2b4c656ec9d5c5cf1ef7155afb25de3774fb6b6837e78"
+          },
+          "android17-sdk.json": {
+            "size": 217,
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8"
+          },
+          "android17-sdk-source.properties": {
+            "size": 343,
+            "sha256": "95f5afa020739d89c1fb08c7f8ecfb5da55e81f5c6834bbedb306bf7153b19b4"
+          },
+          "app-debug-androidTest.apk.debug-certs.txt": {
+            "size": 311,
+            "sha256": "f8a8271c13805928a9e2c03a30a0e3bd2fa437c6f57441550e9d07763deac7d0"
+          },
+          "app-debug.apk.debug-certs.txt": {
+            "size": 311,
+            "sha256": "f8a8271c13805928a9e2c03a30a0e3bd2fa437c6f57441550e9d07763deac7d0"
+          },
+          "debug-apk-sha256.txt": {
+            "size": 240,
+            "sha256": "b043e8e646a0c0f6cf56016dcea4bd5ae3f8a1c7d50cde488afda742652c138a"
+          },
+          "effective-debug-manifest-sha256.txt": {
+            "size": 246,
+            "sha256": "0d7d2044ca3333b5bd1d157e5fb42cb15c3de0082054f9ecdad6517d0140ec44"
+          },
+          "network-scope.txt": {
+            "size": 130,
+            "sha256": "bf12f2c611a1fe545be8e78d9ed3650fc9959bf17862932de63a6ed27bb797a4"
+          },
+          "provenance.txt": {
+            "size": 252,
+            "sha256": "19a296108ac4628efb39914eef7e67f022ebbefcc5e0c715420c5b17f4cd491c"
+          },
+          "version-code.txt": {
+            "size": 4,
+            "sha256": "98ef8a73c127ede2e6548dabea6eeec13a2cdff5a905f8e68f194c5c2fb036a7"
+          },
+          "version-name.txt": {
+            "size": 16,
+            "sha256": "2887988e6574d46a51d68528b14352e631dc1cb58f4fafaf3fbcf84ee892652d"
+          }
+        },
+        "android-inventory.json": {
+          "count": 51,
+          "exact": true,
+          "expected": [
+            "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernDeviceGalleryAndVaultRemainDistinctWithinAuthenticatedHiddenSpace",
+            "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces",
+            "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSixMergesNovaDedupHistoryThroughAuthenticatedPortableBackupWithoutCreatingMessages",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemoryLocalStoreTest#primary_only_explicit_storage_reopens_and_rejects_stale_writes",
+            "uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+            "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+            "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment",
+            "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut",
+            "uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore77Test#localHistoryReviewReusesEncryptedResultAndRefusesConcealedHeldOrUnauthorisedRows",
+            "uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore77Test#practicalIntentCapturePersistsWithoutBypassingGuardian",
+            "uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen",
+            "uk.co.traynor.privategallery.launcher.AssistantProvider105UiTest#selectsGatewayChecksStatusWithoutSendingAndReturnsToLocalOnly",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage",
+            "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverBackLeavesLibraryForLastHomePageAndDrawerStillOpens",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerShortcutOpensPagerLibraryAndBackReturnsToDrawer",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer",
+            "uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverDragsFromLibraryToHomeAndKeepsTheDrawer",
+            "uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverExpandedOtherCategoryRendersLargeCollectionLazily",
+            "uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverFocusedSearchShowsAlphabeticalListAndJumpsByLetter",
+            "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable",
+            "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+            "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens",
+            "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed",
+            "uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest#coverTopRowAndPageDrag",
+            "uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest#foldTopRowAndPageDrag",
+            "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation",
+            "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage",
+            "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverContentProjectionExcludesMessagesAndPrivateBodies",
+            "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt",
+            "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt",
+            "uk.co.traynor.privategallery.ui.MediaHeader109UiTest#deviceGalleryCountSharesCompactToolbarWithoutLosingActions",
+            "uk.co.traynor.privategallery.ui.MediaHeader109UiTest#narrowVaultRetainsAllActionsAndUsesWrappedHeader"
+          ],
+          "observed": [
+            {
+              "case": "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernDeviceGalleryAndVaultRemainDistinctWithinAuthenticatedHiddenSpace",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSixMergesNovaDedupHistoryThroughAuthenticatedPortableBackupWithoutCreatingMessages",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.brain.PrimaryMemoryLocalStoreTest#primary_only_explicit_storage_reopens_and_rejects_stale_writes",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore77Test#localHistoryReviewReusesEncryptedResultAndRefusesConcealedHeldOrUnauthorisedRows",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore77Test#practicalIntentCapturePersistsWithoutBypassingGuardian",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.AssistantProvider105UiTest#selectsGatewayChecksStatusWithoutSendingAndReturnsToLocalOnly",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverBackLeavesLibraryForLastHomePageAndDrawerStillOpens",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
+              "status": "failure"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerShortcutOpensPagerLibraryAndBackReturnsToDrawer",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer",
+              "status": "failure"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverDragsFromLibraryToHomeAndKeepsTheDrawer",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverExpandedOtherCategoryRendersLargeCollectionLazily",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverFocusedSearchShowsAlphabeticalListAndJumpsByLetter",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest#coverTopRowAndPageDrag",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest#foldTopRowAndPageDrag",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverContentProjectionExcludesMessagesAndPrivateBodies",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.ui.MediaHeader109UiTest#deviceGalleryCountSharesCompactToolbarWithoutLosingActions",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.ui.MediaHeader109UiTest#narrowVaultRetainsAllActionsAndUsesWrappedHeader",
+              "status": "pass"
+            }
+          ],
+          "pass": false,
+          "required_count": 51,
+          "scope": "SYNTHETIC_DEBUG_DIAGNOSTIC_ONLY"
+        }
+      }
+    },
+    "recovery": {
+      "run": 51946177302,
+      "workflow_id": 467989641,
+      "workflow": ".github/workflows/novaos109-focused-android.yml",
+      "branch": "diagnostic/novaos109-dock-isolation",
+      "wrapper": "c6341cb7124a44662fe00a85c890eb3e745e97f9",
+      "wrapper_tree": "2099ceac6244879899a2e7061040cb6bb2e50096",
+      "parents": [
+        "e2033c381704b33d1c08d35113c12cc265153087"
+      ],
+      "attempt": 1,
+      "conclusion": "success",
+      "actor": 16270479,
+      "triggering_actor": 16270479,
+      "job": [
+        {
+          "id": 160607564164,
+          "name": "focused",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify overlay and bind exact product source",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Restore dependency cache, never save",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare pinned API 37 and compiler",
+              "conclusion": "success"
+            },
+            {
+              "name": "Compile exact debug app and instrumentation, no release signer or APK upload",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare API 37 emulator",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare immutable runner-local diagnostic script",
+              "conclusion": "success"
+            },
+            {
+              "name": "Synthetic Android feature verification",
+              "conclusion": "success"
+            },
+            {
+              "name": "Require exact synthetic Android test inventory",
+              "conclusion": "success"
+            },
+            {
+              "name": "Retain only sanitized diagnostic metadata",
+              "conclusion": "success"
+            },
+            {
+              "name": "Clean runner-local package and debug signer",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "wrapper_delta": {
+        ".github/workflows/novaos109-focused-android.yml": [
+          "added",
+          "24567f0a8c08ca35b25062109480035e6b3d13ab"
+        ]
+      },
+      "artifact": {
+        "id": 17912310062,
+        "name": "novaos109-dock-isolation-metadata",
+        "upload": "Retain only sanitized diagnostic metadata",
+        "sha256": "960c4881b348beb1b55b42e942ed9b666276dab653c6c0ad5f850d676ea118a6",
+        "size": 3218,
+        "members": {
+          "android17-sdk-source.properties": {
+            "size": 343,
+            "sha256": "95f5afa020739d89c1fb08c7f8ecfb5da55e81f5c6834bbedb306bf7153b19b4"
+          },
+          "android-inventory.json": {
+            "size": 1005,
+            "sha256": "4cfb7e0b32d70a7f1ed9a7730b21277a41c895099b7c95428eb9c7c94e325c3e"
+          },
+          "android17-sdk.json": {
+            "size": 217,
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8"
+          },
+          "app-debug-androidTest.apk.debug-certs.txt": {
+            "size": 311,
+            "sha256": "c5029462b4eccc89b9a57a259893cbb4afd3b0161402f05d3cdda305b462f4a3"
+          },
+          "app-debug.apk.debug-certs.txt": {
+            "size": 311,
+            "sha256": "c5029462b4eccc89b9a57a259893cbb4afd3b0161402f05d3cdda305b462f4a3"
+          },
+          "debug-apk-sha256.txt": {
+            "size": 240,
+            "sha256": "961d821f61a7e460d12f5af4ac72b6f9e2929e93e0673c6ba510592733e7989b"
+          },
+          "effective-debug-manifest-sha256.txt": {
+            "size": 246,
+            "sha256": "0d7d2044ca3333b5bd1d157e5fb42cb15c3de0082054f9ecdad6517d0140ec44"
+          },
+          "network-scope.txt": {
+            "size": 130,
+            "sha256": "bf12f2c611a1fe545be8e78d9ed3650fc9959bf17862932de63a6ed27bb797a4"
+          },
+          "provenance.txt": {
+            "size": 252,
+            "sha256": "9de78a15da17919cae074fcfee7ab973fd0ded392f57393873aa40c7ea8f8b4d"
+          },
+          "version-code.txt": {
+            "size": 4,
+            "sha256": "98ef8a73c127ede2e6548dabea6eeec13a2cdff5a905f8e68f194c5c2fb036a7"
+          },
+          "version-name.txt": {
+            "size": 16,
+            "sha256": "2887988e6574d46a51d68528b14352e631dc1cb58f4fafaf3fbcf84ee892652d"
+          }
+        },
+        "android-inventory.json": {
+          "count": 3,
+          "exact": true,
+          "expected": [
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
+            "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer"
+          ],
+          "observed": [
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer",
+              "status": "pass"
+            }
+          ],
+          "pass": true,
+          "required_count": 3,
+          "scope": "SYNTHETIC_DEBUG_DIAGNOSTIC_ONLY"
+        }
+      }
+    }
+  }
+}
