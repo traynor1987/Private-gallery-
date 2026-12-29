@@ -1466,6 +1466,14 @@ class NovaLauncherActivity : ComponentActivity() {
             val y = (height - h) / 2
             host.layout(x, y, x + w, y + h)
             val scale = LauncherWidgetViewportPolicy.fitScale(width, height, w, h)
+            // Integer View.layout rounds odd differences toward zero. Recover the
+            // half-pixel centre on a scaled axis so its real outer edge stays inside
+            // the allotted cell, including after a Fold remeasure. Move the actual
+            // host (not an image) so Android transforms touch targets with it.
+            host.pivotX = w / 2f
+            host.pivotY = h / 2f
+            host.translationX = LauncherWidgetViewportPolicy.scaledCenterCorrection(width, w, scale)
+            host.translationY = LauncherWidgetViewportPolicy.scaledCenterCorrection(height, h, scale)
             host.scaleX = scale
             host.scaleY = scale
             val density = resources.displayMetrics.density
@@ -1529,3 +1537,4 @@ class NovaLauncherActivity : ComponentActivity() {
         private const val WIDGET_ROW = "nova-launcher-pending-row"
     }
 }
+

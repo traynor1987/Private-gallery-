@@ -159,6 +159,22 @@ public final class CompanionIncomingSignalPolicyTest {
         require(!s.verifyQueued(lease,second,7,true,false));
         require(s.candidate(lease,8,true)==null);
     }
+    @org.junit.Test public void warningReviewTicketCannotBeUsedAsOrdinaryReviewAndIsOneUse() {
+        var warning = new CompanionReviewHandoff();
+        var ordinary = new CompanionReviewHandoff();
+        var warningToken = warning.issue("warning", 100L);
+        var ordinaryToken = ordinary.issue("ordinary", 100L);
+        require(ordinary.claim(warningToken, 101L, true) == null);
+        require(warning.claim(ordinaryToken, 101L, true) == null);
+        require(warning.claim(warningToken, 102L, true).equals("warning"));
+        require(warning.claim(warningToken, 103L, true) == null);
+        var expired = warning.issue("warning", 104L);
+        require(warning.claim(expired, 104L + CompanionReviewHandoff.TTL_MS, true) == null);
+        var denied = warning.issue("warning", 109L);
+        require(warning.claim(denied, 110L, false) == null);
+        require(warning.claim(denied, 111L, true) == null);
+    }
+
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
@@ -171,5 +187,6 @@ public final class CompanionIncomingSignalPolicyTest {
         t.multipleDurableCapturesRemainBoundedAndNeverExtendFreshness();
         t.verifiedLaterConcernCanBypassPendingButNeverAnActionableCard();
         t.benignOrExcludedSourceLossDoesNotStrandSecondMarker();
+        t.warningReviewTicketCannotBeUsedAsOrdinaryReviewAndIsOneUse();
     }
 }

@@ -43,6 +43,7 @@ class CompanionOutsideService : Service() {
     @Volatile private var window:LinearLayout?=null
     private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
     private var signalButton:Button?=null
+    private var signalSanctuaryButton:Button?=null
     private var signalCard:LinearLayout?=null
     private var signalReminderAvailable=false
     private var orbDrawable:CompanionOverlayOrb?=null
@@ -289,6 +290,7 @@ class CompanionOutsideService : Service() {
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
             signalCard?.visibility=View.GONE
+            signalSanctuaryButton?.visibility=View.GONE
             signalReminderAvailable=false
             orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
             orbButton?.contentDescription="Open or move Nova Companion"
@@ -320,6 +322,7 @@ class CompanionOutsideService : Service() {
                 else -> Color.WHITE
             })
         }
+        signalSanctuaryButton?.visibility=if(incoming.warning)View.VISIBLE else View.GONE
         orbDrawable?.attention(incoming)
         orbButton?.contentDescription=when(incoming){
             CompanionIncomingAnalysis.HARMFUL -> "Nova Companion · Potentially harmful message. Open to review"
@@ -436,6 +439,7 @@ class CompanionOutsideService : Service() {
         var dragHandle:Button?=null
         var drawable:CompanionOverlayOrb?=null
         var marker:Button?=null
+        var sanctuaryMarker:Button?=null
         var markerCard:LinearLayout?=null
         if(open){
             val current=permit?:return
@@ -473,10 +477,31 @@ class CompanionOutsideService : Service() {
                     }
                 }
             }
+            sanctuaryMarker=Button(this).apply {
+                text="Start Sanctuary…"
+                isAllCaps=false
+                visibility=View.GONE
+                contentDescription="Review a short Sanctuary cooldown privately"
+                setTextColor(Color.rgb(114,224,204))
+                setOnClickListener{
+                    if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
+                    val expected=signalLease
+                    scope.launch {
+                        val token=CompanionIncomingSignal.sanctuaryReviewToken(
+                            this@CompanionOutsideService,expected,::signalSurfaceAllowed)
+                        if(token!=null&&signalSurfaceAllowed()){
+                            val opened=uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(
+                                this@CompanionOutsideService,token,::signalSurfaceAllowed)
+                            if(opened)hide() else CompanionIncomingSignal.discardSanctuaryReview(token)
+                        }else CompanionIncomingSignal.discardSanctuaryReview(token)
+                    }
+                }
+            }
             markerCard=LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL
                 visibility=View.GONE
                 addView(marker,LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT))
+                addView(sanctuaryMarker,LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT))
                 addView(Button(this@CompanionOutsideService).apply {
                     text="Dismiss"
                     isAllCaps=false
@@ -568,7 +593,7 @@ class CompanionOutsideService : Service() {
             if(!permitted()){chatPanel?.retire();chatPanel=null;return}
             window=content
             CompanionSurfaceOwnership.outsideWindow(this,true)
-            wm.addView(content,params);signalButton=marker;signalCard=markerCard;orbDrawable=drawable;orbButton=dragHandle
+            wm.addView(content,params);signalButton=marker;signalSanctuaryButton=sanctuaryMarker;signalCard=markerCard;orbDrawable=drawable;orbButton=dragHandle
             if(open){content.requestFocus();chatPanel?.restore(minimizedDialogue,voiceDraft);minimizedDialogue=emptyList()}
         }catch(_:Exception){endSession()}
     }
@@ -583,7 +608,7 @@ class CompanionOutsideService : Service() {
         if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
         else minimizedDialogue=emptyList()
         if(!keepSignal){CompanionIncomingSignal.close(signalLease);signalLease=null}
-        signalButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable=null;orbButton=null
+        signalButton=null;signalSanctuaryButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable=null;orbButton=null
         val old=window;window=null
         if(old!=null){
             // Hide immediately even if WindowManager removal errors; Home cannot

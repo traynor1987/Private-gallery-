@@ -284,6 +284,19 @@ class SanctuaryStore internal constructor(
         return commit(state.copy(session=session))
     }
 
+    /** A separately authenticated owner may choose a short manual cooldown from a
+     * verified Companion warning. This intentionally uses the reviewed launcher-only
+     * profile, never the preset's DND, pinning or background App Guardian flags.
+     * Serialize with manual start so successful owner choice supersedes automatic consent. */
+    internal fun startCompanionCooldownReviewed(expected: GuardianSanctuaryReview, minutes: Int,
+        mayCommit: () -> Boolean): Boolean {
+        if (minutes != 5 && minutes != 15) return false
+        val commit = { startGuardianReviewed(expected, minutes, mayCommit) }
+        return if (this === instance)
+            uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.withManualSanctuaryStart(commit)
+        else commit()
+    }
+
     @Synchronized
     fun end(phrase: String, expectedSessionId: String? = null): Boolean {
         if (phrase != END_PHRASE) return false

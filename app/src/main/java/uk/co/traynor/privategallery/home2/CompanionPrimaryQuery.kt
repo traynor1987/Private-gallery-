@@ -80,16 +80,17 @@ private fun CompanionPrimaryQueryPresentation(space: SpaceContext, intent: Compa
     }
 }
 
-private fun readCompanionPrimaryQuery(space: SpaceContext, intent: CompanionLocalIntent,
+internal fun readCompanionPrimaryQuery(space: SpaceContext, intent: CompanionLocalIntent,
                                       data: CompanionLocalData, current: () -> Boolean): List<String> {
-    check(space.spaceId == "primary" && current())
+    fun admitted() = space.spaceId == "primary" && space.current() && current()
+    check(admitted())
     val today = LocalDate.now()
     val day = if (intent == CompanionLocalIntent.TOMORROW) today.plusDays(1) else today
     val dayQuery = intent == CompanionLocalIntent.TODAY || intent == CompanionLocalIntent.TOMORROW
     val scopes = data.primaryScopes(intent)
     return buildList {
         for (scope in scopes) {
-            check(current())
+            check(admitted())
             if (!data.enabled(scope)) {
                 add("${scope.label}: access off.")
                 continue
@@ -122,7 +123,7 @@ private fun readCompanionPrimaryQuery(space: SpaceContext, intent: CompanionLoca
                     else -> error("Not a Primary query")
                 }
             }.getOrElse { listOf("${scope.label}: unavailable.") }
-            check(current() && data.enabled(scope))
+            check(admitted() && data.enabled(scope))
             addAll(lines)
         }
     }

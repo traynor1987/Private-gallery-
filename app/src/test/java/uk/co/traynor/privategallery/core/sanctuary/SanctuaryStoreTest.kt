@@ -26,6 +26,37 @@ class SanctuaryStoreTest {
         }
     }
 
+    @Test fun companionCooldownRequiresExactProfileOwnerAuthorityAndBoundedDuration() {
+        val fixture = Fixture()
+        val store = fixture.open()
+        val preset = SanctuaryPreset(120, setOf("com.example.video"), setOf("mind"),
+            enableDnd = true, offerPinning = true, enableGuardian = true, allowWhatsApp = true)
+        assertTrue(store.savePreset(SanctuaryMode.SELF_CARE, preset))
+        val reviewed = store.guardianSanctuaryReview()
+        assertFalse(store.startCompanionCooldownReviewed(reviewed, 60) { true })
+        assertFalse(store.startCompanionCooldownReviewed(reviewed, 5) { false })
+        assertTrue(store.savePreset(SanctuaryMode.SELF_CARE, preset.copy(minutes = 90)))
+        assertFalse(store.startCompanionCooldownReviewed(reviewed, 5) { true })
+        val current = store.guardianSanctuaryReview()
+        fixture.disk.writable = false
+        assertFalse(store.startCompanionCooldownReviewed(current, 15) { true })
+        assertNull(store.current.value)
+        fixture.disk.writable = true
+        assertTrue(store.startCompanionCooldownReviewed(current, 15) { true })
+        val session = checkNotNull(store.current.value)
+        assertEquals(15 * 60_000L, store.remainingMillis(session))
+        assertEquals(preset.androidApps, session.androidApps)
+        assertEquals(preset.novaApps, session.novaApps)
+        assertFalse(session.enableDnd)
+        assertFalse(session.offerPinning)
+        assertFalse(session.enableGuardian)
+        assertFalse(session.allowWhatsApp)
+        assertNull(session.adaptiveReason)
+        assertFalse(store.startCompanionCooldownReviewed(current, 5) { true })
+        fixture.advance(15)
+        assertNull(store.refresh())
+    }
+
     @Test fun presetsHaveDistinctDurationsAndAllowLists() {
         val store = Fixture().open()
         assertEquals(listOf(120, 60, 90, 240, 720), SanctuaryMode.entries.map { store.preset(it).minutes })

@@ -2086,6 +2086,18 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     fun companionIncomingAnalysis(
         id: String, days: Int, now: GuardianInboxClock, incomingUnreadOnly: Boolean = false,
         allowed: () -> Boolean,
+    ): CompanionIncomingAnalysis? =
+        companionIncomingAnalysis(id, days, now, incomingUnreadOnly, false, allowed)
+
+    /** Feedback changes only the exact proactive attention projection. Raw advisory
+     * summaries read through companionIncomingAnalysis remain unchanged. */
+    fun companionIncomingProactiveAnalysis(id: String, days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): CompanionIncomingAnalysis? =
+        companionIncomingAnalysis(id, days, now, true, true, allowed)
+
+    private fun companionIncomingAnalysis(
+        id: String, days: Int, now: GuardianInboxClock, incomingUnreadOnly: Boolean,
+        suppressDisputedAttention: Boolean, allowed: () -> Boolean,
     ): CompanionIncomingAnalysis? = synchronized(lock) {
         if (!allowed()) return@synchronized null
         fun matches(row: GuardianInboxRow) = row.id == id &&
@@ -2100,6 +2112,10 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                     ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> CompanionIncomingAnalysis.INSUFFICIENT
                     ConversationEvidenceKind.HARMFUL -> CompanionIncomingAnalysis.HARMFUL
                     ConversationEvidenceKind.CAUTION -> CompanionIncomingAnalysis.CAUTION
+                }.let { status ->
+                    if (suppressDisputedAttention)
+                        uk.co.traynor.privategallery.core.companion.CompanionWarningReviewPolicy.attention(status, row.insightFeedback)
+                    else status
                 }
             } else {
                 val archive = messageAnalysisArchive()
@@ -2134,6 +2150,24 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             allowed() && GuardianCapture.retention(context) == days &&
                 companionNotificationCandidates(days, now, allowed).any { matches(it.first) }
         }
+    }
+
+    /** Exact warning admission for a manually confirmed short launcher-only cooldown.
+     * The source is rechecked under the same capture lock as analysis/feedback. No body,
+     * cloud request, hold, DND, pinning or background Guardian state is changed. */
+    internal fun startCompanionReviewedCooldown(id: String, days: Int,
+        expected: uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview,
+        minutes: Int, mayCommit: () -> Boolean): Boolean = synchronized(lock) {
+        if (minutes != 5 && minutes != 15) return@synchronized false
+        fun authorized() = runCatching {
+            mayCommit() && GuardianCapture.retention(context) == days &&
+                uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.allowed(context)
+        }.getOrDefault(false)
+        fun exactWarning(): Boolean = authorized() && companionIncomingProactiveAnalysis(id, days,
+            guardianInboxClock(context), allowed = ::authorized)?.warning == true
+        if (!exactWarning()) return@synchronized false
+        uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context)
+            .startCompanionCooldownReviewed(expected, minutes, ::exactWarning)
     }
 
     /** Owner-confirmed protection is independent of cloud analysis consent. Bind to the

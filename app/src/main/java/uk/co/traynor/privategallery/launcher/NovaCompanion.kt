@@ -302,7 +302,19 @@ internal fun NovaCompanion(
             }
         }
     }
-    fun dismissReminder() {
+    fun reviewSanctuary() {
+        val expected = lease
+        signalScope.launch {
+            val token = CompanionIncomingSignal.sanctuaryReviewToken(context, expected, ::visibleSignalSurface)
+            if (token != null) {
+                val launched = visibleSignalSurface() && runCatching {
+                    uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(context, token, ::visibleSignalSurface)
+                }.getOrDefault(false)
+                if (launched) collapse() else CompanionIncomingSignal.discardSanctuaryReview(token)
+            }
+        }
+    }
+    fun dismissSignal() {
         val expected = lease
         signalScope.launch {
             if (CompanionIncomingSignal.dismiss(context, expected, ::visibleSignalSurface)) {
@@ -379,7 +391,11 @@ internal fun NovaCompanion(
                                         }, style = MaterialTheme.typography.bodyMedium)
                                         if (incoming.reviewable) Row(verticalAlignment = Alignment.CenterVertically) {
                                             Button(onClick = { reviewSignal() }, modifier = Modifier.weight(1f)) { Text("Review privately") }
-                                            TextButton(onClick = ::minimize) { Text("Not now") }
+                                            TextButton(onClick = ::dismissSignal) { Text("Dismiss") }
+                                        }
+                                        if (signalWarning) OutlinedButton(onClick = ::reviewSanctuary,
+                                            modifier = Modifier.fillMaxWidth().testTag("companion-review-sanctuary")) {
+                                            Text("Start Sanctuary…")
                                         }
                                     }
                                 }
@@ -392,7 +408,7 @@ internal fun NovaCompanion(
                                         style = MaterialTheme.typography.bodySmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Button(onClick = { reviewSignal(practical = true) }, modifier = Modifier.weight(1f)) { Text("Review reminder") }
-                                        TextButton(onClick = ::dismissReminder) { Text("Dismiss") }
+                                        TextButton(onClick = ::dismissSignal) { Text("Dismiss") }
                                     }
                                 }
                             }

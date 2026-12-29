@@ -20,12 +20,22 @@ final class LauncherWidgetViewportPolicy {
         return content + padding;
     }
 
+    /** Integer layout centres odd differences toward zero, which can clip a fitted
+     * scaled view by half a pixel. Correct only when scaling; leave an unscaled
+     * RemoteViews on the integer pixel grid. Android transforms hit targets too. */
+    static float scaledCenterCorrection(int available, int child, float scale) {
+        if (available <= 0 || child <= 0 || !(scale > 0f && scale < 1f)) return 0f;
+        int difference = available - child;
+        return difference / 2f - difference / 2;
+    }
+
     // A supplemental label may use only the unused band above the centered native
-    // widget. Account for integer host.layout offset and scale rounding conservatively.
+    // widget. Account for the same centre correction used by the real host.
     static boolean topCaptionFits(int width, int height, int childWidth, int childHeight, int captionHeight) {
         if (captionHeight <= 0 || width <= 0 || height <= 0 || childWidth <= 0 || childHeight <= 0) return false;
         float scale = fitScale(width, height, childWidth, childHeight);
-        double top = (height - childHeight) / 2 + (1d - scale) * childHeight / 2;
+        double top = (height - childHeight) / 2 + scaledCenterCorrection(height, childHeight, scale)
+                + (1d - scale) * childHeight / 2;
         return Math.floor(top) >= captionHeight;
     }
 
@@ -34,3 +44,4 @@ final class LauncherWidgetViewportPolicy {
         return Math.min(1f, Math.min((float) width / childWidth, (float) height / childHeight));
     }
 }
+

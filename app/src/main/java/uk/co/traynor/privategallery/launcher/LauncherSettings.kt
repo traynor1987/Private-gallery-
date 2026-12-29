@@ -7,7 +7,9 @@ import uk.co.traynor.privategallery.ui.NovaCompactRow
 import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import uk.co.traynor.privategallery.ui.NovaCompactStatus
 import uk.co.traynor.privategallery.ui.novaPanel
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
@@ -44,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -51,17 +55,24 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
 import uk.co.traynor.privategallery.novaos2.NovaSurfaceBarAppearance
 import uk.co.traynor.privategallery.ui.NovaNavigationHapticsSetting
 import uk.co.traynor.privategallery.ui.navigationHaptic
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import uk.co.traynor.privategallery.R
 
 internal enum class LauncherSettingsCategory(
     val route: String,
@@ -612,6 +623,7 @@ private fun LauncherSettingsDrawer(value: LauncherDrawerOptions, change: (Launch
 private data class LauncherFolderEdit(val index: Int?, val value: LauncherItem.Folder?)
 private enum class LauncherEditSection { PAGE, DOCK }
 private data class LauncherEditorDrag(val section: LauncherEditSection, val from: Int, val y: Float, val target: Int)
+private data class LauncherPageDrag(val from: Int, val distance: Float, val target: Int)
 
 private fun LauncherEditSection.itemKey(index: Int): String = "${name.lowercase()}-$index"
 
@@ -630,6 +642,7 @@ internal fun LauncherLayoutEditor(
     protectedBySanctuary: Boolean = false,
     onDisplay: ((Boolean) -> Unit)? = null,
     onThemes: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
 ) {
     val byComponent = remember(apps) { apps.associateBy { it.component } }
     val current = layout.pages[page]
@@ -647,10 +660,25 @@ internal fun LauncherLayoutEditor(
     var showOptions by remember(page, wide) { mutableStateOf(false) }
     var showListControls by rememberSaveable { mutableStateOf(false) }
     var selectedShortcut by remember(page, wide) { mutableStateOf<LauncherVisualShortcut?>(null) }
-    val chosen = selectedShortcut?.takeIf { current.getOrNull(it.index) == it.item }
+    val chosen = selectedShortcut?.takeIf { !protectedBySanctuary && !state.homeOptions.layoutLocked && current.getOrNull(it.index) == it.item }
     val editable = !protectedBySanctuary && !state.homeOptions.layoutLocked
-    fun savePage(next: List<LauncherItem>) = onEdit(positioned.withItemsAt(page, next))
+    val mayEdit by rememberUpdatedState(editable)
+    val currentState by rememberUpdatedState(state)
+    val currentPage by rememberUpdatedState(page)
+    var pageDrag by remember(state, wide, editable) { mutableStateOf<LauncherPageDrag?>(null) }
+    LaunchedEffect(editable) {
+        if (!editable) {
+            confirmRemoval = false; showOptions = false; folderEdit = null; appPicker = false
+            showCleanup = false; editingWidget = null; selectedShortcut = null; drag = null
+        }
+    }
+    fun moveHomePage(from: Int, to: Int) {
+        if (!mayEdit || currentState != state || from == to || from !in layout.pages.indices || to !in layout.pages.indices) return
+        if (actions.save(state.movePage(wide, from, to))) onPage(to)
+    }
+    fun savePage(next: List<LauncherItem>) { if (mayEdit) onEdit(positioned.withItemsAt(page, next)) }
     fun addWidget() {
+        if (!mayEdit) return
         val inner = wide && state.separateDisplays
         actions.addWidgetAt?.invoke(inner, page) ?: actions.addWidget(inner)
     }
@@ -709,23 +737,76 @@ internal fun LauncherLayoutEditor(
                     FilterChip(selected = !wide, onClick = { onDisplay(false) }, label = { Text("Cover") })
                     FilterChip(selected = wide, onClick = { onDisplay(true) }, label = { Text("Inner") })
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val tileWidth = if (wide) 148.dp else 100.dp
+                val tileHeight = if (wide) 132.dp else 146.dp
+                val spacing = 12.dp
+                val scroll = rememberScrollState()
+                val step = with(LocalDensity.current) { (tileWidth + spacing).toPx() }
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                LaunchedEffect(page, wide, layout.pages.size) {
+                    // Leave the previous tile visible where possible, and bring newly added pages into view.
+                    scroll.scrollTo(((page - 1).coerceAtLeast(0) * step).roundToInt().coerceAtMost(scroll.maxValue))
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(scroll).testTag("launcher-home-carousel"),
+                    horizontalArrangement = Arrangement.spacedBy(spacing)) {
                     layout.pages.indices.forEach { index ->
-                        val geometry = remember(state, wide, index) { state.homePage(wide, index) }
+                        val previewGeometry = remember(state, wide, index) { state.homePage(wide, index) }
+                        val target = pageDrag?.target == index && pageDrag?.from != index
+                        val dragging = pageDrag?.from == index
+                        val dragModifier = if (editable && layout.pages.size > 1) Modifier.pointerInput(state, wide, index, rtl, step) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { if (mayEdit && currentState == state) pageDrag = LauncherPageDrag(index, 0f, index) },
+                                onDrag = { change, amount ->
+                                    val active = pageDrag
+                                    if (active?.from == index && mayEdit) {
+                                        change.consume()
+                                        val distance = active.distance + (if (rtl) -amount.x else amount.x)
+                                        val to = (index + (distance / step).roundToInt()).coerceIn(layout.pages.indices)
+                                        pageDrag = active.copy(distance = distance, target = to)
+                                    }
+                                },
+                                onDragCancel = { pageDrag = null },
+                                onDragEnd = {
+                                    val completed = pageDrag
+                                    pageDrag = null
+                                    if (completed?.from == index) moveHomePage(index, completed.target)
+                                },
+                            )
+                        } else Modifier
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            OutlinedCard(onClick = { onPage(index) }, modifier = Modifier.width(76.dp).height(110.dp)
-                                .testTag("launcher-home-preview-$index"),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, if (index == page) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant)) {
-                                LauncherPageThumbnail(geometry, state.appearance.wallpaper, Modifier.fillMaxSize()
-                                    .novaPanel(emphasis = index == page, shape = MaterialTheme.shapes.medium))
+                            OutlinedCard(
+                                onClick = { onPage(index) },
+                                modifier = Modifier.width(tileWidth).height(tileHeight)
+                                    .testTag("launcher-home-preview-$index")
+                                    .semantics {
+                                        selected = index == page
+                                        contentDescription = if (index == layout.startPage) "Page ${index + 1}, default Home" else "Page ${index + 1}"
+                                    }.then(dragModifier),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (index == page || target || dragging) 2.dp else 1.dp,
+                                    if (target) MaterialTheme.colorScheme.tertiary else if (index == page || dragging)
+                                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            ) {
+                                LauncherVisualPageThumbnail(previewGeometry, state.appearance,
+                                    if (protectedBySanctuary) emptyList() else layout.pages[index],
+                                    if (protectedBySanctuary) emptyList() else layout.dock, byComponent,
+                                    showHeading = !protectedBySanctuary && state.homeOptions.showHeading && index == layout.startPage,
+                                    showWidgetFootprints = !protectedBySanctuary,
+                                    modifier = Modifier.fillMaxSize())
                             }
-                            Text(if (index == layout.startPage) "Home" else "Page ${index + 1}", style = MaterialTheme.typography.labelMedium)
+                            Text(if (index == layout.startPage) "Home" else "Page ${index + 1}",
+                                style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     if (layout.pages.size < MAX_LAUNCHER_PAGES) OutlinedCard(
-                        onClick = { onEdit(layout.copy(pages = layout.pages + listOf(emptyList()))); onPage(layout.pages.size) },
-                        modifier = Modifier.width(76.dp).height(110.dp).testTag("launcher-home-add-page"),
+                        enabled = editable,
+                        onClick = {
+                            if (mayEdit && currentState == state &&
+                                actions.save(state.withLayout(wide, layout.copy(pages = layout.pages + listOf(emptyList())))))
+                                onPage(layout.pages.size)
+                        },
+                        modifier = Modifier.width(tileWidth).height(tileHeight).testTag("launcher-home-add-page"),
                     ) {
                         Box(Modifier.fillMaxSize().novaPanel(shape = MaterialTheme.shapes.medium).padding(5.dp),
                             contentAlignment = Alignment.Center) {
@@ -737,24 +818,52 @@ internal fun LauncherLayoutEditor(
                     }
                 }
                 Text(display, style = MaterialTheme.typography.titleMedium)
-                Text("Page ${page + 1} of ${layout.pages.size}", modifier = Modifier.testTag("launcher-layout-page"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { showOptions = !showOptions }) { Text("Page options") }
-                    TextButton(onClick = actions.chooseWallpaper, enabled = !protectedBySanctuary) { Text("Wallpaper") }
-                    onThemes?.let { TextButton(onClick = it) { Text("Themes") } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Page ${page + 1} of ${layout.pages.size}", modifier = Modifier.weight(1f).testTag("launcher-layout-page"))
+                    IconButton(onClick = {
+                        if (mayEdit && currentState == state)
+                            actions.save(state.withLayout(wide, layout.copy(startPage = page)))
+                    }, enabled = editable && page != layout.startPage,
+                        modifier = Modifier.testTag("launcher-home-set-default")) {
+                        Icon(Icons.Default.Home, "Set as Home page")
+                    }
+                    IconButton(onClick = { confirmRemoval = true }, enabled = editable && layout.pages.size > 1,
+                        modifier = Modifier.testTag("launcher-home-remove-page")) {
+                        Icon(Icons.Default.DeleteOutline, "Remove page")
+                    }
+                    TextButton(onClick = { showOptions = !showOptions }, enabled = editable) { Text("Page options") }
                 }
-                DropdownMenu(expanded = showOptions, onDismissRequest = { showOptions = false }) {
-                    DropdownMenuItem(text = { Text("Set as Home page") }, enabled = page != layout.startPage,
-                        onClick = { onEdit(layout.copy(startPage = page)); showOptions = false })
-                    DropdownMenuItem(text = { Text("Move page earlier") }, enabled = page > 0, onClick = {
-                        if (actions.save(state.movePage(wide, page, page - 1))) onPage(page - 1)
+                if (editable && layout.pages.size > 1) {
+                    val moving = pageDrag
+                    Text(if (moving == null) "Hold and drag a page to reorder it." else
+                        "Move page ${moving.from + 1} to ${moving.target + 1}",
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = actions.chooseWallpaper, enabled = !protectedBySanctuary,
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) { Text("Wallpaper", maxLines = 1) }
+                    onThemes?.let { route -> TextButton(onClick = route, enabled = !protectedBySanctuary,
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) { Text("Themes", maxLines = 1) } }
+                    TextButton(onClick = ::addWidget, enabled = editable && state.widgets.size < MAX_LAUNCHER_WIDGETS,
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) { Text("Widgets", maxLines = 1) }
+                    onSettings?.let { route -> TextButton(onClick = route,
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) { Text("Settings", maxLines = 1) } }
+                }
+                DropdownMenu(expanded = showOptions && editable, onDismissRequest = { showOptions = false }) {
+                    DropdownMenuItem(text = { Text("Set as Home page") }, enabled = editable && page != layout.startPage,
+                        onClick = {
+                            if (mayEdit && currentState == state) actions.save(state.withLayout(wide, layout.copy(startPage = page)))
+                            showOptions = false
+                        })
+                    DropdownMenuItem(text = { Text("Move page earlier") }, enabled = editable && page > 0, onClick = {
+                        moveHomePage(page, page - 1)
                         showOptions = false
                     })
-                    DropdownMenuItem(text = { Text("Move page later") }, enabled = page < layout.pages.lastIndex, onClick = {
-                        if (actions.save(state.movePage(wide, page, page + 1))) onPage(page + 1)
+                    DropdownMenuItem(text = { Text("Move page later") }, enabled = editable && page < layout.pages.lastIndex, onClick = {
+                        moveHomePage(page, page + 1)
                         showOptions = false
                     })
-                    DropdownMenuItem(text = { Text("Remove page") }, enabled = layout.pages.size > 1, onClick = {
+                    DropdownMenuItem(text = { Text("Remove page") }, enabled = editable && layout.pages.size > 1, onClick = {
                         showOptions = false
                         confirmRemoval = true
                     })
@@ -778,7 +887,7 @@ internal fun LauncherLayoutEditor(
                 }
                 if (editable) Text(if (chosen == null) "Select a shortcut to move it, or select a widget to resize it."
                     else "Choose an empty cell.", style = MaterialTheme.typography.bodySmall)
-                LauncherVisualEditGrid(geometry, current, displayWidgets.filter { it.page == page }, byComponent,
+                if (!protectedBySanctuary) LauncherVisualEditGrid(geometry, current, displayWidgets.filter { it.page == page }, byComponent,
                     state.appearance, chosen, editable, actions.widgetSizes != null, ::label, ::widgetLabel,
                     onShortcut = { selectedShortcut = if (it == chosen) null else it },
                     onEmptyCell = { cell ->
@@ -796,11 +905,12 @@ internal fun LauncherLayoutEditor(
                     TextButton(enabled = editable && state.widgets.size < MAX_LAUNCHER_WIDGETS,
                         onClick = ::addWidget) { Text("Add Android widget") }
                 }
-                TextButton(onClick = { showListControls = !showListControls }, modifier = Modifier.testTag("launcher-edit-list-controls")) {
+                TextButton(onClick = { showListControls = !showListControls }, enabled = editable,
+                    modifier = Modifier.testTag("launcher-edit-list-controls")) {
                     Text(if (showListControls) "Hide list controls" else "List controls")
                 }
             }
-            if (showListControls) {
+            if (showListControls && editable) {
                 item {
                     Text("Hold and drag a shortcut handle to reorder it, or use its arrow buttons.",
                         style = MaterialTheme.typography.bodySmall)
@@ -895,28 +1005,29 @@ internal fun LauncherLayoutEditor(
             }
         }
     }
-    editingWidget?.takeUnless { protectedBySanctuary }?.let { widget ->
+    editingWidget?.takeIf { editable }?.let { widget ->
         val sizes = actions.widgetSizes?.invoke(widget).orEmpty()
         LauncherWidgetPlacementDialog(state, widget, page, sizes, onDismiss = { editingWidget = null }) { next ->
-            if (actions.save(next)) editingWidget = null
+            if (mayEdit && actions.save(next)) editingWidget = null
         }
     }
-    if (confirmRemoval) GuardianAlertDialog(
+    if (confirmRemoval && editable) GuardianAlertDialog(
         onDismissRequest = { confirmRemoval = false },
         title = { Text("Remove this Home page?") },
         text = { Text("Its shortcuts will be removed. Installed apps stay in the drawer. Widgets move to the nearest remaining page.") },
         dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text("Cancel") } },
         confirmButton = { TextButton(onClick = {
             confirmRemoval = false
-            if (actions.save(state.withoutPage(wide, page))) onPage((page - 1).coerceAtLeast(0))
+            if (mayEdit && currentState == state && currentPage == page && actions.save(state.withoutPage(wide, page)))
+                onPage((page - 1).coerceAtLeast(0))
         }) { Text("Remove page") } },
     )
-    if (appPicker) LauncherAppPicker(
+    if (appPicker && editable) LauncherAppPicker(
         apps.filter { LauncherItem.App(it.component) !in current }, decisions,
         onDismiss = { appPicker = false },
         onSelect = { appPicker = false; savePage(current + LauncherItem.App(it.component)) },
     )
-    folderEdit?.let { draft ->
+    folderEdit?.takeIf { editable }?.let { draft ->
         LauncherFolderEditor(draft.value, apps, onDismiss = { folderEdit = null }) { next ->
             val pages = current.toMutableList()
             if (draft.index == null) pages.add(next) else pages[draft.index] = next
@@ -924,12 +1035,73 @@ internal fun LauncherLayoutEditor(
             folderEdit = null
         }
     }
-    if (showCleanup) LauncherShortcutCleanup(
+    if (showCleanup && editable) LauncherShortcutCleanup(
         layout, ::label, onDismiss = { showCleanup = false },
         onConfirm = { selected ->
-            if (actions.save(state.cleanUpShortcuts(wide, selected))) showCleanup = false
+            if (mayEdit && actions.save(state.cleanUpShortcuts(wide, selected))) showCleanup = false
         },
     )
+}
+
+/** Live layout geometry and permitted app artwork only. Native widget content is never
+ * re-hosted or captured in edit thumbnails; the stored footprints are drawn instead. */
+@Composable
+private fun LauncherVisualPageThumbnail(
+    geometry: LauncherHomePage,
+    appearance: LauncherAppearance,
+    items: List<LauncherItem>,
+    dock: List<LauncherItem>,
+    apps: Map<String, LauncherApp>,
+    showHeading: Boolean,
+    showWidgetFootprints: Boolean,
+    modifier: Modifier,
+) {
+    val background = when (appearance.wallpaper) {
+        LauncherWallpaper.OCEAN -> Color(0xFF19374B)
+        LauncherWallpaper.PLUM -> Color(0xFF402B50)
+        LauncherWallpaper.MIDNIGHT, LauncherWallpaper.DEVICE -> Color(0xFF172840)
+    }
+    @Composable
+    fun miniature(item: LauncherItem, icon: Modifier) {
+        when (item) {
+            is LauncherItem.App -> apps[item.component]?.let { LauncherArtworkIcon(it, appearance, icon) }
+            is LauncherItem.Folder, is LauncherItem.SmartFolder -> Icon(Icons.Default.Folder, null, icon, tint = Color(0xFF9FE3FF))
+            LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, icon)
+        }
+    }
+    BoxWithConstraints(modifier.background(background).padding(4.dp).clipToBounds()) {
+        val footer = if (appearance.dock == LauncherDock.HIDDEN || dock.isEmpty()) 0.dp else maxHeight * .14f
+        val header = if (showHeading) maxHeight * .14f else 0.dp
+        val cellWidth = maxWidth / geometry.grid.columns
+        val cellHeight = (maxHeight - footer - header) / geometry.grid.rows
+        if (showHeading) Box(Modifier.fillMaxWidth().height(header * .8f)
+            .background(Color.White.copy(alpha = .13f), RoundedCornerShape(4.dp)))
+        fun cellBounds(rect: LauncherCellRect) = Modifier
+            .offset(x = cellWidth * rect.column, y = header + cellHeight * rect.row)
+            .size(cellWidth * rect.span.columns, cellHeight * rect.span.rows)
+        if (showWidgetFootprints) geometry.widgets.values.distinct().forEach { rect ->
+            Box(cellBounds(rect).padding(2.dp)
+                .background(Color.White.copy(alpha = .12f), RoundedCornerShape(4.dp))
+                .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.GridView, null, Modifier.size(minOf(cellWidth, cellHeight) * .65f),
+                    tint = Color(0xFF9FE3FF))
+            }
+        }
+        items.forEachIndexed { index, item ->
+            geometry.shortcuts.getOrNull(index)?.let { rect ->
+                Box(cellBounds(rect), contentAlignment = Alignment.Center) {
+                    miniature(item, Modifier.size(minOf(cellWidth, cellHeight) * .7f * appearance.iconSize.previewScale))
+                }
+            }
+        }
+        if (footer > 0.dp) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footer)
+            .background(Color.White.copy(alpha = .09f), RoundedCornerShape(6.dp)).padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            val iconSize = minOf(maxWidth / dock.size, footer) * .7f
+            dock.forEach { item -> miniature(item, Modifier.size(iconSize)) }
+        }
+    }
 }
 
 @Composable

@@ -22,6 +22,7 @@ internal object CompanionIncomingSignal {
     const val PREF = "incoming-signal"
     private val slot = CompanionIncomingSignalPolicy()
     private val handoff = CompanionReviewHandoff()
+    private val sanctuaryHandoff = CompanionReviewHandoff()
     private var screenObserverInstalled = false
 
     fun optedIn(context: Context): Boolean = runCatching {
@@ -63,7 +64,7 @@ internal object CompanionIncomingSignal {
 
     fun current(lease: CompanionIncomingSignalPolicy.Lease?) = slot.current(lease)
     fun close(lease: CompanionIncomingSignalPolicy.Lease?) { if (lease != null) slot.close(lease) }
-    @Synchronized fun revoke() { slot.revoke(); handoff.revoke() }
+    @Synchronized fun revoke() { slot.revoke(); handoff.revoke(); sanctuaryHandoff.revoke() }
     /** The scheduler may report a pre-reservation outage on the exact live marker.
      * This cannot start a request or turn a missing result into a warning. */
     fun unavailable(captureId: String) = slot.markUnavailable(captureId, SystemClock.elapsedRealtime())
@@ -101,9 +102,8 @@ internal object CompanionIncomingSignal {
         candidate: CompanionIncomingSignalPolicy.Candidate, allowed: () -> Boolean): CompanionIncomingAnalysis? =
         withContext(Dispatchers.IO) {
             runCatching {
-                GuardianCaptureStore(context.applicationContext).companionIncomingAnalysis(
+                GuardianCaptureStore(context.applicationContext).companionIncomingProactiveAnalysis(
                     candidate.sourceId(), GuardianCapture.retention(context), guardianInboxClock(context),
-                    incomingUnreadOnly = true,
                 ) { slot.current(lease) && allowed() }
             }.getOrNull()
         }
@@ -123,6 +123,13 @@ internal object CompanionIncomingSignal {
             val status = if (raw == CompanionIncomingAnalysis.PENDING &&
                 slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted())) CompanionIncomingAnalysis.UNAVAILABLE
                 else raw ?: continue
+            // Exact owner feedback may retire the proactive warning only. The saved
+            // assessment and protection remain intact; NONE is never a safe result.
+            if (status == CompanionIncomingAnalysis.NONE) {
+                slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
+                if (activeCard != null) return CompanionIncomingAnalysis.NONE
+                continue
+            }
             // Ordinary saved lower-concern text stays quiet. A reminder must independently
             // pass exact source and saved practical-intent checks; failure is not proof of absence.
             if (status == CompanionIncomingAnalysis.LOWER) {
@@ -194,6 +201,27 @@ internal object CompanionIncomingSignal {
             else handoff.issue(candidate.sourceId(),SystemClock.elapsedRealtime())
         }
     }
+
+    /** Separate warning-only handoff, never interchangeable with an ordinary review
+     * or reminder token. It cannot itself start a session. */
+    suspend fun sanctuaryReviewToken(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): String? {
+        fun admitted() = visible() && allowed(context)
+        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return null
+        if (analysis(context,lease,candidate,::admitted)?.warning != true) return null
+        val retained = eligible(context,lease,candidate)
+        return synchronized(this) {
+            if (!slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)) null
+            else sanctuaryHandoff.issue(candidate.sourceId(),SystemClock.elapsedRealtime())
+        }
+    }
+
+    fun claimSanctuaryReview(context: Context, token: String?, authorized: Boolean): String? {
+        if (token == null) return null
+        return sanctuaryHandoff.claim(token,SystemClock.elapsedRealtime(),authorized && allowed(context))
+    }
+
+    fun discardSanctuaryReview(token: String?) { if (token != null) sanctuaryHandoff.discard(token) }
 
     /** Must be called in an authenticated private reader, not by the floating UI. */
     fun claimReview(context: Context, token: String?, authorized: Boolean): String? {

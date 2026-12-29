@@ -581,7 +581,7 @@ private fun LauncherRuntime(
             if (!state.dockOptions.locked || next.dock == layout.dock) actions.save(state.withLayout(wide, next))
         }
         fun openHomeEditor() {
-            if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
+            if (!state.homeOptions.layoutLocked && !launcherProtected) surface = LauncherSurface.EDIT
         }
 
         val companionPanelMaxHeight = (maxHeight * .67f).coerceIn(156.dp, 500.dp)
@@ -1056,7 +1056,8 @@ private fun LauncherRuntime(
                     LauncherLayoutEditor(
                         state, editable, targetInner, active, apps.filter { canDisplay(it.component) }, decisions,
                         onEdit = { updated ->
-                            if (!state.dockOptions.locked || updated.dock == editable.dock) {
+                            if (!launcherProtected && !state.homeOptions.layoutLocked &&
+                                (!state.dockOptions.locked || updated.dock == editable.dock)) {
                                 actions.save(state.withLayout(targetInner, updated))
                             }
                         },
@@ -1068,6 +1069,7 @@ private fun LauncherRuntime(
                         onThemes = if (showSystems && NovaSystemId.THEMES in availableSystems) {
                             { openSystems(NovaSystemId.THEMES); Unit }
                         } else null,
+                        onSettings = { launcherSettingsCategory = null; surface = LauncherSurface.SETTINGS },
                     )
                 }
             }
@@ -1417,8 +1419,13 @@ internal fun LauncherHome(
                     val index = page - firstHome
                     val activePage = pager.settledPage == page
                     var homeMenu by remember(index) { mutableStateOf(false) }
-                    val canEditHome = !state.homeOptions.layoutLocked
-                    val canAddWidget = canEditHome && !protectedBySanctuary
+                    val canEditHome = !state.homeOptions.layoutLocked && !protectedBySanctuary
+                    val canAddWidget = canEditHome
+                    val openBackgroundEditor by rememberUpdatedState<() -> Unit>({
+                        if (activePage && !normalControlsPaused) {
+                            if (canEditHome) editLayout() else homeMenu = true
+                        }
+                    })
                     val widgetsForPage: () -> Unit = {
                         val inner = wide && state.separateDisplays
                         actions.addWidgetAt?.invoke(inner, index) ?: actions.addWidget(inner)
@@ -1526,18 +1533,18 @@ internal fun LauncherHome(
                                                 renderStack = { stackWidgets ->
                                                     LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it) }
                                                 },
-                                                onEdit = { homeMenu = true },
+                                                onEdit = { openBackgroundEditor() },
                                             )
                                         } else Box {
                                             LauncherSpatialPage(
                                                 index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                                 gestures.takeIf { activePage }, onItem, onFolder,
-                                                renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
+                                                renderWidget = {}, renderStack = {}, onEdit = { openBackgroundEditor() },
                                                 rowHeight = fittedCellHeight,
                                             )
                                             LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
                                                 { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
-                                                onMenu = { homeMenu = true }, editable = canEditHome)
+                                                onMenu = { openBackgroundEditor() }, editable = canEditHome)
                                         }
                                         if (items.isEmpty() && widgets.isEmpty()) return@Column
                                         Box(
@@ -1546,7 +1553,7 @@ internal fun LauncherHome(
                                                 .pointerInput(Unit) {
                                                     detectTapGestures(
                                                         onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) openWorkspace() },
-                                                        onLongPress = { homeMenu = true },
+                                                        onLongPress = { openBackgroundEditor() },
                                                     )
                                                 }
                                                 .pointerInput(Unit) {
