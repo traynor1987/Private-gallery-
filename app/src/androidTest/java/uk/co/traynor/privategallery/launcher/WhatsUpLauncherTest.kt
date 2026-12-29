@@ -1531,11 +1531,17 @@ class WhatsUpLauncherTest {
                     compose.onNodeWithText("Analyse with Nova").performScrollTo().performClick()
 
                     fun review() {
+                        // A follow-up re-reads the authenticated excerpt on Dispatchers.IO.
+                        // Compose idle alone does not imply that the encrypted read finished.
+                        // Wait for the actual review sheet, then require a fresh exact-preview
+                        // confirmation exactly as for the initial review.
+                        waitFor("Review on this device")
                         val approve = compose.onNodeWithText("Review on this device")
                         approve.performScrollTo().assertIsDisplayed()
                         compose.onNodeWithTag("whats-up-nova-approve").assertIsNotEnabled()
-                compose.onNodeWithTag("whats-up-nova-preview-expand").performScrollTo().performClick()
-                compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
+                        compose.onNodeWithTag("whats-up-nova-payload").assertDoesNotExist()
+                        compose.onNodeWithTag("whats-up-nova-preview-expand").performScrollTo().performClick()
+                        compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                         compose.onNodeWithText("Send to Nova").assertDoesNotExist()
                         approve.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
                     }

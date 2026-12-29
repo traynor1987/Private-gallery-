@@ -156,6 +156,9 @@ internal fun NovaLauncherScreen(
     novaSystems: LauncherNovaSystemsActions? = null,
     updateWelcome: NovaInstalledUpdate? = null,
     acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean = { false },
+    statusMode: LauncherStatusMode = if (showNotificationBar) LauncherStatusMode.ONE_UI else LauncherStatusMode.HIDDEN,
+    onStatusModeChange: ((LauncherStatusMode) -> Unit)? = null,
+    onRequestHomeSignalAccess: (() -> Unit)? = null,
 ) {
     LauncherStudioTheme(state.appearance) {
         if (!state.configured) {
@@ -166,7 +169,7 @@ internal fun NovaLauncherScreen(
             LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
                 launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
                 showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems,
-                updateWelcome, acknowledgeUpdateWelcome)
+                updateWelcome, acknowledgeUpdateWelcome, statusMode, onStatusModeChange, onRequestHomeSignalAccess)
         }
     }
 }
@@ -222,6 +225,9 @@ private fun LauncherRuntime(
     novaSystems: LauncherNovaSystemsActions?,
     updateWelcome: NovaInstalledUpdate?,
     acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean,
+    statusMode: LauncherStatusMode,
+    onStatusModeChange: ((LauncherStatusMode) -> Unit)?,
+    onRequestHomeSignalAccess: (() -> Unit)?,
 ) {
     val intelligenceConversation = remember(homeGeneration, launcherProtected) { IntelligenceConversation() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -539,8 +545,12 @@ private fun LauncherRuntime(
             if (!canArmLens || !homeVisible) retireLens()
         }
         val reportHomeVisibility by rememberUpdatedState(onHomeSurfaceVisible)
-        DisposableEffect(homeVisible) {
-            reportHomeVisibility(homeVisible)
+        val integratedStatus = statusMode == LauncherStatusMode.NOVAOS && !launcherProtected &&
+            sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL
+        val statusBarHideEligible = launcherHomeStatusBarOverride(statusMode, homeVisible,
+            state.homeOptions.showHeading && currentPage == layout.startPage, integratedStatus)
+        DisposableEffect(statusBarHideEligible) {
+            reportHomeVisibility(statusBarHideEligible)
             onDispose { reportHomeVisibility(false) }
         }
         val libraryQuery = if (isInner) innerLibraryQuery else coverLibraryQuery
@@ -571,7 +581,7 @@ private fun LauncherRuntime(
             if (!state.dockOptions.locked || next.dock == layout.dock) actions.save(state.withLayout(wide, next))
         }
         fun openHomeEditor() {
-            if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
+            if (!state.homeOptions.layoutLocked && !launcherProtected) surface = LauncherSurface.EDIT
         }
 
         val companionPanelMaxHeight = (maxHeight * .67f).coerceIn(156.dp, 500.dp)
@@ -724,6 +734,7 @@ private fun LauncherRuntime(
         val notificationBadges = rememberLauncherNotificationBadges(badgeSurface)
         val capturedUnreadMode = LauncherCapturedUnreadBadgePreference.observe(LocalContext.current)
         CompositionLocalProvider(LocalNotificationSwipe provides openNotifications,
+            LocalIntegratedHomeStatus provides (integratedStatus && homeVisible),
             LocalLauncherUnreadCounts provides unreadCounts,
             LocalLauncherNotificationBadges provides notificationBadges,
             LocalLauncherCapturedUnreadMode provides capturedUnreadMode) {
@@ -989,6 +1000,9 @@ private fun LauncherRuntime(
                         defaultHomeUi = defaultHomeUi,
                         showNotificationBar = showNotificationBar,
                         onNotificationBarChange = onNotificationBarChange,
+                        statusMode = statusMode,
+                        onStatusModeChange = onStatusModeChange,
+                        onRequestHomeSignalAccess = onRequestHomeSignalAccess.takeIf { integratedStatus },
                         onNovaSystems = if (showSystems) ({ openSystems(null); Unit }) else null,
                         onPermissions = if (showSystems) ({ openSystems(NovaSystemId.ACCESS); Unit }) else null,
                         lensZoom = lensZoom,
@@ -1042,7 +1056,8 @@ private fun LauncherRuntime(
                     LauncherLayoutEditor(
                         state, editable, targetInner, active, apps.filter { canDisplay(it.component) }, decisions,
                         onEdit = { updated ->
-                            if (!state.dockOptions.locked || updated.dock == editable.dock) {
+                            if (!launcherProtected && !state.homeOptions.layoutLocked &&
+                                (!state.dockOptions.locked || updated.dock == editable.dock)) {
                                 actions.save(state.withLayout(targetInner, updated))
                             }
                         },
@@ -1054,6 +1069,7 @@ private fun LauncherRuntime(
                         onThemes = if (showSystems && NovaSystemId.THEMES in availableSystems) {
                             { openSystems(NovaSystemId.THEMES); Unit }
                         } else null,
+                        onSettings = { launcherSettingsCategory = null; surface = LauncherSurface.SETTINGS },
                     )
                 }
             }
@@ -1403,8 +1419,13 @@ internal fun LauncherHome(
                     val index = page - firstHome
                     val activePage = pager.settledPage == page
                     var homeMenu by remember(index) { mutableStateOf(false) }
-                    val canEditHome = !state.homeOptions.layoutLocked
-                    val canAddWidget = canEditHome && !protectedBySanctuary
+                    val canEditHome = !state.homeOptions.layoutLocked && !protectedBySanctuary
+                    val canAddWidget = canEditHome
+                    val openBackgroundEditor by rememberUpdatedState<() -> Unit>({
+                        if (activePage && !normalControlsPaused) {
+                            if (canEditHome) editLayout() else homeMenu = true
+                        }
+                    })
                     val widgetsForPage: () -> Unit = {
                         val inner = wide && state.separateDisplays
                         actions.addWidgetAt?.invoke(inner, index) ?: actions.addWidget(inner)
@@ -1512,18 +1533,18 @@ internal fun LauncherHome(
                                                 renderStack = { stackWidgets ->
                                                     LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it) }
                                                 },
-                                                onEdit = { homeMenu = true },
+                                                onEdit = { openBackgroundEditor() },
                                             )
                                         } else Box {
                                             LauncherSpatialPage(
                                                 index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                                 gestures.takeIf { activePage }, onItem, onFolder,
-                                                renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
+                                                renderWidget = {}, renderStack = {}, onEdit = { openBackgroundEditor() },
                                                 rowHeight = fittedCellHeight,
                                             )
                                             LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
                                                 { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
-                                                onMenu = { homeMenu = true }, editable = canEditHome)
+                                                onMenu = { openBackgroundEditor() }, editable = canEditHome)
                                         }
                                         if (items.isEmpty() && widgets.isEmpty()) return@Column
                                         Box(
@@ -1532,7 +1553,7 @@ internal fun LauncherHome(
                                                 .pointerInput(Unit) {
                                                     detectTapGestures(
                                                         onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) openWorkspace() },
-                                                        onLongPress = { homeMenu = true },
+                                                        onLongPress = { openBackgroundEditor() },
                                                     )
                                                 }
                                                 .pointerInput(Unit) {

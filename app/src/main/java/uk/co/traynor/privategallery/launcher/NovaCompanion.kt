@@ -85,7 +85,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
 import uk.co.traynor.privategallery.core.companion.CompanionChat
+import uk.co.traynor.privategallery.core.companion.CompanionCloudConsentPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionLocalData
+import uk.co.traynor.privategallery.core.companion.CompanionMenuSection
 import uk.co.traynor.privategallery.core.companion.CompanionVoiceInput
 import uk.co.traynor.privategallery.core.companion.companionChatAuthority
 import uk.co.traynor.privategallery.home2.openCompanionScheduledReminder
@@ -95,7 +99,8 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
-private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: CompanionIncomingAnalysis = CompanionIncomingAnalysis.NONE) {
+private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: CompanionIncomingAnalysis = CompanionIncomingAnalysis.NONE,
+    practicalReady: Boolean = false) {
     Canvas(modifier.testTag("nova-companion-character")) {
         val r = size.minDimension / 2f
         val dark = Color(0xFF102642)
@@ -117,6 +122,12 @@ private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: Com
             size = Size(r * .50f, r * .26f), style = Stroke(r * .045f, cap = StrokeCap.Round))
         drawCircle(light.copy(alpha = .75f), radius = r * .065f,
             center = Offset(center.x - r * .48f, center.y - r * .57f))
+        // A small teal marker indicates a private practical suggestion, not severity.
+        if (attention.practicalReady(practicalReady)) {
+            val badge = Offset(center.x + r * .69f, center.y - r * .69f)
+            drawCircle(dark, r * .23f, badge)
+            drawCircle(Color(0xFF72E0CC), r * .16f, badge)
+        }
     }
 }
 
@@ -230,6 +241,7 @@ internal fun NovaCompanion(
     // The Home gate removes this composition on protection, mode, or lifecycle loss.
     // Window focus can be lost while the orb remains; the volatile dialogue must not survive it.
     LaunchedEffect(window.isWindowFocused) {
+        var lastRestore=0L
         while (attached) {
             if (!mayChat() || !companionChatAuthority(context)) {
                 minimizedDialogue = emptyList()
@@ -237,6 +249,14 @@ internal fun NovaCompanion(
             } else if (minimizedDialogue.isNotEmpty() && !companionChatAuthority(context)) {
                 // No controller (or conversation-memory read) is started while minimized.
                 minimizedDialogue = emptyList()
+            }
+            val now=android.os.SystemClock.elapsedRealtime()
+            // The live focused Home surface is the only automatic process restart
+            // admission for an existing explicitly reviewed device-only Always-on grant.
+            if(mayChat()&&companionChatAuthority(context)&&now-lastRestore>=5_000L){
+                lastRestore=now
+                if(!CompanionOutsideService.active.value&&CompanionOutsideService.alwaysGrant(context)!=null)
+                    CompanionOutsideService.resumeAlwaysFromHome(context)
             }
             delay(250)
         }
@@ -259,9 +279,12 @@ internal fun NovaCompanion(
                     reminderAvailable = false
                 } else {
                     if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
-                    signal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
-                    val nextReminder = expanded && signal == CompanionIncomingAnalysis.LOWER &&
+                    val nextSignal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
+                    val nextReminder = nextSignal == CompanionIncomingAnalysis.LOWER &&
                         CompanionIncomingSignal.reminderAvailable(context, lease, ::visibleSignalSurface)
+                    // Both collapsed and expanded hosts may show the same data-free marker.
+                    // Publish only after the exact practical suggestion has been revalidated.
+                    signal = nextSignal
                     reminderAvailable = nextReminder
                 }
                 delay(500)
@@ -272,20 +295,36 @@ internal fun NovaCompanion(
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
     val signalShown = incoming.visible() && incoming != CompanionIncomingAnalysis.LOWER
-    val showReminder = incoming == CompanionIncomingAnalysis.LOWER && reminderAvailable
+    val showReminder = incoming.practicalReady(reminderAvailable)
     val signalWarning = incoming.warning
-    fun reviewSignal() {
+    fun reviewSignal(practical: Boolean = false) {
         val expected = lease
         signalScope.launch {
+            if (practical && !CompanionIncomingSignal.reminderAvailable(context, expected, ::visibleSignalSurface)) return@launch
             val token = CompanionIncomingSignal.reviewToken(context, expected, ::visibleSignalSurface)
             signal = CompanionIncomingAnalysis.NONE
             if (token != null) {
-                val launched = visibleSignalSurface() && runCatching { liveSignalReview?.invoke(token) == true }.getOrDefault(false)
+                val launched = visibleSignalSurface() && runCatching {
+                    if (practical) uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(context, token, ::visibleSignalSurface)
+                    else liveSignalReview?.invoke(token) == true
+                }.getOrDefault(false)
                 if (launched) collapse() else CompanionIncomingSignal.discardReview(token)
             }
         }
     }
-    fun dismissReminder() {
+    fun reviewSanctuary() {
+        val expected = lease
+        signalScope.launch {
+            val token = CompanionIncomingSignal.sanctuaryReviewToken(context, expected, ::visibleSignalSurface)
+            if (token != null) {
+                val launched = visibleSignalSurface() && runCatching {
+                    uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(context, token, ::visibleSignalSurface)
+                }.getOrDefault(false)
+                if (launched) collapse() else CompanionIncomingSignal.discardSanctuaryReview(token)
+            }
+        }
+    }
+    fun dismissSignal() {
         val expected = lease
         signalScope.launch {
             if (CompanionIncomingSignal.dismiss(context, expected, ::visibleSignalSurface)) {
@@ -311,7 +350,7 @@ internal fun NovaCompanion(
                 tonalElevation = 4.dp, shadowElevation = 12.dp) {
                 Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(40.dp), attention = incoming)
+                        NovaCompanionCharacter(Modifier.size(40.dp), attention = incoming, practicalReady = showReminder)
                         Spacer(Modifier.size(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
@@ -361,8 +400,12 @@ internal fun NovaCompanion(
                                             else -> "No verified AI result is available. You can choose local review."
                                         }, style = MaterialTheme.typography.bodyMedium)
                                         if (incoming.reviewable) Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review privately") }
-                                            TextButton(onClick = ::minimize) { Text("Not now") }
+                                            Button(onClick = { reviewSignal() }, modifier = Modifier.weight(1f)) { Text("Review privately") }
+                                            TextButton(onClick = ::dismissSignal) { Text("Dismiss") }
+                                        }
+                                        if (signalWarning) OutlinedButton(onClick = ::reviewSanctuary,
+                                            modifier = Modifier.fillMaxWidth().testTag("companion-review-sanctuary")) {
+                                            Text("Start Sanctuary…")
                                         }
                                     }
                                 }
@@ -374,13 +417,13 @@ internal fun NovaCompanion(
                                     Text("A completed AI assessment suggests a practical request. Unlock to review the exact request, edit the reminder and confirm it.",
                                         style = MaterialTheme.typography.bodySmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review reminder") }
-                                        TextButton(onClick = ::dismissReminder) { Text("Dismiss") }
+                                        Button(onClick = { reviewSignal(practical = true) }, modifier = Modifier.weight(1f)) { Text("Review reminder") }
+                                        TextButton(onClick = ::dismissSignal) { Text("Dismiss") }
                                     }
                                 }
                             }
                         },
-                        extraMenu = {
+                        toolsMenu = {
                             if (onMessageAssistant != null && !signalShown) {
                                 OutlinedButton(enabled = attached && canNavigate(CompanionPolicy.Destination.MESSAGES),
                                     onClick = {
@@ -405,6 +448,9 @@ internal fun NovaCompanion(
                             destinations.forEach { (label, destination) ->
                                 TextButton(onClick = { navigate(destination) }, enabled = canNavigate(destination)) { Text(label) }
                             }
+                            if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
+                        },
+                        floatingMenu = {
                             if (liveSignalReview != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -426,7 +472,6 @@ internal fun NovaCompanion(
                                         }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
                                 }
                             }
-                            if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
                             if (onMoveSide != null) TextButton(onClick = onMoveSide) { Text("Move to other side") }
                         },
                         modifier = Modifier.weight(1f),
@@ -456,7 +501,7 @@ internal fun NovaCompanion(
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
-                    contentDescription = if (expanded) "Close Nova Companion" else if (incoming == CompanionIncomingAnalysis.HARMFUL) "Open Nova Companion, potentially harmful message" else if (signalWarning) "Open Nova Companion, caution" else "Open Nova Companion"
+                    contentDescription = if (expanded) "Close Nova Companion" else if (incoming == CompanionIncomingAnalysis.HARMFUL) "Open Nova Companion, potentially harmful message" else if (signalWarning) "Open Nova Companion, caution" else if (showReminder) "Open Nova Companion, possible reminder" else "Open Nova Companion"
                     if (onMoveSide != null) customActions = listOf(
                         CustomAccessibilityAction("Move Companion to other side") {
                             val move = latestMoveSide
@@ -469,7 +514,7 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming)
+            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming, practicalReady = showReminder)
         }
     }
 }
@@ -499,7 +544,8 @@ private fun FloatingCompanionConversation(
     menuOpen: Boolean,
     closeMenu: () -> Unit,
     contextualOffers: @Composable () -> Unit,
-    extraMenu: @Composable () -> Unit,
+    toolsMenu: @Composable () -> Unit,
+    floatingMenu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -537,7 +583,17 @@ private fun FloatingCompanionConversation(
     }
     val historyScroll = rememberScrollState()
     val menuScroll = rememberScrollState()
-    LaunchedEffect(state.exchanges.size, state.review, state.busy, state.reminder, menuOpen) {
+    var menuSection by remember { mutableStateOf(CompanionMenuSection.ROOT) }
+    LaunchedEffect(menuOpen) {
+        menuSection = CompanionMenuSection.ROOT
+        if (menuOpen) chat.refreshCloudConsent()
+    }
+    LaunchedEffect(menuSection) { menuScroll.scrollTo(0) }
+    BackHandler(menuOpen) {
+        if (menuSection == CompanionMenuSection.ROOT) closeMenu()
+        else menuSection = CompanionMenuSection.ROOT
+    }
+    LaunchedEffect(state.exchanges.size, state.localResult, state.review, state.busy, state.reminder, menuOpen) {
         if (!menuOpen) historyScroll.scrollTo(historyScroll.maxValue)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -551,33 +607,93 @@ private fun FloatingCompanionConversation(
             if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
             if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
             if (menuOpen) {
-                Text(chat.providerTitle(), style = MaterialTheme.typography.titleSmall)
-                Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
-                TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
-                    onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) { Text("Check connection") }
-                if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
-                    if (state.exchanges.isNotEmpty()) TextButton(onClick = { chat.newChat(); closeMenu() }) { Text("New chat") }
-                    if (state.memoryId == null) {
-                        Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Primary. Backup requires separate opt-in.", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
-                        if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
-                    } else {
-                        Text("Memory on · up to 32 exchanges; up to 8 earlier exchanges used as permitted AI context", style = MaterialTheme.typography.labelSmall)
-                        TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
+                if (menuSection != CompanionMenuSection.ROOT) {
+                    TextButton(onClick = { menuSection = CompanionMenuSection.ROOT },
+                        modifier = Modifier.testTag("companion-menu-back")) { Text("‹  Companion options") }
+                    Text(menuSection.label, style = MaterialTheme.typography.titleMedium)
+                }
+                when (menuSection) {
+                    CompanionMenuSection.ROOT -> {
+                        if (state.exchanges.isNotEmpty() || state.localResult != null)
+                            TextButton(enabled = canEnter(), onClick = { chat.newChat(); closeMenu() }) {
+                                Text("New chat")
+                            }
+                        listOf(CompanionMenuSection.PERMISSIONS, CompanionMenuSection.AI_MEMORY,
+                            CompanionMenuSection.FLOATING, CompanionMenuSection.TOOLS).forEach { section ->
+                            TextButton(enabled = chat.active(), onClick = { menuSection = section },
+                                modifier = Modifier.fillMaxWidth().testTag("companion-menu-${section.name.lowercase()}")) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(section.glyph, modifier = Modifier.padding(end = 12.dp),
+                                        color = MaterialTheme.colorScheme.primary)
+                                    Text(section.label, modifier = Modifier.weight(1f))
+                                    Text("›")
+                                }
+                            }
+                        }
+                    }
+                    CompanionMenuSection.PERMISSIONS -> {
+                        Text("Local data access · never sent to AI", style = MaterialTheme.typography.titleSmall)
+                        CompanionLocalData.Access.entries.forEach { access ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(access.label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Switch(checked = chat.localAccessEnabled(access), enabled = canEnter(),
+                                    onCheckedChange = { chat.setLocalAccess(access, it) })
+                            }
+                        }
+                    }
+                    CompanionMenuSection.AI_MEMORY -> {
+                        Text(chat.providerTitle(), style = MaterialTheme.typography.titleSmall)
+                        Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("companion-connection-status"))
+                        TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
+                            onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) {
+                            Text("Check connection")
+                        }
+                        Text("Cloud chat consent", style = MaterialTheme.typography.titleSmall)
+                        Text(state.cloudConsentStatus?.label ?: "Consent status unavailable", style = MaterialTheme.typography.bodySmall)
+                        Text("Separate from automatic and historical message analysis. Every cloud send still requires exact payload confirmation.",
+                            style = MaterialTheme.typography.labelSmall)
+                        state.cloudConsentNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (!state.busy && state.review == null &&
+                            state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
+                            TextButton(enabled = chat.active(), onClick = { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }) {
+                                Text("Ask every time")
+                            }
+                        TextButton(enabled = chat.active(), onClick = { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }) {
+                            Text("Revoke cloud consent")
+                        }
+                        if (canEnter()) {
+                            if (state.memoryId == null) {
+                                Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Primary. Backup requires separate opt-in.",
+                                    style = MaterialTheme.typography.labelSmall)
+                                TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
+                                if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
+                            } else {
+                                Text("Memory on · up to 32 exchanges; up to 8 earlier exchanges used as permitted AI context",
+                                    style = MaterialTheme.typography.labelSmall)
+                                TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
+                            }
+                        }
+                    }
+                    CompanionMenuSection.FLOATING -> floatingMenu()
+                    CompanionMenuSection.TOOLS -> {
+                        if (state.reminder == null) TextButton(enabled = canEnter(),
+                            onClick = { chat.newReminder(); closeMenu() },
+                            modifier = Modifier.testTag("companion-create-reminder")) {
+                            Text("Create reminder here")
+                        }
+                        toolsMenu()
                     }
                 }
-                if (state.reminder == null) TextButton(enabled = canEnter(), onClick = { chat.newReminder(); closeMenu() },
-                    modifier = Modifier.testTag("companion-create-reminder")) { Text("Create reminder here") }
-                extraMenu()
             } else {
-                if (state.exchanges.isEmpty() && !anotherPanel) Row(verticalAlignment = Alignment.Top) {
+                if (state.exchanges.isEmpty() && state.localResult == null && !anotherPanel) Row(verticalAlignment = Alignment.Top) {
                     NovaCompanionCharacter(Modifier.size(28.dp))
                     Spacer(Modifier.size(8.dp))
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                         Text("How can I help?", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                state.exchanges.forEach { exchange ->
+                (state.exchanges + listOfNotNull(chat.visibleLocalResult())).forEach { exchange ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(.82f)) {
@@ -593,6 +709,8 @@ private fun FloatingCompanionConversation(
                         }
                     }
                 }
+                if (state.localPrimaryIntent != null && chat.visibleLocalResult() != null)
+                    TextButton(onClick = { if (chat.openLocalPrimary()) onTransferred() }) { Text("Review in authenticated Primary") }
                 contextualOffers()
                 state.reminder?.let { draft ->
                     CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
@@ -608,11 +726,17 @@ private fun FloatingCompanionConversation(
                     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(12.dp)) {
                             Text("Send this exact text to ${review.choice.provider.dataRecipients}? Paid limits apply.")
+                            Text("Cloud chat: ${review.consentStatus.label}. Local records stay on this device.", style = MaterialTheme.typography.bodySmall)
                             Text(review.payload)
                             Row {
                                 Button(onClick = { chat.approve(review) }) { Text("Confirm send") }
                                 TextButton(onClick = chat::cancelReview) { Text("Cancel send") }
                             }
+                            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
+                                TextButton(onClick = { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }) { Text("Allow for one hour & send") }
+                            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
+                                TextButton(onClick = { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }) { Text("Always allow & send") }
+                            Text("Confirm send allows this request once if no recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

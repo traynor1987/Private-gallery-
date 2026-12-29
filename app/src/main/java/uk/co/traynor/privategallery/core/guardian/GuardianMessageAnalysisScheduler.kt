@@ -123,6 +123,10 @@ internal object GuardianMessageAnalysisScheduler {
             when (outcome) {
                 ScopedMessageDispatchOutcome.SAVED, ScopedMessageDispatchOutcome.UNCONFIRMED -> {
                     if (!store.retireDeferredIncomingMessageAnalysis(scope, choice, candidate, ::authorized)) return
+                    // Only an exact successful incoming dispatch may offer verified evidence.
+                    // The adaptive lane reads settled metadata and cannot enqueue additional work.
+                    if (outcome == ScopedMessageDispatchOutcome.SAVED)
+                        runCatching { store.considerAiVerifiedSanctuary(scope, choice, candidate, days, ::authorized) }
                     consecutiveUnconfirmed = if (outcome == ScopedMessageDispatchOutcome.SAVED) 0 else consecutiveUnconfirmed + 1
                     if (result.pauseForProvider || consecutiveUnconfirmed >= 2) return
                 }
@@ -145,3 +149,4 @@ internal object GuardianMessageAnalysisScheduler {
         if (authorized()) requested.set(true)
     }
 }
+

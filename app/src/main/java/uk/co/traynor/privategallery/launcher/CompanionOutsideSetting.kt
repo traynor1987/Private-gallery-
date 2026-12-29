@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
+import uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant
 import uk.co.traynor.privategallery.core.companion.CompanionOutsidePolicy
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 
@@ -72,7 +73,13 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
     val context=LocalContext.current
     val active by CompanionOutsideService.active.collectAsState()
     val session by CompanionOutsideService.session.collectAsState()
+    val storageFailure by CompanionOutsideService.alwaysFailure.collectAsState()
     var remaining by remember{mutableIntStateOf(0)}
+    var grantRefresh by remember{mutableIntStateOf(0)}
+    val savedGrant=remember(context,active,session,enabled,grantRefresh,storageFailure){
+        CompanionOutsideService.alwaysGrant(context)
+    }
+    var expandUnavailable by remember{mutableStateOf(false)}
     var minutes by remember(enabled){mutableIntStateOf(60)}
     var selected by remember(enabled){mutableStateOf(emptySet<String>())}
     var catalogueQuery by remember{mutableStateOf("")}
@@ -86,6 +93,7 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
     var ready by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     var reviewed by remember{mutableStateOf<CompanionOutsidePolicy.StartSelection?>(null)}
+    var reviewedSigners by remember { mutableStateOf<Map<String,String>?>(null) }
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var attached by remember{mutableStateOf(true)}
     DisposableEffect(lifecycle){
@@ -97,7 +105,7 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
         lifecycle.addObserver(observer)
         onDispose{attached=false;reviewed=null;lifecycle.removeObserver(observer)}
     }
-    fun canReviewNow()=attached&&enabled&&available&&ready&&!active&&
+    fun canReviewNow()=attached&&enabled&&available&&ready&&!active&&savedGrant==null&&storageFailure==null&&
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&CompanionOutsideService.available(context)&&
         CompanionOutsidePolicy.validApps(selected)&&selected.all{appStatuses.containsKey(it)&&appStatuses[it]==null}
     // Recheck the exact chosen packages at the explicit Review/Confirm clicks,
@@ -130,29 +138,61 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
     }
     LaunchedEffect(session){
         val current=session
-        while(current!=null){
+        while(current!=null&&!current.alwaysOn){
             remaining=CompanionOutsidePolicy.remainingMinutes(current.expires,SystemClock.elapsedRealtime())
             if(remaining==0)break
             delay(1_000)
         }
-        if(current==null)remaining=0
+        if(current==null||current.alwaysOn)remaining=0
     }
-    if(!enabled&&!active)return
+    if(!enabled&&!active&&savedGrant==null&&storageFailure==null)return
     Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text("Floating Companion outside Home",style=MaterialTheme.typography.titleMedium)
-        Text("Choose installed, supported apps for a temporary 15, 30 or 60 minute session. Uses Android usage access to identify the foreground package, never reads the screen. Stops at lock, Sanctuary, Driving/Desktop Mode, permission loss or expiry.",style=MaterialTheme.typography.bodySmall)
+        Text("Choose supported apps and a timed or Always on session. Uses Android usage access only to identify the foreground package, never reads the screen. Hidden on lock and protected screens.",style=MaterialTheme.typography.bodySmall)
+        storageFailure?.let { message ->
+            Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall,
+                modifier=Modifier.testTag("companion-always-storage-failure"))
+            OutlinedButton(onClick={
+                failed=!CompanionOutsideService.stop(context);grantRefresh++
+            }){Text("Retry revocation")}
+            TextButton(onClick={SanctuaryGuardian.openOverlaySettings(context)}){Text("Android overlay access")}
+        }
         if(active){
             val current=session
-            Text(if(current?.paused==true)"Outside-app session paused" else "Outside-app session running")
-            if(current!=null&&remaining>0){
-                Text("About $remaining minute(s) remaining")
-                OutlinedButton(enabled=enabled&&available&&ready,onClick={
+            Text(when{
+                current?.suspended==true -> "Outside-app session suspended"
+                current?.paused==true -> "Outside-app session paused"
+                else -> "Outside-app session running"
+            })
+            if(current?.alwaysOn==true)Text("Always on · explicitly enabled")
+            if(current?.suspended==true)Text("Hidden until device and protection checks pass.",style=MaterialTheme.typography.bodySmall)
+            if(current!=null&&(remaining>0||current.alwaysOn)){
+                if(!current.alwaysOn)Text("About $remaining minute(s) remaining")
+                OutlinedButton(enabled=enabled&&available&&ready&&!current.suspended,onClick={
                     failed=!CompanionOutsideService.requestPause(context,current,!current.paused)
                 }){Text(if(current.paused)"Resume floating Companion" else "Pause floating Companion")}
-                if(current.paused)Text("Paused until you resume or the session expires.",style=MaterialTheme.typography.bodySmall)
+                if(current.paused)Text(if(current.alwaysOn)"Paused until you resume." else "Paused until you resume or the session expires.",style=MaterialTheme.typography.bodySmall)
             }
-            OutlinedButton(onClick={CompanionOutsideService.stop(context)}){Text("Stop floating Companion")}
+            OutlinedButton(onClick={
+                failed=!CompanionOutsideService.stop(context);grantRefresh++
+            }){Text(if(current?.alwaysOn==true)"Revoke Always on" else "Stop floating Companion")}
             if(failed)Text("Session changed or unavailable. Check permissions and try again.",color=MaterialTheme.colorScheme.error)
+        }else if(savedGrant!=null){
+            Text("Always on enabled · suspended",style=MaterialTheme.typography.titleSmall)
+            Text(CompanionOutsidePolicy.CATALOGUE.filter{it.packageName() in savedGrant.apps}.joinToString(", "){it.label()})
+            Text("Restores only from eligible Home with all required permissions. No overlay on protected screens.",style=MaterialTheme.typography.bodySmall)
+            if(!ready&&enabled&&available){
+                TextButton(onClick={SanctuaryGuardian.openUsageSettings(context)}){Text("Usage access")}
+                TextButton(onClick={SanctuaryGuardian.openOverlaySettings(context)}){Text("Overlay access")}
+                TextButton(onClick={runCatching{context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))}}){Text("Notification settings")}
+            }
+            OutlinedButton(enabled=enabled&&available&&ready&&lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),onClick={
+                failed=!CompanionOutsideService.resumeAlwaysFromHome(context)
+            }){Text("Resume floating Companion")}
+            OutlinedButton(onClick={
+                failed=!CompanionOutsideService.stop(context);grantRefresh++
+            }){Text("Revoke Always on")}
+            if(failed)Text("Could not complete the change. Check permissions or storage and try again.",color=MaterialTheme.colorScheme.error)
         }else{
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Approved apps · ${selected.size} selected",style=MaterialTheme.typography.titleSmall,
@@ -168,24 +208,36 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
                 val q=catalogueQuery.trim()
                 q.isEmpty()||app.label().contains(q,ignoreCase=true)||app.category().contains(q,ignoreCase=true)
             }
-            if(matching.isEmpty()){
-                Text("No supported apps match your search.",style=MaterialTheme.typography.bodySmall)
-            }else matching.sortedBy{appStatuses[it.packageName()]!=null}.forEach{app->
+            val installed=matching.filter { appStatuses[it.packageName()]==null }
+            val unavailable=matching.filter { appStatuses[it.packageName()]!=null }
+            if(matching.isEmpty())Text("No supported apps match your search.",style=MaterialTheme.typography.bodySmall)
+            installed.forEach{app->
                 val pkg=app.packageName()
-                val reason=appStatuses[pkg]
-                val selectable=enabled&&available&&reason==null
+                val selectable=enabled&&available
                 Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
                     .testTag("companion-app-$pkg")
-                    .toggleable(value=pkg in selected,enabled=selectable,role=Role.Checkbox,onValueChange={yes->
+                    .toggleable(value=pkg in selected,enabled=selectable,role=Role.Switch,onValueChange={yes->
                         if(selectable){
                             selected=if(yes)selected+pkg else selected-pkg
                             reviewed=null
                         }
                     }),verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(checked=pkg in selected,enabled=selectable,onCheckedChange=null)
                     Column(Modifier.weight(1f)){
                         Text(app.label())
-                        Text(reason?:app.category(),style=MaterialTheme.typography.bodySmall,
+                        Text(app.category(),style=MaterialTheme.typography.bodySmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked=pkg in selected,enabled=selectable,onCheckedChange=null)
+                }
+            }
+            if(unavailable.isNotEmpty()){
+                TextButton(onClick={expandUnavailable=!expandUnavailable}){
+                    Text(if(expandUnavailable)"Hide unavailable apps (${unavailable.size})" else "Unavailable apps (${unavailable.size})")
+                }
+                if(expandUnavailable)unavailable.forEach{app->
+                    Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+                        Text(app.label())
+                        Text(appStatuses[app.packageName()] ?: "Unavailable",style=MaterialTheme.typography.bodySmall,
                             color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -199,24 +251,29 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
             }
             var durationOpen by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxWidth()) {
-                NovaCompactRow("Session duration", "$minutes minutes", enabled=enabled&&available,
+                NovaCompactRow("Session duration", companionOutsideDurationLabel(minutes), enabled=enabled&&available,
                     onClick={ durationOpen=true }, trailing={ Icon(Icons.Default.ArrowDropDown,null) })
                 DropdownMenu(expanded=durationOpen&&enabled&&available,onDismissRequest={durationOpen=false}) {
-                    listOf(15,30,60).forEach { duration ->
-                        DropdownMenuItem(text={Text("$duration minutes")},
+                    listOf(15,30,60,CompanionOutsidePolicy.ALWAYS).forEach { duration ->
+                        DropdownMenuItem(text={Text(companionOutsideDurationLabel(duration))},
                             leadingIcon={RadioButton(selected=minutes==duration,onClick=null)},
                             enabled=enabled&&available,
                             onClick={durationOpen=false; if(enabled&&available)minutes=duration})
                     }
                 }
             }
-            OutlinedButton(enabled=ready&&enabled&&available&&CompanionOutsidePolicy.validApps(selected)&&
+            OutlinedButton(enabled=ready&&enabled&&available&&storageFailure==null&&CompanionOutsidePolicy.validApps(selected)&&
                 selected.all{appStatuses[it]==null}&&reviewed==null,onClick={
                 if(canReviewNow()){
-                    if(selectedInstalled())reviewed=CompanionOutsidePolicy.reviewSelection(selected,minutes)
-                    else {failed=true;refreshCatalogue++}
+                    if(selectedInstalled()){
+                        reviewedSigners=if(minutes==CompanionOutsidePolicy.ALWAYS)
+                            CompanionAlwaysGrant.signerSnapshot(context,selected) else null
+                        if(minutes!=CompanionOutsidePolicy.ALWAYS||reviewedSigners!=null)
+                            reviewed=CompanionOutsidePolicy.reviewSelection(selected,minutes)
+                        else {failed=true;refreshCatalogue++}
+                    } else {failed=true;refreshCatalogue++}
                 }
-            },modifier=Modifier.testTag("companion-outside-review-start")){Text("Review floating session · $minutes min")}
+            },modifier=Modifier.testTag("companion-outside-review-start")){Text("Review floating session · ${if(minutes==CompanionOutsidePolicy.ALWAYS)"Always on" else "$minutes min"}")}
             reviewed?.let{review->
                 CompanionOutsideStartReview(review,
                     allowed={reviewed===review&&canReviewNow()&&review.apps()==selected&&review.minutes()==minutes},
@@ -225,8 +282,9 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
                         if(reviewed===review&&canReviewNow()&&review.apps()==selected&&review.minutes()==minutes){
                             reviewed=null
                             if(selectedInstalled()){
-                                failed=!CompanionOutsideService.startReviewed(context,review,selected,minutes)
-                                if(!failed)selected=emptySet()
+                                failed=!CompanionOutsideService.startReviewed(context,review,selected,minutes,reviewedSigners)
+                                reviewedSigners=null
+                                if(!failed){selected=emptySet();grantRefresh++}
                             }else{failed=true;refreshCatalogue++}
                         }
                     })
@@ -235,6 +293,9 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
         }
     }
 }
+
+private fun companionOutsideDurationLabel(minutes:Int)=
+    if(minutes==CompanionOutsidePolicy.ALWAYS) "Always on" else "$minutes minutes"
 
 /** Displays only exact supported catalogue labels and duration; no grant until the owner confirms. */
 @Composable internal fun CompanionOutsideStartReview(
@@ -258,8 +319,10 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Confirm floating session",style=MaterialTheme.typography.titleSmall)
             Text("Apps: $labels",modifier=Modifier.testTag("companion-start-reviewed-apps"))
-            Text("Duration: ${reviewed.minutes()} minutes",modifier=Modifier.testTag("companion-start-reviewed-duration"))
-            Text("Only these selected supported apps. The floating assistant stops at lock, Driving/Desktop Mode, Sanctuary, permission loss or expiry. It does not read the screen or grant a private session. Pausing suspends foreground checks; resuming requires confirmation and never extends the expiry.",style=MaterialTheme.typography.bodySmall)
+            Text("Duration: ${companionOutsideDurationLabel(reviewed.minutes())}",modifier=Modifier.testTag("companion-start-reviewed-duration"))
+            Text(if(reviewed.minutes()==CompanionOutsidePolicy.ALWAYS)
+                "Always on retains approval for only these exact installed app signing identities until you revoke it. A reinstalled app or changed or unavailable signing identity ends approval. It hides and stops foreground checks during lock, Sanctuary, Driving/Desktop Mode or protected screens, and stops on permission loss. If Android ends the service, it can restore from eligible Home. It does not read the screen or grant access to private data or AI."
+            else "Only these selected supported apps. The floating assistant stops at lock, Driving/Desktop Mode, Sanctuary, permission loss or expiry. It does not read the screen or grant a private session. Pausing suspends foreground checks; resuming requires confirmation and never extends the expiry.",style=MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 TextButton(onClick={if(attached&&liveReview===reviewed)liveDismiss()}){Text("Cancel")}
                 OutlinedButton(enabled=attached&&allowed(),
@@ -269,3 +332,4 @@ internal fun companionOutsideAppUnavailableReason(context:Context,pkg:String):St
         }
     }
 }
+

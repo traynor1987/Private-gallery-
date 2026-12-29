@@ -80,6 +80,7 @@ class NovaCompanion107UiTest {
         }
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithTag("companion-menu-floating").performScrollTo().performClick()
         compose.onNodeWithText("Move to other side").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(listOf(true, false, true), swaps)
@@ -128,6 +129,9 @@ class NovaCompanion107UiTest {
         compose.onNodeWithText("How can I help?").assertIsDisplayed()
         compose.onNodeWithTag("companion-chat-send").assertIsDisplayed()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithText("Remember future chats").assertDoesNotExist()
+        compose.onNodeWithText("Notes").assertDoesNotExist()
+        compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("New reminder").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("companion-menu").performClick()
@@ -149,6 +153,7 @@ class NovaCompanion107UiTest {
         fun open() {
             bubble.performClick()
             compose.onNodeWithTag("companion-menu").performClick()
+            compose.onNodeWithTag("companion-menu-ai_memory").performScrollTo().performClick()
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithText("Remember future chats").fetchSemanticsNodes().isNotEmpty()
             }
@@ -225,19 +230,24 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("Open full Ask Nova").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("New reminder").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("Reminders & today").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("Held messages").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("companion-menu").performClick()
+        compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("Review messages").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(false, startSide.value)

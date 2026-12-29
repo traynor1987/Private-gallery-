@@ -10,14 +10,16 @@ internal data class LauncherFolderTileVisual(
     val foreground: Color,
 )
 
-/** Shared by actual Home folder tiles and the live Theme Studio preview. */
+/** Shared by actual Home folder tiles and the live Theme Studio preview.
+ * Full-tile sizing changes bounds, not the owner's chosen folder mask. */
+@Suppress("UNUSED_PARAMETER")
 internal fun launcherFolderTileVisual(
     appearance: LauncherAppearance,
     folder: LauncherFolderAppearance,
     fullTileIcon: Boolean = false,
 ): LauncherFolderTileVisual {
     val corner = when (folder.tileShape) {
-        LauncherFolderTileShape.MATCH_HOME -> if (fullTileIcon) .23f else when (appearance.iconShape) {
+        LauncherFolderTileShape.MATCH_HOME -> when (appearance.iconShape) {
             LauncherIconShape.ROUNDED -> .30f
             LauncherIconShape.CIRCLE -> .50f
             LauncherIconShape.SQUIRCLE -> .41f

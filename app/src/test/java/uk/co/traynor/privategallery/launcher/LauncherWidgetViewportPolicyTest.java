@@ -27,8 +27,40 @@ public class LauncherWidgetViewportPolicyTest {
             eq(Math.max(336, Math.min(516, available)), LauncherWidgetViewportPolicy.hostDimension(available, 320, 120, 500, 4, 4, 16));
         }
     }
+    @Test public void captionCannotSqueezeOrCoverCenteredNativeControls() {
+        // At the preferred 4x1 footprint the full native viewport takes priority.
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 96, 336, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(320, 80, 336, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(260, 96, 336, 96, 24) ? 1 : 0);
+        // Only real unused space may show the supplemental title.
+        eq(1, LauncherWidgetViewportPolicy.topCaptionFits(336, 144, 336, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 143, 336, 96, 24) ? 1 : 0);
+        eq(1, LauncherWidgetViewportPolicy.topCaptionFits(200, 144, 400, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(0, 144, 400, 96, 24) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 144, 336, 96, 0) ? 1 : 0);
+    }
+    @Test public void scaledOddDimensionsKeepRealEdgesWithinTheFootprint() {
+        scale(-.5f, LauncherWidgetViewportPolicy.scaledCenterCorrection(319, 336, .95f));
+        scale(.5f, LauncherWidgetViewportPolicy.scaledCenterCorrection(97, 96, .95f));
+        scale(0f, LauncherWidgetViewportPolicy.scaledCenterCorrection(97, 96, 1f));
+        for (int width = 257; width < 264; width++) for (int height = 71; height < 99; height++) {
+            int childWidth = 336, childHeight = 96;
+            float fit = LauncherWidgetViewportPolicy.fitScale(width, height, childWidth, childHeight);
+            double left = (width - childWidth) / 2 + LauncherWidgetViewportPolicy.scaledCenterCorrection(width, childWidth, fit)
+                    + (1d - fit) * childWidth / 2;
+            double top = (height - childHeight) / 2 + LauncherWidgetViewportPolicy.scaledCenterCorrection(height, childHeight, fit)
+                    + (1d - fit) * childHeight / 2;
+            if (left < -.0001 || top < -.0001 || left + childWidth * (double)fit > width + .0001 ||
+                    top + childHeight * (double)fit > height + .0001) throw new AssertionError("Scaled host clipped");
+            checks++;
+        }
+    }
     public static void main(String[] args) {
         new LauncherWidgetViewportPolicyTest().declaredTargetRetainsProviderInitialViewportButCompactResizeDoesNot();
+        new LauncherWidgetViewportPolicyTest().captionCannotSqueezeOrCoverCenteredNativeControls();
+        new LauncherWidgetViewportPolicyTest().scaledOddDimensionsKeepRealEdgesWithinTheFootprint();
         System.out.println("PASS native widget geometry checks=" + checks);
     }
 }
+
+

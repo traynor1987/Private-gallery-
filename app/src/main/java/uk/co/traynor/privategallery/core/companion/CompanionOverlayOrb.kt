@@ -10,15 +10,18 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
-/** Original Nova artwork, with a severity ring only for a verified saved advisory. */
+/** Original Nova artwork: a verified advisory severity ring and a separate practical marker. */
 internal class CompanionOverlayOrb : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var opacity = 255
     private var attention = CompanionIncomingAnalysis.NONE
+    private var practicalReady = false
 
-    fun attention(status: CompanionIncomingAnalysis) {
-        if (attention == status) return
+    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false) {
+        val practical = status.practicalReady(exactPractical)
+        if (attention == status && practicalReady == practical) return
         attention = status
+        practicalReady = practical
         invalidateSelf()
     }
 
@@ -56,6 +59,16 @@ internal class CompanionOverlayOrb : Drawable() {
         paint.strokeWidth = r * .045f
         canvas.drawArc(RectF(x-r*.25f,y+r*.02f,x+r*.25f,y+r*.28f),18f,144f,false,paint)
         paint.style = Paint.Style.FILL
+        if (practicalReady) {
+            val bx = x + r * .69f
+            val by = y - r * .69f
+            paint.color = dark
+            paint.alpha = opacity
+            canvas.drawCircle(bx, by, r * .23f, paint)
+            paint.color = Color.rgb(114,224,204)
+            paint.alpha = opacity
+            canvas.drawCircle(bx, by, r * .16f, paint)
+        }
     }
 
     override fun setAlpha(alpha: Int) { opacity = alpha.coerceIn(0,255); invalidateSelf() }

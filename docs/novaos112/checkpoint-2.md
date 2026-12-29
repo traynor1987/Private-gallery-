@@ -1,0 +1,5 @@
+# Build 112 checkpoint 2 — source-only verification
+
+Existing checkpoint b566550aa1dc38964792c6407f5a12ae1f6083f9 passed both source-only compiler runs 52412483827 and 52412542209 (JVM, synthetic gateway and protocol suites). No device run yet.
+
+New draft: individual conversation history review with independent hidden-history consent; device-only Always on approved-app grant; explicit AI-verified bounded one-shot launcher-only Self Care activation (no automatic DND or extensions); three Home status modes and actual battery/Wi-Fi/SIM/DND observations. Optional READ_PHONE_STATE is manually requested for SIM status only; no data transmission, no invented values. Manifest delta requires independent security admission and exact-source recertification. Local Java harnesses for the Always-on policy and Adaptive Sanctuary evidence pass; Android integration remains unverified. Existing release/ledger/provider controls and prior Build 111 remain untouched. No signing, publication, paid AI, merge or release admission.

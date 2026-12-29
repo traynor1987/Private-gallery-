@@ -1,0 +1,134 @@
+package uk.co.traynor.privategallery.core.companion
+
+import android.content.Context
+import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
+import uk.co.traynor.privategallery.core.guardian.GuardianCapture
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
+import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
+import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
+
+/** Independent, default-deny local scope. These grants convey no cloud consent or preview authority. */
+internal class CompanionLocalData(private val context: Context, private val active: () -> Boolean) {
+    enum class Access(val label: String) {
+        MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
+        REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
+        HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
+    }
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
+    // Provider preferences contain selections and revision markers, not credentials.
+    private val providerRevisions = app.getSharedPreferences("nova_assistant_provider", Context.MODE_PRIVATE)
+
+    fun enabled(access: Access) = runCatching { prefs.getBoolean(access.name, false) }.getOrDefault(false)
+    fun revision() = prefs.getLong("permission-revision", 0L)
+    fun set(access: Access, enabled: Boolean) {
+        synchronized(permissionLock) {
+            if ((!enabled || active()) && enabled(access) != enabled)
+                prefs.edit().putBoolean(access.name, enabled).putLong("permission-revision", revision() + 1).commit()
+        }
+    }
+    companion object { private val permissionLock = Any() }
+    private fun permitted(access: Access) = active() && enabled(access) &&
+        uk.co.traynor.privategallery.launcher.capturedBadgeDisplayAllowed(app)
+    /** Count replies are ephemeral and invalidated when the underlying protection/data revision changes. */
+    data class Epoch(val permission: Long, val archive: Long, val notifications: Long,
+                     val generation: Int, val paused: Any?, val retainedDays: Int, val localDay: LocalDate,
+                     val guardianAllowed: Boolean, val providerRevisions: Map<String, *>?)
+    fun epoch() = Epoch(revision(), GuardianCaptureStore.archiveChanges.value,
+        GuardianNotificationListener.launcherNotificationChanges.value,
+        GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value,
+        GuardianCapture.retention(app), LocalDate.now(),
+        enabled(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app),
+        if (enabled(Access.GUARDIAN)) providerRevisions.all.toMap() else null)
+
+    private fun captureCount(access: Access, todayOnly: Boolean = false): Int? = runCatching {
+        fun allowed() = permitted(access) && GuardianCapture.isEnabled(app)
+        if (!allowed()) return@runCatching null
+        val store = GuardianCaptureStore(app)
+        val revision = GuardianCaptureStore.archiveChanges.value
+        val generation = GuardianCapture.messageAnalysisCaptureGeneration()
+        val pause = GuardianWhatsUpPause.current(app)
+        val concealed = store.whatsUpConcealedConversations()
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        val rows = store.whatsUpRows(days, now)
+        val zone = ZoneId.systemDefault()
+        val day = Instant.ofEpochMilli(now.wall).atZone(zone).toLocalDate()
+        // Keep the entire archive for identity/repost/paused-thread resolution; only
+        // project read flags. Never change the archive, reveal bodies or count concealed rows.
+        val projection = if (access == Access.HISTORY || todayOnly) {
+            val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            rows.map { row -> row.copy(whatsUpRead =
+                (access != Access.HISTORY && row.whatsUpRead) || (todayOnly && row.time !in start until end)) }
+        } else rows
+        val count = capturedLauncherUnreadCount(projection, concealed) { pause?.blocks(it) == true }
+        count.takeIf { allowed() && revision == GuardianCaptureStore.archiveChanges.value &&
+            generation == GuardianCapture.messageAnalysisCaptureGeneration() && days == GuardianCapture.retention(app) &&
+            pause == GuardianWhatsUpPause.current(app) && concealed == store.whatsUpConcealedConversations() &&
+            (!todayOnly || (zone == ZoneId.systemDefault() && day == LocalDate.now(zone))) }
+    }.getOrNull()
+    private fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
+        // This separate local opt-in does not create a Guardian preview grant. Use
+        // the existing exact, unlocked attention admission and metadata-only projection.
+        fun allowed() = permitted(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app)
+        if (!allowed()) return@runCatching null
+        val store = GuardianCaptureStore(app)
+        val snapshot = epoch()
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        val ids = store.companionNotificationReviewRows(days, now, ::allowed)
+            .asSequence().filter { !it.reviewed && !it.whatsUpRead }.map { it.id }.distinct().take(8).toList()
+        val statuses = ids.map { id ->
+            if (!allowed() || snapshot != epoch()) return@runCatching null
+            store.companionIncomingAnalysis(id, days, now, incomingUnreadOnly = true, allowed = ::allowed)
+        }
+        statuses.takeIf { allowed() && snapshot == epoch() && days == GuardianCapture.retention(app) }
+    }.getOrNull()
+
+    private fun notifications(): Int? = runCatching {
+        fun allowed() = permitted(Access.NOTIFICATIONS) && GuardianNotificationListener.hasConnectedAccess(app)
+        if (!allowed()) return@runCatching null
+        GuardianNotificationListener.launcherNotificationBadges(app, ::allowed)
+            ?.values?.count { !it.guarded() }?.takeIf { allowed() }
+    }.getOrNull()
+
+    fun primaryScopes(intent: CompanionLocalIntent): List<Access> = when (intent) {
+        CompanionLocalIntent.TODAY, CompanionLocalIntent.TOMORROW -> listOf(Access.CALENDAR, Access.TASKS, Access.REMINDERS)
+        CompanionLocalIntent.REMINDERS -> listOf(Access.REMINDERS)
+        CompanionLocalIntent.TASKS -> listOf(Access.TASKS)
+        CompanionLocalIntent.CALENDAR -> listOf(Access.CALENDAR)
+        CompanionLocalIntent.NOTES -> listOf(Access.NOTES)
+        else -> emptyList()
+    }
+    /** Never returns message content, notification metadata or cloud-ready context. */
+    fun answer(intent: CompanionLocalIntent): String {
+        check(active())
+        return when (intent) {
+            CompanionLocalIntent.MESSAGES, CompanionLocalIntent.MESSAGES_TODAY -> if (!enabled(Access.MESSAGES))
+                "What's Up count access is off. You can grant it in Companion options." else {
+                val todayOnly = intent == CompanionLocalIntent.MESSAGES_TODAY
+                CompanionLocalQuery.messages(captureCount(Access.MESSAGES, todayOnly), todayOnly)
+            }
+            CompanionLocalIntent.NOTIFICATIONS -> if (!enabled(Access.NOTIFICATIONS))
+                "Notification count access is off. You can grant it in Companion options." else CompanionLocalQuery.notifications(notifications())
+            CompanionLocalIntent.MISSED -> answer(CompanionLocalIntent.MESSAGES) + "\n" + answer(CompanionLocalIntent.NOTIFICATIONS)
+            CompanionLocalIntent.MISSED_TODAY -> answer(CompanionLocalIntent.MESSAGES_TODAY) + "\n" +
+                answer(CompanionLocalIntent.NOTIFICATIONS) + " Active notifications are current, not a day-specific history."
+            CompanionLocalIntent.HISTORY, CompanionLocalIntent.HISTORY_TODAY -> if (!enabled(Access.HISTORY))
+                "Captured history access is off. You can grant it in Companion options."
+            else CompanionLocalQuery.history(captureCount(Access.HISTORY, intent == CompanionLocalIntent.HISTORY_TODAY),
+                intent == CompanionLocalIntent.HISTORY_TODAY)
+            CompanionLocalIntent.GUARDIAN -> if (!enabled(Access.GUARDIAN))
+                "Guardian summary access is off. You can grant it in Companion options."
+            else CompanionLocalQuery.guardian(guardianRecent())
+            else -> if (primaryScopes(intent).any(::enabled))
+                "Unlock Primary to review permitted local records. Nothing has been read or sent to a provider yet."
+            else "The requested Primary data access is off. You can grant individual access in Companion options. No cloud request was sent."
+        }.also { check(active()) }
+    }
+}

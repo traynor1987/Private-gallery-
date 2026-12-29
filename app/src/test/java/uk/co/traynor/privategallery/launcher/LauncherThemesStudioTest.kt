@@ -223,6 +223,22 @@ class LauncherThemesStudioTest {
             folder.copy(tileFinish = LauncherFolderTileFinish.SOLID, tileColor = 0xffffff)).foreground)
     }
 
+    @Test fun matchingFolderMaskUsesSelectedShapeAtEveryTileSize() {
+        val defaults = LauncherFolderAppearance()
+        for ((shape, fraction) in listOf(LauncherIconShape.ROUNDED to .30f,
+            LauncherIconShape.CIRCLE to .50f, LauncherIconShape.SQUIRCLE to .41f)) {
+            for (size in LauncherIconSize.entries) {
+                val appearance = LauncherAppearance(iconShape = shape, iconSize = size)
+                val standard = launcherFolderTileVisual(appearance, defaults)
+                val full = launcherFolderTileVisual(appearance, defaults, fullTileIcon = true)
+                assertEquals(fraction, standard.cornerFraction, .001f)
+                assertEquals(standard, full)
+                val explicit = defaults.copy(tileShape = LauncherFolderTileShape.CIRCLE)
+                assertEquals(.50f, launcherFolderTileVisual(appearance, explicit, true).cornerFraction, .001f)
+            }
+        }
+    }
+
     @Test fun invalidFolderTileFieldsRecoverLocallyAndRejectStrictPreset() {
         val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false,
             tileShape = LauncherFolderTileShape.CIRCLE, tileColor = 0x000000)

@@ -45,15 +45,18 @@ internal class CompanionConversationLease {
 }
 private val companionConversationLease = CompanionConversationLease()
 
-/** Owner-entered dialogue only. Explicitly opted-in launcher history is separate from Primary. This controller cannot read app/notification
- * content or task records. Every cloud send uses the current provider's existing
+/** Owner-entered dialogue and transient, permission-scoped local results.
+ * Explicitly opted-in launcher history is separate from Primary. Local query results
+ * never enter memory or cloud context; only a recognised query kind may be
+ * remembered when the owner has opted into encrypted launcher chat memory. Every cloud send uses the current provider's existing
  * manual restriction, exact payload approval and authenticated request budget. */
 internal class CompanionChat(
     private val context: Context,
     private val scope: CoroutineScope,
     private val allowed: () -> Boolean,
 ) {
-    data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String)
+    data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String,
+        val consent: CompanionCloudConsentPolicy.Snapshot, val consentStatus: CompanionCloudConsentPolicy.Status)
     data class State(
         val exchanges: List<IntelligenceExchange> = emptyList(),
         val review: Review? = null,
@@ -66,11 +69,110 @@ internal class CompanionChat(
         val connectionStatus: String = "Checking local connection configuration…",
         val checkingConnection: Boolean = false,
         val anotherPanelOpen: Boolean = false,
+        val localResult: IntelligenceExchange? = null,
+        val localPrimaryIntent: CompanionLocalIntent? = null,
+        val localPermissionRevision: Long = 0,
+        val cloudConsentStatus: CompanionCloudConsentPolicy.Status? = null,
+        val cloudConsentNotice: String? = null,
     )
     private val providers = AssistantProviderSelection(context.applicationContext)
+    private val cloudConsent = CompanionCloudConsentStore(context)
+    fun refreshCloudConsent() {
+        if (!active()) return
+        val choice = runCatching { providers.choice() }.getOrNull()
+        state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice))
+    }
+
+    fun canGrantCloud(review: Review, mode: CompanionCloudConsentPolicy.Mode): Boolean =
+        mode in setOf(CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) &&
+            state.value.review === review && cloudConsent.supports(mode, review.choice)
+
+    /** Consent changes cannot submit a question. Revoke retires any pending or in-flight cloud operation first.
+     * This leaves live local queries, historical consent and automatic message analysis entirely independent. */
+    fun changeCloudConsent(mode: CompanionCloudConsentPolicy.Mode) {
+        if (!active() || mode !in setOf(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME,
+                CompanionCloudConsentPolicy.Mode.REVOKED)) return
+        if (mode == CompanionCloudConsentPolicy.Mode.REVOKED) {
+            state.value = state.value.copy(review = null)
+            if (request != null) cancelCloudRequest()
+        } else if (request != null || state.value.review != null) return
+        val choice = runCatching { providers.choice() }.getOrNull()
+        val updated = cloudConsent.replace(cloudConsent.read(), mode, choice)
+        state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice),
+            cloudConsentNotice = if (updated != null) null else
+                "Cloud consent change could not be saved. Cloud requests are blocked if consent is unavailable. For a permanent block, deny manual cloud access in provider settings.")
+    }
+
     private val preview = OwnerPreviewStore(context.applicationContext)
     private val state = MutableStateFlow(State())
     private val memory = LauncherConversationMemory(context, ::active)
+    private val data = CompanionLocalData(context, ::active)
+    private var previousLocalIntent: CompanionLocalIntent? = null
+    private var localOperation: Job? = null
+    @Volatile private var localToken = 0L
+    private var localEpoch: CompanionLocalData.Epoch? = null
+    private var localVisibility: Job? = null
+    fun visibleLocalResult(): IntelligenceExchange? = state.value.localResult?.takeIf {
+        active() && state.value.localPermissionRevision == data.revision() &&
+            (localEpoch == null || localEpoch == data.epoch())
+    }
+    fun openLocalPrimary(): Boolean {
+        val intent = state.value.localPrimaryIntent ?: return false
+        if (!active() || visibleLocalResult() == null || data.primaryScopes(intent).none(data::enabled)) return false
+        val revision = data.revision()
+        return uk.co.traynor.privategallery.home2.openCompanionPrimaryQuery(context, intent, revision) {
+            active() && revision == data.revision()
+        }
+    }
+    fun localAccessEnabled(access: CompanionLocalData.Access) = data.enabled(access)
+    fun setLocalAccess(access: CompanionLocalData.Access, enabled: Boolean) {
+        if (!active()) return
+        cancelLocal()
+        data.set(access, enabled)
+        state.value = state.value.copy(localPermissionRevision = data.revision(), localResult = null)
+    }
+    private fun cancelLocal() {
+        localToken++
+        localEpoch = null
+        localOperation?.cancel()
+        if (localOperation != null) state.value = state.value.copy(busy = false)
+        localOperation = null
+        state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
+    }
+    private fun queryLocal(intent: CompanionLocalIntent, question: String) {
+        previousLocalIntent = intent
+        val revision = data.revision()
+        val token = ++localToken
+        val epoch = data.epoch()
+        localEpoch = epoch
+        state.value = state.value.copy(busy = true, localResult = null, localPermissionRevision = revision)
+        val memoryId = state.value.memoryId
+        localOperation = scope.launch {
+            try {
+                val (answer, refreshSaved) = withContext(Dispatchers.IO) {
+                    val saved = memoryId == null || runCatching {
+                        check(active() && localToken == token && data.revision() == revision)
+                        memory.saveLocalRefresh(memoryId, intent)
+                    }.isSuccess
+                    data.answer(intent) to saved
+                }
+                if (active() && localToken == token && data.revision() == revision && data.epoch() == epoch)
+                    state.value = state.value.copy(localResult = IntelligenceExchange(question,
+                        answer + if (refreshSaved) "" else "\nI couldn't remember this query type for restart."),
+
+                        localPrimaryIntent = intent.takeIf { data.primaryScopes(it).any(data::enabled) })
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (active() && localToken == token && data.revision() == revision && data.epoch() == epoch)
+                    state.value = state.value.copy(localResult = IntelligenceExchange(question, "Live local data is unavailable. No cloud request was sent."))
+            } finally {
+                if (localToken == token) {
+                    if (active()) state.value = state.value.copy(busy = false)
+                    localOperation = null
+                }
+            }
+        }
+    }
     private var memoryOperation: Job? = null
     private var connectionOperation: Job? = null
     val current = state.asStateFlow()
@@ -140,33 +242,59 @@ internal class CompanionChat(
         }
         state.value = state.value.copy(anotherPanelOpen = false,
             exchanges = volatile.takeLast(ConversationMemoryCodec.LIMIT))
+        localVisibility = scope.launch {
+            while (active()) {
+                if (state.value.localPermissionRevision != data.revision() ||
+                    (localEpoch != null && localEpoch != data.epoch())) {
+                    cancelLocal()
+                    state.value = state.value.copy(localPermissionRevision = data.revision())
+                }
+                delay(100L)
+            }
+            state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
+        }
+        refreshCloudConsent()
         checkConnection(authenticate = false)
-        memoryWork { memory.load() }
+        memoryWork(restoreRefresh = true) { memory.load() }
     }
     fun enableMemory() {
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
-        // Consent starts a new durable thread; previous unsaved text is not silently copied.
+        // Consent starts a new durable thread; previous unsaved text or local
+        // follow-up target is not silently copied.
+        previousLocalIntent = null
+        cancelLocal()
         memoryWork { memory.enable() }
     }
     fun disableMemory() {
         if (!active() || state.value.memorySaving || state.value.busy || state.value.review != null) return
+        previousLocalIntent = null
+        cancelLocal()
         memoryWork(clear = true) { memory.disable(); null }
     }
     fun newChat() {
         if (!active() || state.value.memorySaving || state.value.busy || state.value.review != null) return
+        previousLocalIntent = null
+        cancelLocal()
         val id = state.value.memoryId
         if (id == null) state.value = state.value.copy(exchanges = emptyList(), reminder = null)
         else memoryWork(clear = true) { memory.newChat(id) }
     }
-    private fun memoryWork(clear: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
+    private fun memoryWork(clear: Boolean = false, restoreRefresh: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
         state.value = state.value.copy(memorySaving = true, memoryError = false)
         memoryOperation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val result = withContext(Dispatchers.IO) { work() }
-                if (active()) state.value = state.value.copy(
-                    memoryReady = true, memoryId = result?.id,
-                    exchanges = result?.exchanges ?: if (clear) emptyList() else state.value.exchanges,
-                    reminder = if (clear) null else state.value.reminder)
+                val (result, rememberedIntent) = withContext(Dispatchers.IO) {
+                    val transcript = work()
+                    transcript to if (restoreRefresh && transcript != null)
+                        memory.loadLocalRefresh(transcript.id) else null
+                }
+                if (active()) {
+                    if (restoreRefresh) previousLocalIntent = rememberedIntent
+                    state.value = state.value.copy(
+                        memoryReady = true, memoryId = result?.id,
+                        exchanges = result?.exchanges ?: if (clear) emptyList() else state.value.exchanges,
+                        reminder = if (clear) null else state.value.reminder)
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 if (active()) state.value = state.value.copy(memoryReady = true, memoryError = true, memoryId = null)
@@ -179,6 +307,7 @@ internal class CompanionChat(
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
+        state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
         // A short follow-up belongs to the displayed draft. Never turn it into a
         // paid question, implicitly approve the task, or reconstruct a retired draft.
         val followUp = text.lowercase(Locale.ROOT).trimEnd('!', '.').replace(",", "").trim()
@@ -197,6 +326,44 @@ internal class CompanionChat(
             }
         }
         state.value = state.value.copy(reminder = null)
+        CompanionLocalQuery.intent(text, previousLocalIntent)?.let {
+            queryLocal(it, text)
+            return
+        }
+        if (followUp.trimEnd('?') in setOf("now", "and now", "refresh", "check again", "what about now")) {
+            state.value = state.value.copy(localResult = IntelligenceExchange(text, "Tell me which local information to check first. No cloud request was sent."))
+            return
+        }
+        // A non-local question supersedes the refresh target. Retire the exact
+        // remembered marker before entering the ordinary command/review path.
+        val rememberedThread = state.value.memoryId
+        if (previousLocalIntent != null && rememberedThread != null) {
+            state.value = state.value.copy(memorySaving = true)
+            memoryOperation = scope.launch {
+                val retired = try {
+                    withContext(Dispatchers.IO) { memory.saveLocalRefresh(rememberedThread, null) }
+                    true
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+                finally {
+                    if (active()) state.value = state.value.copy(memorySaving = false)
+                }
+                if (active()) {
+                    if (retired) {
+                        previousLocalIntent = null
+                        sendNonLocal(text)
+                    } else state.value = state.value.copy(localResult = IntelligenceExchange(text,
+                        "Could not retire the encrypted local refresh target. Nothing was sent. Try again."))
+                }
+            }
+            return
+        }
+        previousLocalIntent = null
+        sendNonLocal(text)
+    }
+
+    private fun sendNonLocal(text: String) {
+        if (!active()) return
         val reminder = CompanionReminderDraft.fromOwnerText(text)
         if (reminder != null) {
             append(IntelligenceExchange(text, "I can remind you to ${reminder.title}. Review the date and time below before confirming."))
@@ -248,22 +415,53 @@ internal class CompanionChat(
             append(IntelligenceExchange(text, "Owner Preview is enabled. Use its isolated synthetic-question screen; no floating request was sent."))
             return
         }
+        val consent = cloudConsent.read()
+        val consentStatus = cloudConsent.status(consent, choice)
+        state.value = state.value.copy(cloudConsentStatus = consentStatus)
+        if (!CompanionCloudConsentPolicy.canReview(consentStatus)) {
+            append(IntelligenceExchange(text, consentStatus.label + ". Open Companion options to manage cloud consent. No cloud question was sent."))
+            return
+        }
         val previous = state.value.exchanges.takeLastWhile { it.cloud && it.providerChoice == choice }
             .takeLast(ConversationMemoryCodec.CONTEXT_LIMIT).map { it.question to it.answer }
         val payload = assistantConversationFollowUp(text, previous, ASSISTANT_QUESTION_LIMIT)
-        state.value = state.value.copy(review = Review(IntelligenceQuestion(text), choice, payload))
+        state.value = state.value.copy(review = Review(IntelligenceQuestion(text), choice, payload, consent, consentStatus))
     }
 
-    fun approve(review: Review) {
+    fun approve(review: Review, grant: CompanionCloudConsentPolicy.Mode? = null) {
         if (!active() || state.value.review !== review || state.value.busy) return
         if (runCatching { providers.choice() }.getOrNull() != review.choice) {
             state.value = state.value.copy(review = null)
             append(IntelligenceExchange(review.question.text, "The provider or access setting changed. Review again."))
             return
         }
+        val existing = cloudConsent.read()
+        val status = cloudConsent.status(existing, review.choice)
+        if (existing != review.consent || status != review.consentStatus || !CompanionCloudConsentPolicy.canReview(status)) {
+            state.value = state.value.copy(review = null, cloudConsentStatus = status)
+            append(IntelligenceExchange(review.question.text, "Cloud consent changed or expired. Review again; nothing was sent."))
+            return
+        }
+        val expected = if (grant == null) existing else {
+            if (!canGrantCloud(review, grant)) return
+            cloudConsent.replace(existing, grant, review.choice) ?: run {
+                refreshCloudConsent()
+                state.value = state.value.copy(review = null, cloudConsentNotice = "Cloud consent could not be saved. Nothing was sent.")
+                return
+            }
+        }
+        val expectedStatus = cloudConsent.status(expected, review.choice)
+        if (!CompanionCloudConsentPolicy.canReview(expectedStatus)) {
+            state.value = state.value.copy(review = null, cloudConsentStatus = expectedStatus)
+            return
+        }
+        // Every transport dispatch consumes this exact visible review, even with a recurring scope grant.
+        // Consent expiry, revocation, provider changes and storage failures cancel the authority.
+        fun currentConsent() = cloudConsent.read() == expected &&
+            cloudConsent.status(expected, review.choice) == expectedStatus
         val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
         request = call
-        state.value = state.value.copy(review = null, busy = true)
+        state.value = state.value.copy(review = null, busy = true, cloudConsentStatus = expectedStatus, cloudConsentNotice = null)
         operation = scope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) {
@@ -272,10 +470,10 @@ internal class CompanionChat(
                         check(review.choice.provider != AssistantProvider.NOVA_BRAIN || !preview.isEnabled())
                         store.read()
                     }, allowed = {
-                        active() && providers.choice() == review.choice
+                        active() && providers.choice() == review.choice && currentConsent()
                     }, approvedText = review.payload)
                 }
-                if (active() && request === call && call.active && providers.choice() == review.choice) append(reply)
+                if (active() && request === call && call.active && providers.choice() == review.choice && currentConsent()) append(reply)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -292,6 +490,10 @@ internal class CompanionChat(
 
     fun cancelReview() { state.value = state.value.copy(review = null) }
     fun cancelRequest() {
+        cancelLocal()
+        cancelCloudRequest()
+    }
+    private fun cancelCloudRequest() {
         request?.cancel()
         request = null
         operation?.cancel()
@@ -305,6 +507,9 @@ internal class CompanionChat(
     fun clearReminder() { state.value = state.value.copy(reminder = null) }
     fun retire() {
         attached = false
+        localVisibility?.cancel()
+        localVisibility = null
+        previousLocalIntent = null
         memoryOperation?.cancel()
         memoryOperation = null
         connectionOperation?.cancel()
@@ -315,9 +520,11 @@ internal class CompanionChat(
     }
     private fun append(exchange: IntelligenceExchange) {
         if (!active()) return
+        previousLocalIntent = null
         state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
         val id = state.value.memoryId ?: return
         memoryWork { memory.append(id, exchange) }
     }
 }
+
 

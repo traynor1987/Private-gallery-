@@ -2,6 +2,14 @@ package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalView
+import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import uk.co.traynor.privategallery.core.guardian.OwnerHistoryJournal
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -78,10 +86,18 @@ internal fun WhatsUpHistoryReviewWizard(
     onBack: () -> Unit,
     remote: RemoteMessageReviewActions? = null,
     initialDestination: MessageIntelligenceDestination = MessageIntelligenceDestination.HISTORY,
+    exactConversation: String? = null,
 ) {
+    if (exactConversation != null && remote == null) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Text("Cloud review unavailable. No messages submitted.")
+            TextButton(onClick = onBack) { Text("Back") }
+        }
+        return
+    }
     var page by remember { mutableStateOf(if (remote != null) IntelligenceReviewPage.CLOUD
         else if (initialDestination == MessageIntelligenceDestination.HISTORY) IntelligenceReviewPage.LOCAL else IntelligenceReviewPage.DASHBOARD) }
-    var cloudTarget by remember { mutableStateOf(LocalHistoryScope.ALL) }
+    var cloudTarget by remember(exactConversation) { mutableStateOf(if (exactConversation == null) LocalHistoryScope.ALL else LocalHistoryScope.CONVERSATIONS) }
     var cloudHistoryTab by remember { mutableStateOf(initialDestination == MessageIntelligenceDestination.HISTORY) }
     if (page == IntelligenceReviewPage.DASHBOARD) {
         MessageIntelligenceDashboard(entries, canReview, remote, onBack,
@@ -91,7 +107,8 @@ internal fun WhatsUpHistoryReviewWizard(
     }
     if (page == IntelligenceReviewPage.CLOUD && remote != null) {
         WhatsUpCloudReviewWizard(entries, canReview, remote, cloudTarget,
-            startOnHistory = cloudHistoryTab,
+            startOnHistory = cloudHistoryTab || exactConversation != null,
+            exactConversation = exactConversation,
             onBack = onBack, showLocal = { fromHistory -> cloudHistoryTab = fromHistory; page = IntelligenceReviewPage.LOCAL })
         return
     }
@@ -338,6 +355,8 @@ internal data class RemoteMessageReviewActions(
     val review: suspend (AutomaticMessageAnalysisScope, String, Boolean, () -> Boolean) -> ScopedMessageDispatchResult,
     val plan: suspend (AutomaticMessageAnalysisScope, Set<String>, Boolean, Boolean, () -> Boolean) -> HistoryReviewPlan?,
     val budget: (suspend (AssistantProviderChoice, () -> Boolean) -> RemoteMessageReviewBudget?)? = null,
+    val loadJournal: (suspend () -> OwnerHistoryJournal?)? = null,
+    val saveJournal: (suspend (OwnerHistoryJournal?) -> Boolean)? = null,
 )
 
 internal data class RemoteMessageReviewBudget(
@@ -484,6 +503,18 @@ private fun MessageIntelligenceDashboard(
 
 private enum class CloudReviewTab { AUTOMATIC, HISTORY }
 
+/** Exact conversation identity includes its account. Never substitute another conversation or
+ * permit broad plan/journal results to become part of a thread-scoped historical request. */
+internal fun exactHistoryCaptureIds(entries: List<WhatsUpConversationEntry>, conversation: String): Set<String> =
+    entries.singleOrNull { it.stableId == conversation }?.sourceIds?.toSet().orEmpty()
+
+internal fun exactHistoryPlan(plan: HistoryReviewPlan, ids: Set<String>): HistoryReviewPlan =
+    HistoryReviewPlan(plan.statusById.filterKeys { it in ids })
+
+internal fun exactHistoryQueueMatches(queue: List<String>, ids: Set<String>): Boolean =
+    ids.isNotEmpty() && queue.isNotEmpty() && queue.all(ids::contains)
+
+
 internal fun cloudHistoryRangePlan(plan: HistoryReviewPlan, entries: List<WhatsUpConversationEntry>,
     range: NovaAnalysisRange, today: LocalDate, zone: ZoneId, from: LocalDate?, to: LocalDate?): HistoryReviewPlan {
     if (range == NovaAnalysisRange.ALL) return plan
@@ -541,6 +572,7 @@ private fun WhatsUpCloudReviewWizard(
     remote: RemoteMessageReviewActions,
     initialTarget: LocalHistoryScope,
     startOnHistory: Boolean,
+    exactConversation: String? = null,
     onBack: () -> Unit,
     showLocal: (Boolean) -> Unit,
 ) {
@@ -560,7 +592,7 @@ private fun WhatsUpCloudReviewWizard(
     var grantFuture by remember { mutableStateOf(false) }
     var grantConsent by remember { mutableStateOf<RemoteGrantSelection?>(null) }
     var historyTarget by remember { mutableStateOf(initialTarget) }
-    var historySelected by remember { mutableStateOf(emptySet<String>()) }
+    var historySelected by remember(exactConversation) { mutableStateOf(setOfNotNull(exactConversation)) }
     var historyRange by remember { mutableStateOf(NovaAnalysisRange.ALL) }
     var historyFrom by remember { mutableStateOf<LocalDate?>(null) }
     var historyTo by remember { mutableStateOf<LocalDate?>(null) }
@@ -582,8 +614,18 @@ private fun WhatsUpCloudReviewWizard(
     var budgetDetails by remember { mutableStateOf(false) }
     var eligibilityDetails by remember { mutableStateOf(false) }
     var historyDetails by remember { mutableStateOf(false) }
+    var journalReady by remember { mutableStateOf(remote.loadJournal == null) }
+    var journalElsewhere by remember { mutableStateOf(false) }
+    var inFlight by remember { mutableStateOf(false) }
+    var consecutiveUnconfirmed by remember { mutableIntStateOf(0) }
+    var showProgress by remember { mutableStateOf(false) }
+    var keepAwake by remember { mutableStateOf(true) }
+    var pauseRequested by remember { mutableStateOf(false) }
+    var stopping by remember { mutableStateOf(false) }
+    var activeElapsed by remember { mutableLongStateOf(0L) }
+    var runChecked by remember { mutableIntStateOf(0) }
     val running = run != null
-    val busy = updating || running
+    val busy = updating || running || stopping || !journalReady || journalElsewhere
     val activeScope = current?.scope?.takeIf { current?.active == true }
     val choice = current?.choice
     fun targets(target: LocalHistoryScope, selected: Set<String>) = entries.filter { entry -> when (target) {
@@ -593,11 +635,16 @@ private fun WhatsUpCloudReviewWizard(
     } }.mapTo(linkedSetOf()) { it.stableId }
     val grantTargets = targets(grantTarget, grantSelected)
     val allFuture = grantTarget == LocalHistoryScope.ALL && grantFuture
-    val historyTargetsByConversation = targets(historyTarget, historySelected)
-    val historyTargets = plan?.pending.orEmpty()
+    val exactIds = exactConversation?.let { exactHistoryCaptureIds(entries, it) }
+    val latestExactIds by rememberUpdatedState(exactIds)
+    val historyTargetsByConversation = if (exactConversation == null) targets(historyTarget, historySelected)
+        else if (exactIds?.isNotEmpty() == true) setOf(exactConversation) else emptySet()
+    fun captureInScope(id: String) = latestExactIds?.contains(id) ?: true
+    val historyTargets = plan?.pending.orEmpty().filter { captureInScope(it) }
     val grantConfirmed = grantConsent?.matches(choice, grantTargets, allFuture) == true
     val historyConfirmed = historyConsent?.includesProtected == includeProtected &&
-        historyConsent?.matches(activeScope?.id, historyTargets, queue) == true
+        historyConsent?.matches(activeScope?.id, historyTargets, queue) == true &&
+        queue.all { captureInScope(it) }
 
     suspend fun refresh() {
         current = latestRemote.status().takeIf { latestCanReview() }
@@ -614,20 +661,51 @@ private fun WhatsUpCloudReviewWizard(
         catch (_: Exception) { budget = null }
         finally { checkingBudget = false }
     }
-    LaunchedEffect(Unit) { refresh(); refreshBudget() }
+    LaunchedEffect(Unit) {
+        refresh()
+        try {
+            val journal = latestRemote.loadJournal?.invoke()
+            if (journal != null && latestCanReview() && current?.scope?.id == journal.scopeId && current?.active == true) {
+                if (exactConversation != null && journal.queue.isNotEmpty() &&
+                    !exactHistoryQueueMatches(journal.queue, latestExactIds.orEmpty())) {
+                    // Do not destroy, replace or broaden an existing durable queue from this narrow entry.
+                    journalElsewhere = true
+                    notice = "Another historical review is paused. Open Message Intelligence from Settings to resume or stop it."
+                } else if (exactConversation == null || journal.queue.isNotEmpty()) {
+                    queue = journal.queue
+                    total = journal.total
+                    saved = journal.saved; skipped = journal.skipped; unavailable = journal.unavailable; unconfirmed = journal.unconfirmed
+                    includeProtected = journal.includesProtected
+                    inFlight = journal.inFlight
+                    consecutiveUnconfirmed = journal.consecutiveUnconfirmed
+                    historyConsent = RemoteHistorySelection(journal.scopeId, journal.queue, journal.includesProtected)
+                    tab = CloudReviewTab.HISTORY
+                    notice = if (queue.isEmpty()) "Historical review finished." else "Paused · exact queue restored. Resume to recheck permission and eligibility."
+                    showProgress = true
+                }
+            }
+            journalReady = true
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { notice = "Saved review progress unavailable. Reopen after unlocking."; journalReady = false }
+        refreshBudget()
+    }
     LaunchedEffect(activeScope?.id, historyTargetsByConversation, historyTarget, includeProtected,
-        historyRange, historyFrom, historyTo, planRefresh) {
+        historyRange, historyFrom, historyTo, planRefresh, exactIds) {
         if (running) return@LaunchedEffect
         plan = null
         val scope = activeScope ?: return@LaunchedEffect
+        if (exactConversation != null && exactIds.isNullOrEmpty()) return@LaunchedEffect
         if (historyRange == NovaAnalysisRange.CUSTOM &&
             !NovaCapturedDateRangePolicy.valid(historyFrom, historyTo, LocalDate.now())) return@LaunchedEffect
         planLoading = true
         try {
             val exact = latestRemote.plan(scope, historyTargetsByConversation,
-                historyTarget == LocalHistoryScope.ALL, includeProtected) { latestCanReview() }
+                exactConversation == null && historyTarget == LocalHistoryScope.ALL, includeProtected) {
+                    latestCanReview() && (exactConversation == null || !latestExactIds.isNullOrEmpty())
+                }
             if (latestCanReview() && activeScope?.id == scope.id) plan = exact?.let {
-                cloudHistoryRangePlan(it, entries, historyRange, LocalDate.now(), ZoneId.systemDefault(), historyFrom, historyTo)
+                val scoped = latestExactIds?.let { ids -> exactHistoryPlan(it, ids) } ?: it
+                cloudHistoryRangePlan(scoped, entries, historyRange, LocalDate.now(), ZoneId.systemDefault(), historyFrom, historyTo)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { plan = null }
@@ -638,8 +716,44 @@ private fun WhatsUpCloudReviewWizard(
         kotlinx.coroutines.delay((expires - System.currentTimeMillis()).coerceAtLeast(0L))
         refresh()
     }
-    DisposableEffect(Unit) { onDispose { run?.set(false) } }
-    BackHandler { if (datePickerOpen) datePickerOpen = false else { run?.set(false); onBack() } }
+    val currentLease by rememberUpdatedState(run)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun reviewForeground() =
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && latestCanReview()
+    fun pauseHistory(reason: String? = null) {
+        pauseRequested = true
+        run?.set(false)
+        if (run != null && reason != null) notice = reason
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP ||
+                event == Lifecycle.Event.ON_DESTROY) {
+                pauseRequested = true
+                if (currentLease?.getAndSet(false) == true)
+                    notice = "Paused · review no longer in the foreground. Progress retained."
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); currentLease?.set(false) }
+    }
+    // Retire the lease independently of a slow provider response. Keep-screen-on
+    // is released by the progress effect as soon as pauseRequested changes.
+    LaunchedEffect(run, lifecycle) {
+        val lease = run ?: return@LaunchedEffect
+        while (lease.get()) {
+            if (!reviewForeground()) {
+                pauseHistory("Paused · review access unavailable. Unlock and resume to recheck eligibility.")
+                break
+            }
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    BackHandler {
+        if (datePickerOpen) datePickerOpen = false
+        else if (showProgress) { pauseHistory(); showProgress = false }
+        else { pauseHistory(); onBack() }
+    }
 
     fun resetHistorySelection() {
         historyConsent = null
@@ -647,28 +761,85 @@ private fun WhatsUpCloudReviewWizard(
         queue = emptyList()
         total = 0
         saved = 0; skipped = 0; unavailable = 0; unconfirmed = 0
+        inFlight = false; consecutiveUnconfirmed = 0
         notice = null
+    }
+
+    suspend fun persistHistory(scopeId: String): Boolean {
+        val write = latestRemote.saveJournal ?: return true // legacy synthetic test adapter
+        return write(OwnerHistoryJournal(scopeId, queue, total, saved, skipped, unavailable, unconfirmed,
+            includeProtected, inFlight, consecutiveUnconfirmed))
+    }
+
+    suspend fun clearStoppedHistory() {
+        val cleared = try {
+            latestRemote.saveJournal?.invoke(null) != false
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { false }
+        if (cleared) {
+            resetHistorySelection()
+            showProgress = false
+            planRefresh++
+        } else notice = "Could not stop the saved queue. Unlock and try again. No further messages submitted."
+    }
+
+    fun stopHistory() {
+        if (journalElsewhere || stopping) return
+        stopping = true
+        pauseHistory()
+        if (run == null) coroutine.launch {
+            try { clearStoppedHistory() } finally { stopping = false }
+        }
     }
 
     fun startHistory() {
         val scope = activeScope ?: return
-        if (!latestCanReview() || busy || !historyConfirmed) return
+        if (!reviewForeground() || busy || !historyConfirmed) return
         if (queue.isEmpty()) {
             queue = historyConsent?.captures.orEmpty()
             total = queue.size
             saved = 0; skipped = 0; unavailable = 0; unconfirmed = 0
+            inFlight = false; consecutiveUnconfirmed = 0
         }
-        if (queue.isEmpty()) return
+        if (queue.isEmpty() || queue.any { !captureInScope(it) }) return
         val lease = AtomicBoolean(true)
         val approvedProtected = historyConsent?.includesProtected == true
         run = lease
+        pauseRequested = false
+        showProgress = true
+        activeElapsed = 0L
+        runChecked = 0
         notice = null
         coroutine.launch {
+            val started = SystemClock.elapsedRealtime()
             try {
-                var consecutiveUnconfirmed = 0
-                while (queue.isNotEmpty() && lease.get() && latestCanReview()) {
-                    // Existing dispatcher rechecks every ID, claims it exactly once and persists.
-                    val result = latestRemote.review(scope, queue.first(), approvedProtected) { lease.get() && latestCanReview() }
+                if (!persistHistory(scope.id)) { notice = "Could not save the exact review queue. Nothing submitted."; return@launch }
+                // A crash or lock may have interrupted the local acknowledgement. Consult the encrypted receipt inventory
+                // before retrying; only READY can re-enter the dispatcher, which independently claims under its own lock.
+                if (inFlight && queue.isNotEmpty()) {
+                    val inventory = latestRemote.plan(scope, if (exactConversation == null) emptySet() else historyTargetsByConversation, exactConversation == null, approvedProtected) {
+                        lease.get() && reviewForeground() && captureInScope(queue.first())
+                    }
+                    if (inventory == null) { notice = "Paused · could not reconcile the previous request."; return@launch }
+                    val status = inventory.statusById[queue.first()]
+                    when (status) {
+                        HistoryCaptureStatus.READY -> Unit
+                        HistoryCaptureStatus.SAVED -> { saved++; queue = queue.drop(1); consecutiveUnconfirmed = 0 }
+                        HistoryCaptureStatus.CLAIMED -> { unconfirmed++; queue = queue.drop(1); consecutiveUnconfirmed++ }
+                        else -> { skipped++; queue = queue.drop(1) }
+                    }
+                    inFlight = false; unavailable = 0
+                    if (!persistHistory(scope.id)) { notice = "Paused · could not save reconciliation."; return@launch }
+                }
+                // A deliberate Resume begins a new run; it does not retry any claimed capture.
+                consecutiveUnconfirmed = 0
+                while (queue.isNotEmpty() && lease.get() && reviewForeground() && captureInScope(queue.first())) {
+                    inFlight = true
+                    if (!persistHistory(scope.id)) { notice = "Paused · could not save in-flight state."; break }
+                    val capture = queue.first()
+                    val result = latestRemote.review(scope, capture, approvedProtected) {
+                        lease.get() && reviewForeground() && captureInScope(capture)
+                    }
                     val outcome = result.outcome
                     when (outcome) {
                         ScopedMessageDispatchOutcome.SAVED -> saved++
@@ -678,7 +849,10 @@ private fun WhatsUpCloudReviewWizard(
                     }
                     val decision = historyDispatchDecision(outcome, consecutiveUnconfirmed, result.pauseForProvider)
                     consecutiveUnconfirmed = decision.consecutiveUnconfirmed
-                    if (decision.advance) { queue = queue.drop(1); unavailable = 0 }
+                    if (decision.advance) { queue = queue.drop(1); unavailable = 0; runChecked++ }
+                    inFlight = false
+                    activeElapsed = SystemClock.elapsedRealtime() - started
+                    if (!persistHistory(scope.id)) { notice = "Paused · the last acknowledgement needs reconciliation after unlock."; break }
                     if (decision.pause) {
                         notice = (result.explanation ?: "Review paused. Check your provider and configured spending.") + " Claimed captures will not be charged again."
                         break
@@ -688,23 +862,90 @@ private fun WhatsUpCloudReviewWizard(
                     else "Eligible queue checked: $skipped skipped · $unconfirmed unconfirmed. Claimed requests are not retried."
                 else if (notice == null) notice = "Paused. Saved results and spent reservations are retained."
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { notice = "Historical review unavailable. Check your connection." }
-            finally { lease.set(false); run = null; if (queue.isEmpty()) { historyConsent = null; planRefresh++ }; refresh() }
+            catch (_: Exception) { notice = "Historical review unavailable. Saved queue retained." }
+            finally {
+                lease.set(false)
+                // Keep the UI busy until Stop's durable journal clear has resolved.
+                // A failed clear neither discards progress nor permits a concurrent resume.
+                try {
+                    if (stopping) clearStoppedHistory()
+                } finally {
+                    run = null
+                    stopping = false
+                }
+                if (queue.isEmpty()) { historyConsent = null; planRefresh++ }
+                refresh()
+                if (reviewForeground()) refreshBudget()
+            }
         }
+    }
+
+    if (showProgress && total > 0) {
+        val view = LocalView.current
+        DisposableEffect(view, running, keepAwake, pauseRequested) {
+            val previous = view.keepScreenOn
+            if (running && keepAwake && !pauseRequested && reviewForeground()) view.keepScreenOn = true
+            onDispose { view.keepScreenOn = previous }
+        }
+        val processed = (total - queue.size).coerceIn(0, total)
+        val percentage = (100L * processed / total).toInt()
+        val eta = if (runChecked >= 3 && running && activeElapsed > 0) {
+            val seconds = activeElapsed / 1000.0 / runChecked * queue.size
+            if (seconds < 60) "About ${seconds.toInt()} sec" else "About ${kotlin.math.ceil(seconds / 60).toInt()} min"
+        } else if (running) "Calculating…" else if (queue.isEmpty()) "Complete" else "Available when resumed"
+        AlertDialog(onDismissRequest = { pauseHistory(); showProgress = false },
+            title = { Text(if (queue.isEmpty()) "Analysis finished" else "Analysing messages") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()).testTag("whats-up-history-progress-modal"),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(choice?.provider?.title ?: "Provider unavailable", style = MaterialTheme.typography.labelMedium)
+                    Text(if (running && pauseRequested) "Pausing safely…" else if (running) "Running" else if (queue.isEmpty()) "Completed" else "Paused")
+                    Text("$percentage%", style = MaterialTheme.typography.displaySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+                    Text("$processed of $total checked · ${queue.size} remaining", Modifier.testTag("whats-up-history-modal-count"))
+                    Row(Modifier.fillMaxWidth()) { Text("Saved · $saved", Modifier.weight(1f)); Text("Skipped · $skipped", Modifier.weight(1f)) }
+                    Row(Modifier.fillMaxWidth()) { Text("Unavailable · $unavailable", Modifier.weight(1f)); Text("Unconfirmed · $unconfirmed", Modifier.weight(1f)) }
+                    if (unavailable > 0 && queue.isNotEmpty()) Text("Unavailable pending item is still in the queue.", style = MaterialTheme.typography.bodySmall)
+                    Text("Estimated time left · $eta")
+                    val status = budget?.status
+                    Text(when {
+                        checkingBudget -> "Checking spending allowance…"
+                        status?.hasBudget == true -> "${budgetMoney(status.monthlyRemaining)} remaining · ${budgetMoney(status.monthlyLimit)} ceiling (last checked)"
+                        else -> "Spending allowance unavailable"
+                    }, style = MaterialTheme.typography.bodySmall)
+                    budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}",
+                        style = MaterialTheme.typography.labelSmall) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Keep screen awake during review", Modifier.weight(1f))
+                        Switch(keepAwake, onCheckedChange = { keepAwake = it })
+                    }
+                    notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("No completed or unconfirmed claims are resubmitted. Lock and dismissal pause review.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (running) pauseHistory() else if (queue.isEmpty()) showProgress = false else startHistory() },
+                    enabled = !stopping && (!pauseRequested || !running) && (running || queue.isEmpty() || !busy && historyConfirmed && canReview())) {
+                    Text(if (running) "Pause" else if (queue.isEmpty()) "Done" else "Resume")
+                }
+            },
+            dismissButton = {
+                if (queue.isNotEmpty()) TextButton(onClick = ::stopHistory, enabled = !stopping) { Text("Stop") }
+            })
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("whats-up-cloud-review"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { run?.set(false); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            IconButton(onClick = { pauseHistory(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
-                Text("Message Intelligence", style = MaterialTheme.typography.titleLarge)
+                Text(if (exactConversation == null) "Message Intelligence" else "Review this conversation", style = MaterialTheme.typography.titleLarge)
                 Text(choice?.provider?.title ?: if (loaded) "Provider unavailable" else "Checking provider…",
                     color = if (current?.configured == true) colors.primary else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (exactConversation == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(CloudReviewTab.AUTOMATIC to "Automatic", CloudReviewTab.HISTORY to "Cloud history").forEach { (value, title) ->
                 val tabModifier = Modifier.weight(1f).testTag(
                     if (value == CloudReviewTab.AUTOMATIC) "whats-up-intelligence-tab-automatic" else "whats-up-intelligence-tab-history")
@@ -816,9 +1057,12 @@ private fun WhatsUpCloudReviewWizard(
             } else {
                 item {
                     MessageIntelligenceCard("Historical review") {
-                        Text(if (plan == null) "${entries.sumOf { it.count }} listed" else "${plan!!.statusById.size} retained",
+                        Text(if (plan == null) "${if (exactConversation == null) entries.sumOf { it.count } else exactIds?.size ?: 0} listed"
+                            else "${plan!!.statusById.size} retained",
                             style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("whats-up-intelligence-retained"))
-                        if (activeScope == null) Text("Save provider consent in Automatic first. No messages submitted.", style = MaterialTheme.typography.bodySmall)
+                        if (activeScope == null) Text(if (exactConversation == null) "Save provider consent in Automatic first. No messages submitted."
+                            else "Save provider consent for this conversation in Message Intelligence settings. No messages submitted.", style = MaterialTheme.typography.bodySmall)
+                        else if (exactConversation != null && exactIds.isNullOrEmpty()) Text("Conversation unavailable. No messages submitted.", style = MaterialTheme.typography.bodySmall)
                         else if (planLoading) Text("Checking retained archive…", style = MaterialTheme.typography.bodySmall)
                         else if (plan == null) Text("Eligibility unavailable. Refresh and check access.", style = MaterialTheme.typography.bodySmall)
                         val counts = plan?.counts
@@ -829,7 +1073,7 @@ private fun WhatsUpCloudReviewWizard(
                                 Column { Text((counts[HistoryCaptureStatus.OUTSIDE_SCOPE] ?: 0).toString(), style = MaterialTheme.typography.titleMedium); Text("Outside consent") }
                             }
                             TextButton(onClick = { eligibilityDetails = !eligibilityDetails }) { Text(if (eligibilityDetails) "Hide eligibility details" else "Eligibility details") }
-                            if (eligibilityDetails) counts.filterKeys { it != HistoryCaptureStatus.READY }.forEach { (reason, count) ->
+                            if (eligibilityDetails || exactConversation != null) counts.filterKeys { it != HistoryCaptureStatus.READY }.forEach { (reason, count) ->
                                 Text("$count · ${reason.label}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -837,15 +1081,23 @@ private fun WhatsUpCloudReviewWizard(
                 }
                 item {
                     MessageIntelligenceCard("Review scope") {
-                        val adjustable = !busy && queue.isEmpty()
-                        IntelligenceDropdown(historyTarget, LocalHistoryScope.entries, { target -> when (target) {
-                            LocalHistoryScope.ALL -> "All authorised conversations"
-                            LocalHistoryScope.SERVICES -> "Specific messaging services"
-                            LocalHistoryScope.CONVERSATIONS -> "Specific conversations"
-                        } }, adjustable, "whats-up-history-scope") {
-                            historyTarget = it; historySelected = emptySet(); resetHistorySelection()
+                        val adjustable = !busy && queue.isEmpty() && (exactConversation == null || !exactIds.isNullOrEmpty())
+                        if (exactConversation != null) {
+                            Text("This conversation only", Modifier.testTag("whats-up-history-exact-conversation"),
+                                style = MaterialTheme.typography.labelMedium)
+                            if (journalElsewhere) Text("An existing paused review must be finished or stopped in Message Intelligence settings first.",
+                                style = MaterialTheme.typography.bodySmall)
                         }
-                        IntelligenceScopeChoices(entries, historyTarget, historySelected, adjustable) { historySelected = it; resetHistorySelection() }
+                        if (exactConversation == null) {
+                            IntelligenceDropdown(historyTarget, LocalHistoryScope.entries, { target -> when (target) {
+                                LocalHistoryScope.ALL -> "All authorised conversations"
+                                LocalHistoryScope.SERVICES -> "Specific messaging services"
+                                LocalHistoryScope.CONVERSATIONS -> "Specific conversations"
+                            } }, adjustable, "whats-up-history-scope") {
+                                historyTarget = it; historySelected = emptySet(); resetHistorySelection()
+                            }
+                            IntelligenceScopeChoices(entries, historyTarget, historySelected, adjustable) { historySelected = it; resetHistorySelection() }
+                        }
                         IntelligenceDropdown(historyRange, NovaAnalysisRange.entries.filter { it != NovaAnalysisRange.RECENT && it != NovaAnalysisRange.SELECTED },
                             { it.label }, adjustable, "whats-up-history-range") { historyRange = it; resetHistorySelection() }
                         if (historyRange == NovaAnalysisRange.CUSTOM) OutlinedButton(onClick = { datePickerOpen = true }, enabled = adjustable) {
@@ -881,7 +1133,7 @@ private fun WhatsUpCloudReviewWizard(
                             "History never changes a hold or reveals a protected body. Already saved and claimed captures are not separately charged again. " +
                             "Budget checked before every dispatch. Paused/unconfirmed outcomes are preserved; no automatic repeat of a claimed capture.",
                             style = MaterialTheme.typography.bodySmall)
-                        if (running) OutlinedButton(onClick = { run?.set(false) }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
+                        if (running) OutlinedButton(onClick = { pauseHistory() }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
                         else Button(enabled = !busy && canReview() && activeScope != null && historyConfirmed && (queue.isNotEmpty() || historyTargets.isNotEmpty()),
                             onClick = ::startHistory, modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-history-start")) {
                             Text(if (queue.isNotEmpty()) "Resume analysis" else "Analyse eligible messages")
@@ -892,9 +1144,10 @@ private fun WhatsUpCloudReviewWizard(
                                 Modifier.testTag("whats-up-cloud-history-progress"), style = MaterialTheme.typography.bodySmall)
                             LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
                         }
-                        if (!running && queue.isNotEmpty()) TextButton(onClick = { resetHistorySelection(); planRefresh++ }) { Text("Discard remaining selection") }
+                        if (!running && queue.isNotEmpty()) TextButton(onClick = ::stopHistory) { Text("Stop remaining review") }
+                        if (total > 0) TextButton(onClick = { showProgress = true }) { Text("View progress") }
                         if (historyTargets.isEmpty() && queue.isEmpty() && plan != null) Text("No eligible messages in current scope", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { showLocal(tab == CloudReviewTab.HISTORY) }, enabled = !busy && canReview()) { Text("Review on this device · no API charge") }
+                        if (exactConversation == null) TextButton(onClick = { showLocal(tab == CloudReviewTab.HISTORY) }, enabled = !busy && canReview()) { Text("Review on this device · no API charge") }
                     }
                 }
             }

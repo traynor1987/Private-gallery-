@@ -1,10 +1,18 @@
 package uk.co.traynor.privategallery.core.companion;
 
-/** Volatile single marker, scoped to the exact visible-surface lease at capture receipt.
- * No text, count, durable queue or replay. Source ID is private to the current-source verifier.
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.List;
+
+/** Bounded volatile candidates for the exact visible-surface lease at capture receipt.
+ * No text, durable queue, replay or displayed count. Source IDs stay in the verifier.
+ * Only one checked candidate can be presented; never replace an actionable card mid-lease.
  */
 public final class CompanionIncomingSignalPolicy {
     public static final long TTL_MS = 30_000L;
+    public static final int MAX_CANDIDATES = 8;
     public static final class Lease { private Lease() {} }
     public static final class Capture {
         private final Lease lease;
@@ -21,16 +29,16 @@ public final class CompanionIncomingSignalPolicy {
         String sourceId() { return sourceId; }
     }
     private Lease active;
-    private Candidate pending;
+    private final Deque<Candidate> pending = new ArrayDeque<>();
     public synchronized Lease open(boolean allowed) {
         active = allowed ? new Lease() : null;
-        pending = null;
+        pending.clear();
         return active;
     }
     public synchronized void close(Lease lease) {
-        if (lease == active) { active = null; pending = null; }
+        if (lease == active) { active = null; pending.clear(); }
     }
-    public synchronized void revoke() { active = null; pending = null; }
+    public synchronized void revoke() { active = null; pending.clear(); }
     public synchronized boolean current(Lease lease) { return lease != null && active == lease; }
     public synchronized Capture capture(long now, boolean allowed) {
         if (!allowed || active == null || now < 0) return null;
@@ -39,39 +47,83 @@ public final class CompanionIncomingSignalPolicy {
     public synchronized boolean accepts(Capture capture,long now,boolean allowed) {
         return allowed && capture != null && !capture.offered && active == capture.lease && fresh(capture.started,now);
     }
+    private static boolean fresh(long started,long now) { return now >= started && now - started < TTL_MS; }
+    private void expire(long now) { pending.removeIf(candidate -> !fresh(candidate.started, now)); }
+
     public synchronized boolean offer(Capture capture,String exactSourceId,long now,boolean allowed,
             boolean newlyDurable, boolean eligible) {
-        if (!accepts(capture,now,allowed) || !newlyDurable || !eligible ||
-                exactSourceId == null || exactSourceId.isBlank()) return false;
-        // One generic marker; never accumulate a count or refresh the same pending event.
-        if (pending != null && fresh(pending.started,now)) return false;
-        capture.offered = true;
-        pending = new Candidate(exactSourceId,capture.started);
-        return true;
+        return exactSourceId != null && offerAll(capture, List.of(exactSourceId), now, allowed, newlyDurable, eligible);
     }
-    private static boolean fresh(long started,long now) { return now >= started && now - started < TTL_MS; }
+
+    /** Every ID must independently pass the existing store admission before this call.
+     * One capture receipt may offer several messages from a single MessagingStyle notification,
+     * but can never be reused, extend the lifetime, or evict a currently actionable card.
+     */
+    public synchronized boolean offerAll(Capture capture, Collection<String> exactSourceIds,long now,boolean allowed,
+            boolean newlyDurable, boolean eligible) {
+        if (!accepts(capture,now,allowed) || !newlyDurable || !eligible || exactSourceIds == null) return false;
+        expire(now);
+        boolean added = false;
+        for (String id : exactSourceIds) {
+            if (pending.size() >= MAX_CANDIDATES) break;
+            if (id == null || id.isBlank() || pending.stream().anyMatch(c -> c.sourceId.equals(id))) continue;
+            pending.addLast(new Candidate(id,capture.started));
+            added = true;
+        }
+        if (added) capture.offered = true;
+        return added;
+    }
+
     public synchronized Candidate candidate(Lease lease,long now,boolean allowed) {
         if (!current(lease)) return null;
         if (!allowed) { close(lease); return null; }
-        if (pending != null && !fresh(pending.started,now)) pending = null;
-        return pending;
+        expire(now);
+        return pending.peekFirst();
     }
-    /** A pre-claim outage can amend only the currently retained exact marker. No
-     * queue, history, replay or new candidate is created by transport outcomes. */
-    public synchronized void markUnavailable(String exactSourceId, long now) {
-        if (pending != null && fresh(pending.started,now) && pending.sourceId.equals(exactSourceId))
-            pending.unavailable = true;
+    /** A snapshot for private verification only, not a displayed count or source list. */
+    public synchronized List<Candidate> candidates(Lease lease,long now,boolean allowed) {
+        candidate(lease,now,allowed);
+        return current(lease) && allowed ? new ArrayList<>(pending) : List.of();
     }
-    public synchronized boolean unavailable(Lease lease, Candidate expected, long now, boolean allowed) {
-        return expected != null && candidate(lease,now,allowed) == expected && expected.unavailable;
+    /** A pre-claim outage can amend only a fresh retained exact marker. */
+    public synchronized void markUnavailable(String exactSourceId,long now) {
+        expire(now);
+        for (Candidate item : pending) if (item.sourceId.equals(exactSourceId)) item.unavailable = true;
     }
-    public synchronized boolean verify(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
-        if (expected == null || candidate(lease,now,allowed) != expected) return false;
-        if (!eligible) { pending = null; return false; }
+    public synchronized boolean unavailable(Lease lease,Candidate expected,long now,boolean allowed) {
+        return expected != null && verifyQueued(lease,expected,now,allowed,true) && expected.unavailable;
+    }
+
+    /** Verify membership of an unpresented candidate before inspecting its generic status.
+     * Loss of exact source eligibility removes only that candidate.
+     */
+    public synchronized boolean verifyQueued(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
+        candidate(lease,now,allowed);
+        if (expected == null || !current(lease) || !allowed || !pending.contains(expected)) return false;
+        if (!eligible) { pending.remove(expected); return false; }
         return true;
     }
+
+    /** Only a non-actionable head may be bypassed by a later verified result.
+     * The renderer still receives one generic marker; it never sees the queued IDs.
+     */
+    public synchronized boolean selectUnpresented(Lease lease,Candidate expected,long now,boolean allowed) {
+        if (!verifyQueued(lease,expected,now,allowed,true)) return false;
+        Candidate first = pending.peekFirst();
+        if (first == expected) return true;
+        if (first.assessedForDisplay) return false;
+        pending.remove(expected);
+        pending.addFirst(expected);
+        return true;
+    }
+
+    public synchronized boolean verify(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
+        if (expected == null || candidate(lease,now,allowed) != expected) return false;
+        return verifyQueued(lease,expected,now,allowed,eligible);
+    }
     /** Only a marker previously checked by the current visible host can be acted on.
-     * A new arrival in the same lease must pass its own check first. */
+     * A new arrival in the same lease must pass its own check first.
+     */
     public synchronized boolean presented(Lease lease,Candidate expected,long now,boolean allowed) {
         if (!verify(lease,expected,now,allowed,true)) return false;
         expected.assessedForDisplay = true;
@@ -83,7 +135,14 @@ public final class CompanionIncomingSignalPolicy {
     }
     public synchronized boolean consume(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
         if (!verify(lease,expected,now,allowed,eligible)) return false;
-        pending = null;
+        pending.removeFirst();
+        return true;
+    }
+    /** A verified lower-concern non-reminder is not an attention event. Do not let it block
+     * another incoming marker, but do not manufacture presentation authority for its successor. */
+    public synchronized boolean retireQuiet(Lease lease,Candidate expected,long now,boolean allowed) {
+        if (!verifyQueued(lease,expected,now,allowed,true)) return false;
+        pending.remove(expected);
         return true;
     }
 }

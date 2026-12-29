@@ -58,6 +58,7 @@ internal class CompanionChatPanel(
     }
     private fun authorised() = mayAct() && chat.active()
     private var settingsShown = false
+    private var menuSection = CompanionMenuSection.ROOT
     private var displayedCount = 0
     private var draftIdentity: CompanionReminderDraft? = null
     private var draftTitle = ""
@@ -89,7 +90,10 @@ internal class CompanionChatPanel(
     private val menu = control("⋯", "Companion options") {
         if (authorised()) {
             settingsShown = !settingsShown
-            render(chat.current.value, forceBottom = settingsShown)
+            menuSection = CompanionMenuSection.ROOT
+            if (settingsShown) chat.refreshCloudConsent()
+            render(chat.current.value, forceBottom = !settingsShown)
+            if (settingsShown) scroll.post { if (settingsShown && authorised()) scroll.scrollTo(0, 0) }
         }
     }
     private val output = LinearLayout(context).apply {
@@ -127,6 +131,7 @@ internal class CompanionChatPanel(
             if (text.isNotBlank()) {
                 input.text.clear()
                 settingsShown = false
+                menuSection = CompanionMenuSection.ROOT
                 chat.send(text)
             }
         }
@@ -187,10 +192,11 @@ internal class CompanionChatPanel(
             setPadding(dp(8), dp(5), dp(8), dp(5))
         })
     }
-    private fun button(value: String, into: LinearLayout = output, primary: Boolean = false, act: () -> Unit) {
+    private fun button(value: String, into: LinearLayout = output, primary: Boolean = false,
+                       enabled: Boolean = true, act: () -> Unit) {
         into.addView(control(value, primary = primary) {
-            if (authorised()) act()
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (enabled && authorised()) act()
+        }.apply { isEnabled = enabled }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { setMargins(dp(4), dp(3), dp(4), dp(3)) })
     }
     private fun grouped(): LinearLayout = LinearLayout(context).apply {
@@ -281,18 +287,30 @@ internal class CompanionChatPanel(
             // Never render a previous private transcript after authority loss.
             input.text.clear()
             settingsShown = false
+            menuSection = CompanionMenuSection.ROOT
             draftIdentity = null; draftTitle = ""; draftDate = ""; draftTime = ""
             bubble(if (state.anotherPanelOpen) "Another Nova Companion panel is open. Minimise it and reopen this one."
                 else "Hi — what can I help with?", owner = false)
             return
         }
+        if (settingsShown) {
+            renderSettings(state)
+            return
+        }
         if (state.memorySaving) text("Checking encrypted chat memory…", color = muted)
         if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.", color = muted)
-        if (state.exchanges.isEmpty() && state.review == null && !state.busy)
+        if (state.exchanges.isEmpty() && state.localResult == null && state.review == null && !state.busy)
             bubble("Hi — what can I help with?", owner = false)
         state.exchanges.forEach { exchange ->
             bubble(exchange.question, owner = true)
             bubble(exchange.answer, owner = false)
+        }
+        chat.visibleLocalResult()?.let { exchange ->
+            bubble(exchange.question, owner = true)
+            bubble(exchange.answer, owner = false)
+            if (state.localPrimaryIntent != null) button("Review in authenticated Primary") {
+                if (chat.openLocalPrimary()) closeAfterTransfer()
+            }
         }
         // The host maintains this metadata-only marker and exact review lease.
         // Reattaching does not change its visibility or extend the lease.
@@ -308,41 +326,111 @@ internal class CompanionChatPanel(
             val confirmation = grouped()
             text("Review cloud request", confirmation, teal, bold = true)
             text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.", confirmation, muted)
+            text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
             text(review.payload, confirmation)
             button("Confirm send", confirmation, primary = true) { chat.approve(review) }
+            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
+                button("Allow for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
+            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
+                button("Always allow & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
+            text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
             button("Cancel send", confirmation) { chat.cancelReview() }
         }
         if (state.busy) {
             text("Waiting for Nova…", color = muted)
             button("Cancel request") { chat.cancelRequest() }
         }
-        if (settingsShown) {
-            val options = grouped()
-            text("Companion options", options, teal, bold = true)
-            text(chat.providerTitle(), options, bold = true)
-            text(state.connectionStatus, options, muted)
-            if (!state.checkingConnection && !state.busy && state.review == null)
-                button("Check connection", options) { chat.checkConnection() }
-            if (canEnter(state)) {
-                if (state.memoryId == null) {
-                    text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)
-                    button("Remember future chats", options) { chat.enableMemory() }
-                    if (state.memoryError) button("Delete saved launcher chat", options) { chat.disableMemory() }
-                } else {
-                    text("Remembering up to ${ConversationMemoryCodec.LIMIT} exchanges on this device. Up to ${ConversationMemoryCodec.CONTEXT_LIMIT} earlier exchanges may be included after exact review.", options, muted)
-                    button("Turn off & delete memory", options) { chat.disableMemory() }
-                }
-                if (state.exchanges.isNotEmpty()) button("New chat", options) { settingsShown = false; chat.newChat() }
-                if (state.reminder == null) button("New reminder", options) { settingsShown = false; chat.newReminder() }
-            }
-            if (onVoiceRequested == null) text("Voice input is available on Nova Home. This outside panel never records audio.", options, muted)
-            else text("Voice opens a private foreground screen for on-device transcription. Returning only edits your draft; sending requires separate review.", options, muted)
-            menuActions.forEach { (name, action) -> button(name, options, act = action) }
-        }
         scroll.post {
             if (!authorised()) return@post
             if (shouldScroll) scroll.smoothScrollTo(0, output.height)
             else scroll.scrollTo(0, previousScroll)
+        }
+    }
+
+    private fun showSection(section: CompanionMenuSection) {
+        if (!authorised()) return
+        menuSection = section
+        render(chat.current.value)
+        scroll.scrollTo(0, 0)
+        scroll.post { if (settingsShown && menuSection == section && authorised()) scroll.scrollTo(0, 0) }
+    }
+
+    private fun renderSettings(state: CompanionChat.State) {
+        val options = grouped()
+        if (menuSection != CompanionMenuSection.ROOT) {
+            button("‹  Companion options", options) { showSection(CompanionMenuSection.ROOT) }
+            text(menuSection.label, options, teal, bold = true)
+        }
+        when (menuSection) {
+            CompanionMenuSection.ROOT -> {
+                text(CompanionMenuSection.ROOT.label, options, teal, bold = true)
+                if (canEnter(state) && (state.exchanges.isNotEmpty() || state.localResult != null))
+                    button("New chat", options) { settingsShown = false; chat.newChat() }
+                listOf(CompanionMenuSection.PERMISSIONS, CompanionMenuSection.AI_MEMORY,
+                    CompanionMenuSection.FLOATING, CompanionMenuSection.TOOLS).forEach { section ->
+                    options.addView(control("${section.glyph}   ${section.label}   ›", section.label) {
+                        showSection(section)
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { setMargins(dp(4), dp(3), dp(4), dp(3)) })
+                }
+            }
+            CompanionMenuSection.PERMISSIONS -> {
+                text("Local data access · never shared with a cloud provider", options, teal, bold = true)
+                CompanionLocalData.Access.entries.forEach { access ->
+                    val enabled = chat.localAccessEnabled(access)
+                    // Match the Home switches; setting a switch grants no cloud authority.
+                    options.addView(Switch(context).apply {
+                        this.text = access.label
+                        setTextColor(ink)
+                        isChecked = enabled
+                        isEnabled = canEnter(state)
+                        setOnCheckedChangeListener { _, checked ->
+                            if (authorised() && canEnter(chat.current.value)) chat.setLocalAccess(access, checked)
+                        }
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        minimumHeight = dp(48)
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }
+            }
+            CompanionMenuSection.AI_MEMORY -> {
+                text(chat.providerTitle(), options, bold = true)
+                text(state.connectionStatus, options, muted)
+                // Keep the dedicated connection control in place while the independent
+                // initial configuration read is finishing. It must not start another check.
+                button("Check connection", options,
+                    enabled = !state.checkingConnection && !state.busy && state.review == null) {
+                    chat.checkConnection()
+                }
+                text("Cloud chat consent · separate from automatic and historical message analysis", options, teal, bold = true)
+                text(state.cloudConsentStatus?.label ?: "Consent status unavailable", options, muted)
+                state.cloudConsentNotice?.let { text(it, options, muted) }
+                if (!state.busy && state.review == null &&
+                    state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
+                    button("Ask every time", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
+                button("Revoke cloud consent", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
+                if (canEnter(state)) {
+                    if (state.memoryId == null) {
+                        text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)
+                        button("Remember future chats", options) { chat.enableMemory() }
+                        if (state.memoryError) button("Delete saved launcher chat", options) { chat.disableMemory() }
+                    } else {
+                        text("Remembering up to ${ConversationMemoryCodec.LIMIT} exchanges on this device. Up to ${ConversationMemoryCodec.CONTEXT_LIMIT} earlier exchanges may be included after exact review.", options, muted)
+                        button("Turn off & delete memory", options) { chat.disableMemory() }
+                    }
+                }
+            }
+            CompanionMenuSection.FLOATING -> {
+                if (menuActions.isEmpty())
+                    text("Open the dedicated Floating Companion settings on Nova Home.", options, muted)
+                menuActions.forEach { (name, action) -> button(name, options, act = action) }
+            }
+            CompanionMenuSection.TOOLS -> {
+                if (canEnter(state) && state.reminder == null)
+                    button("Create reminder here", options) { settingsShown = false; chat.newReminder() }
+                if (onVoiceRequested == null)
+                    text("Voice input is available on Nova Home. This outside panel never records audio.", options, muted)
+                else text("Voice opens a private foreground screen for on-device transcription. Returning only edits your draft; sending requires separate review.", options, muted)
+            }
         }
     }
 

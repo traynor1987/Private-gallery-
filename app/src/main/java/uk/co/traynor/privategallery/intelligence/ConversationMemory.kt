@@ -16,6 +16,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import uk.co.traynor.privategallery.core.companion.CompanionLocalIntent
+import uk.co.traynor.privategallery.core.companion.CompanionLocalRefreshCodec
 
 /** Stored provider binding is a contextual fingerprint, never a grant or credential.
  * Only the live exact selection can make a saved cloud turn eligible for review. */
@@ -83,9 +85,76 @@ internal class LauncherConversationMemory(context: Context, private val allowed:
     private val app = context.applicationContext
     private val file = AtomicFile(File(app.noBackupFilesDir, "nova-launcher-conversation-v1.enc"))
     private val aad = "nova-launcher-conversation-v1:launcher".toByteArray()
+    // Local refresh state is deliberately outside the dialogue/portable backup.
+    // It stores only one recognised intent enum, never any local answer or source.
+    private val refreshFile = AtomicFile(File(app.noBackupFilesDir, "nova-launcher-local-refresh-v1.enc"))
+    private val refreshAad = "nova-launcher-local-refresh-v1:launcher".toByteArray()
     private fun verify() = check(allowed() && intelligencePrivateAllowed(app))
 
     fun load(): ConversationMemoryCodec.Transcript? = synchronized(lock) { read() }
+
+    fun loadLocalRefresh(expected: String): CompanionLocalIntent? = synchronized(lock) {
+        verify()
+        if (read()?.id != expected) return@synchronized null
+        val intent = runCatching {
+            val encrypted = refreshFile.openRead().use { input ->
+                require(refreshFile.baseFile.length() in 29L..128L)
+                input.readBytes().also { require(it.size in 29..128) }
+            }
+            val plain = try {
+                Cipher.getInstance("AES/GCM/NoPadding").run {
+                    init(Cipher.DECRYPT_MODE, key(create = false), GCMParameterSpec(128, encrypted.copyOfRange(0, 12)))
+                    updateAAD(refreshAad)
+                    doFinal(encrypted, 12, encrypted.size - 12)
+                }
+            } finally { encrypted.fill(0) }
+            try { CompanionLocalRefreshCodec.decode(plain, expected) }
+            finally { plain.fill(0) }
+        }.getOrNull()
+        verify()
+        intent
+    }
+
+    /** Same live authority, exact thread and serialization lock as opted-in
+     * launcher memory. No sidecar write is admitted without that actual thread. */
+    fun saveLocalRefresh(expected: String, intent: CompanionLocalIntent?) = synchronized(lock) {
+        verify()
+        check(read()?.id == expected)
+        if (intent == null) {
+            clearLocalRefresh()
+            return@synchronized
+        }
+        val plain = CompanionLocalRefreshCodec.encode(expected, intent)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val encrypted = try {
+            cipher.init(Cipher.ENCRYPT_MODE, key(create = false))
+            cipher.updateAAD(refreshAad)
+            cipher.doFinal(plain)
+        } finally { plain.fill(0) }
+        try {
+            verify()
+            val stream = refreshFile.startWrite()
+            try {
+                stream.write(cipher.iv)
+                stream.write(encrypted)
+                verify()
+                refreshFile.finishWrite(stream)
+            } catch (error: Throwable) {
+                refreshFile.failWrite(stream)
+                throw error
+            }
+        } finally { encrypted.fill(0) }
+        // AtomicFile may log a sync/rename failure without throwing. Do not claim a
+        // remembered intent unless the authenticated exact value is readable again.
+        check(loadLocalRefresh(expected) == intent)
+    }
+
+    private fun clearLocalRefresh() {
+        verify()
+        refreshFile.delete()
+        val base = refreshFile.baseFile
+        check(listOf(base, File(base.path + ".bak"), File(base.path + ".new")).none { it.exists() })
+    }
 
     /** The authenticated Primary backup coordinator supplies an independent live
      * admission callback. A portable copy contains dialogue only, never a provider
@@ -116,16 +185,19 @@ internal class LauncherConversationMemory(context: Context, private val allowed:
         verify()
         file.delete()
         check(!file.baseFile.exists())
+        clearLocalRefresh()
     }
     fun newChat(expected: String): ConversationMemoryCodec.Transcript? = synchronized(lock) {
         val prior = read() ?: return@synchronized null
         if (prior.id != expected) return@synchronized prior
-        ConversationMemoryCodec.fresh().also(::write)
+        ConversationMemoryCodec.fresh().also(::write).also { clearLocalRefresh() }
     }
     fun append(expected: String, exchange: IntelligenceExchange): ConversationMemoryCodec.Transcript? = synchronized(lock) {
         val prior = read() ?: return@synchronized null
         if (prior.id != expected) return@synchronized prior
         val next = prior.copy(exchanges = (prior.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
+        // A completed ordinary owner turn supersedes the local follow-up target.
+        clearLocalRefresh()
         write(next)
         next
     }
@@ -191,3 +263,4 @@ internal class LauncherConversationMemory(context: Context, private val allowed:
         private const val MAX_BYTES = PORTABLE_MAX_BYTES + 28
     }
 }
+

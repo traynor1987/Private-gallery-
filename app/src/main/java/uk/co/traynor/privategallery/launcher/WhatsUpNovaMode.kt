@@ -232,6 +232,7 @@ internal fun WhatsUpNovaComposer(
     canUse: () -> Boolean,
     modifier: Modifier = Modifier,
     embeddedInParentScroll: Boolean = false,
+    onReviewEligibleHistory: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
@@ -530,6 +531,14 @@ internal fun WhatsUpNovaComposer(
                     }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (cachedReview != null) "Reuse review" else if (onDevice) "Review on this device" else if (consent.analysis) "Analyse ${consent.excerpts.size} messages" else "Send to ${provider.title}") }
                     }
                 } else if (!state.busy) {
+                    if (!onDevice && onReviewEligibleHistory != null && !concealed && canUse()) {
+                        TextButton(onClick = {
+                            state.options = false
+                            onReviewEligibleHistory()
+                        }, modifier = Modifier.testTag("whats-up-nova-hidden-history")) {
+                            Text("Review eligible hidden history separately")
+                        }
+                    }
                     Text("Choose a range, then check exact eligible messages before sending. Nothing is shared yet.",
                         style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

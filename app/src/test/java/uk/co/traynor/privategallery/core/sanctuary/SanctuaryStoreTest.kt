@@ -26,6 +26,37 @@ class SanctuaryStoreTest {
         }
     }
 
+    @Test fun companionCooldownRequiresExactProfileOwnerAuthorityAndBoundedDuration() {
+        val fixture = Fixture()
+        val store = fixture.open()
+        val preset = SanctuaryPreset(120, setOf("com.example.video"), setOf("mind"),
+            enableDnd = true, offerPinning = true, enableGuardian = true, allowWhatsApp = true)
+        assertTrue(store.savePreset(SanctuaryMode.SELF_CARE, preset))
+        val reviewed = store.guardianSanctuaryReview()
+        assertFalse(store.startCompanionCooldownReviewed(reviewed, 60) { true })
+        assertFalse(store.startCompanionCooldownReviewed(reviewed, 5) { false })
+        assertTrue(store.savePreset(SanctuaryMode.SELF_CARE, preset.copy(minutes = 90)))
+        assertFalse(store.startCompanionCooldownReviewed(reviewed, 5) { true })
+        val current = store.guardianSanctuaryReview()
+        fixture.disk.writable = false
+        assertFalse(store.startCompanionCooldownReviewed(current, 15) { true })
+        assertNull(store.current.value)
+        fixture.disk.writable = true
+        assertTrue(store.startCompanionCooldownReviewed(current, 15) { true })
+        val session = checkNotNull(store.current.value)
+        assertEquals(15 * 60_000L, store.remainingMillis(session))
+        assertEquals(preset.androidApps, session.androidApps)
+        assertEquals(preset.novaApps, session.novaApps)
+        assertFalse(session.enableDnd)
+        assertFalse(session.offerPinning)
+        assertFalse(session.enableGuardian)
+        assertFalse(session.allowWhatsApp)
+        assertNull(session.adaptiveReason)
+        assertFalse(store.startCompanionCooldownReviewed(current, 5) { true })
+        fixture.advance(15)
+        assertNull(store.refresh())
+    }
+
     @Test fun presetsHaveDistinctDurationsAndAllowLists() {
         val store = Fixture().open()
         assertEquals(listOf(120, 60, 90, 240, 720), SanctuaryMode.entries.map { store.preset(it).minutes })
@@ -281,5 +312,91 @@ class SanctuaryStoreTest {
         val snapshot = checkNotNull(fixture.disk.snapshot)
         assertEquals(30, snapshot.history.size)
         assertEquals(snapshot, SanctuaryCodec.decode(SanctuaryCodec.encode(snapshot)))
+    }
+
+    private fun Fixture.adaptiveSession(): SanctuarySession = SanctuarySession(
+        id = "b7196b20-29e8-4e12-8f84-9e0dfc979b42", mode = SanctuaryMode.SELF_CARE, startedAt = now.wall,
+        expiresAt = now.wall + 15 * 60_000L, androidApps = setOf("com.example.music"),
+        novaApps = setOf("mind"), extensions = 0, elapsedExpiry = now.elapsed + 15 * 60_000L,
+        bootCount = now.boot, enableDnd = false, offerPinning = false,
+        enableGuardian = false, allowWhatsApp = false, adaptiveReason = AdaptiveSanctuaryReason.THREAT_LIKE,
+    ).also { disk.snapshot = SanctuarySnapshot(session = it) }
+
+    @Test fun ownerReviewedAdaptiveExtensionIsBoundedAndPersistsWithoutChangingProtection() {
+        val fixture = Fixture()
+        val original = fixture.adaptiveSession()
+        val store = fixture.open()
+        assertFalse(store.extendAdaptiveReviewed(original, 15) { true })
+        assertFalse(store.extendAdaptiveReviewed(original, 120) { true })
+        assertFalse(store.extendAdaptiveReviewed(original, 30) { false })
+        fixture.disk.writable = false
+        assertFalse(store.extendAdaptiveReviewed(original, 30) { true })
+        assertEquals(original, store.current.value)
+        fixture.disk.writable = true
+        fixture.advance(3)
+        assertTrue(store.extendAdaptiveReviewed(original, 30) { true })
+        val extended = checkNotNull(store.current.value)
+        assertEquals(original.copy(expiresAt = original.expiresAt + 300_000L,
+            elapsedExpiry = original.elapsedExpiry + 300_000L, extensions = 1,
+            adaptiveExtensionOffsetsMillis = listOf(180_000L)), extended)
+        assertFalse(store.extendAdaptiveReviewed(original, 30) { true })
+        assertEquals(17 * 60_000L, store.remainingMillis(extended))
+        fixture.disk.snapshot = SanctuaryCodec.decode(SanctuaryCodec.encode(checkNotNull(fixture.disk.snapshot)))
+        assertEquals(extended, fixture.open().current.value)
+        repeat(2) {
+            assertTrue(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 30) { true })
+        }
+        assertFalse(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 30) { true })
+        fixture.now = fixture.now.copy(boot = fixture.now.boot + 1)
+        assertFalse(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 60) { true })
+        assertNull(store.current.value)
+        assertEquals(3, store.history().first().extensions)
+        assertEquals(listOf(180_000L, 180_000L, 180_000L), store.history().first().adaptiveExtensionOffsetsMillis)
+        assertEquals(store.history(), SanctuaryCodec.decode(SanctuaryCodec.encode(
+            checkNotNull(fixture.disk.snapshot))).history)
+    }
+
+    @Test fun adaptiveExtensionOffsetsUseElapsedTimeAndPreserveLegacyUnknowns() {
+        val fixture = Fixture()
+        val original = fixture.adaptiveSession()
+        // Existing aggregate extension count with no event timestamps: still valid.
+        val legacy = original.copy(extensions = 1, expiresAt = original.expiresAt + 300_000L,
+            elapsedExpiry = original.elapsedExpiry + 300_000L)
+        fixture.disk.snapshot = SanctuaryCodec.decode(SanctuaryCodec.encode(SanctuarySnapshot(session = legacy)))
+        val store = fixture.open()
+        assertTrue(checkNotNull(store.current.value).adaptiveExtensionOffsetsMillis.isEmpty())
+        fixture.advance(4)
+        fixture.now = fixture.now.copy(wall = fixture.now.wall - 60_000L)
+        assertTrue(store.extendAdaptiveReviewed(legacy, 30) { true })
+        val actual = checkNotNull(store.current.value)
+        assertEquals(2, actual.extensions)
+        assertEquals(listOf(240_000L), actual.adaptiveExtensionOffsetsMillis)
+        assertEquals(actual, SanctuaryCodec.decode(SanctuaryCodec.encode(
+            checkNotNull(fixture.disk.snapshot))).session)
+        val damaged = actual.copy(adaptiveExtensionOffsetsMillis = listOf(240_000L, 180_000L))
+        // Malformed informational history must not drop active protection.
+        assertEquals(actual.copy(adaptiveExtensionOffsetsMillis = emptyList()),
+            SanctuaryCodec.decode(SanctuaryCodec.encode(SanctuarySnapshot(session = damaged))).session)
+    }
+
+    @Test fun adaptiveDndRequiresSeparateOwnerReviewAndDoesNotChangeOtherRules() {
+        val fixture = Fixture()
+        val original = fixture.adaptiveSession()
+        val store = fixture.open()
+        assertFalse(store.setAdaptiveDndReviewed(original, true) { false })
+        fixture.disk.writable = false
+        assertFalse(store.setAdaptiveDndReviewed(original, true) { true })
+        fixture.disk.writable = true
+        assertTrue(store.setAdaptiveDndReviewed(original, true) { true })
+        val active = checkNotNull(store.current.value)
+        assertEquals(original.copy(enableDnd = true), active)
+        assertFalse(store.setAdaptiveDndReviewed(original, false) { true })
+        assertTrue(store.setAdaptiveDndReviewed(active, false) { true })
+        assertEquals(original, store.current.value)
+        assertTrue(store.end(SanctuaryStore.END_PHRASE))
+        assertTrue(store.start(SanctuaryMode.SELF_CARE))
+        val manual = checkNotNull(store.current.value)
+        assertFalse(store.setAdaptiveDndReviewed(manual, true) { true })
+        assertFalse(store.extendAdaptiveReviewed(manual, 60) { true })
     }
 }

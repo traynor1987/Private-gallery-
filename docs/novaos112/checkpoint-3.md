@@ -1,0 +1,7 @@
+# Build 112 checkpoint 3 — source-only verification
+
+Checkpoint 2 exact source 23ecc5c853a96bd53f40790f99802d49f4d2ce11 passed source compiler and synthetic suites in run 52416906920. Preserve this result; not Android acceptance or certification.
+
+Checkpoint 3: bounded eight-candidate proactive queue (original 30s TTL, exact lease, verified data-free warning/reminder, benign retirement); local refresh intent AEAD sidecar using opted-in exact chat thread, no saved local answer or authorisation; verified AtomicFile grant/admission writes, failure warning/retry and app signer+installation identity pinning; isolated Android cases for local query/read/hidden/consent, restart refresh and Always on persistence/failure. Android tests must run before certification; no paid requests or signing in this compiler.
+
+Remaining include unified compact menu and contextual reminder creation/Undo directly from protected review, provider-specific cloud chat grants, feedback-aware future context subject to fresh consent, complete opt-in Adaptive DND/restoration and bounded extensions, full page editor and physical Fold verification. Supported-package overlay cannot inspect arbitrary in-app sensitive prompts; Android protections and explicit allowlist are mandatory. Permanent revocation cannot be attested if all filesystem denial operations fail; immediate in-process denial and visible instruction to remove OS permissions are provided. Do not start release security admission until independent audit and focused Android acceptance. No signing, publishing, merge or paid AI.

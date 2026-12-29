@@ -4,6 +4,11 @@ import uk.co.traynor.privategallery.ui.novaScene
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.launcher.GuardianInboxActivity
 import android.os.CancellationSignal
+import android.app.KeyguardManager
+import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.guardian.GuardianAdaptiveSettings
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryDnd
+import uk.co.traynor.privategallery.core.sanctuary.canExtendAdaptiveReviewed
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
@@ -258,6 +263,57 @@ internal fun SanctuaryHome(
                 pinningControls()
             }
             SanctuaryBreathing()
+            if (current.adaptiveReason != null && activity != null && !BuildConfig.NOVAOS_TEST_EDITION) {
+                val host = activity
+                val settings = GuardianAdaptiveSettings.read(host)
+                val cap = settings.maximumMinutes.coerceAtMost(60)
+                val status = SanctuaryDnd.status(host)
+                fun reviewAction(action: (() -> Boolean) -> Boolean) {
+                    if (appAuthentication.value != null) return
+                    appAuthentication.value = authenticateSanctuaryAppManagement(host) { approved ->
+                        appAuthentication.value = null
+                        val mayCommit = {
+                            approved && !host.isFinishing && !host.isDestroyed &&
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                                host.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+                        }
+                        if (mayCommit()) {
+                            message = if (action(mayCommit)) {
+                                onExtended?.invoke()
+                                null
+                            } else "Could not apply the reviewed change. Check the active session and Android DND status."
+                        }
+                    }
+                    if (appAuthentication.value == null) message = "Set an Android screen lock to review Adaptive Sanctuary."
+                }
+                SanctuaryTitle("Owner-reviewed protection")
+                Text("Ends " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(current.expiresAt)) + " · " +
+                    current.extensions + " manual extensions. Automatic message analysis pauses during protection.",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("Manual extension limit: $cap minutes total · 5 minutes at a time, up to six extensions.",
+                    style = MaterialTheme.typography.bodySmall)
+                SanctuaryAdaptiveExtensionHistory(current.extensions, current.adaptiveExtensionOffsetsMillis)
+                if (settings.enabled && canExtendAdaptiveReviewed(current, cap)) {
+                    SanctuaryMenuRow(
+                        "Extend by 5 minutes",
+                        "Requires owner authentication. Does not change app access or protection rules.",
+                        { reviewAction { authorized -> store.extendAdaptiveReviewed(current, cap) {
+                            authorized() && GuardianAdaptiveSettings.read(host) == settings
+                        }.also { if (it) SanctuaryDnd.reconcile(host) } } },
+                        "sanctuary-adaptive-manual-extension",
+                    )
+                }
+                Text(status.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sanctuary-adaptive-dnd-status"))
+                SanctuaryMenuRow(
+                    if (current.enableDnd) "Turn off Sanctuary DND" else "Enable Sanctuary DND",
+                    if (current.enableDnd) "Release only the Nova-owned DND rule."
+                    else "Owner authentication required; Android controls call and message exceptions. Ends with this session.",
+                    { reviewAction { authorized ->
+                        SanctuaryDnd.changeAdaptiveReviewed(host, current, !current.enableDnd, authorized)
+                    } }, "sanctuary-adaptive-dnd-review",
+                )
+                onDndSettings?.let { SanctuaryMenuRow("Android DND access", "Review Android permissions and exceptions", it, "sanctuary-adaptive-dnd-access") }
+            }
             if (current.mode == SanctuaryMode.PANIC) {
                 SanctuaryCheckIn(remaining, onExtend = { hours ->
                     message = if (store.extend(hours)) {
@@ -269,7 +325,7 @@ internal fun SanctuaryHome(
             Text("To end early, use NovaOS Settings → Sanctuary.", style = MaterialTheme.typography.bodySmall)
         }
         val dndSelected = current?.enableDnd ?: presets.getValue(selected).enableDnd
-        if (dndSelected) {
+        if (dndSelected || dndStatus == uk.co.traynor.privategallery.core.sanctuary.SanctuaryDndState.CLEANUP_PENDING.label) {
             dndStatus?.let { Text(it, modifier = Modifier.testTag("sanctuary-dnd-status"), style = MaterialTheme.typography.bodySmall) }
             onDndSettings?.let { SanctuaryMenuRow("Do Not Disturb access", "Android controls notification filtering and exceptions", it, "sanctuary-dnd-settings") }
         }
@@ -572,6 +628,11 @@ private fun SanctuaryHero(
                 Text("Time remaining", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("sanctuary-countdown"))
+            }
+            session?.adaptiveReason?.let { reason ->
+                Text("AI-verified Adaptive Sanctuary", color = tint, style = MaterialTheme.typography.labelLarge)
+                Text("Reason: ${reason.label}. Launcher controls; extensions and DND require separate owner review.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sanctuary-adaptive-reason"))
             }
             HorizontalDivider(color = tint.copy(alpha = .25f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -922,6 +983,26 @@ private fun SanctuaryLiveAndroidApprovals(
 }
 
 @Composable
+private fun SanctuaryAdaptiveExtensionHistory(count: Int, offsets: List<Long>) {
+    if (count <= 0) return
+    var expanded by remember { mutableStateOf(false) }
+    SanctuaryMenuRow(
+        "Extension history", "$count owner-reviewed extensions", { expanded = !expanded },
+        "sanctuary-adaptive-extension-history",
+    )
+    if (expanded) {
+        val unavailable = (count - offsets.size).coerceAtLeast(0)
+        if (unavailable > 0) Text("$unavailable earlier extensions · individual times unavailable",
+            style = MaterialTheme.typography.bodySmall)
+        offsets.forEachIndexed { index, offset ->
+            val seconds = offset / 1_000L
+            Text("Extension ${unavailable + index + 1} · +5 min at ${seconds / 60}m ${seconds % 60}s after start",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 private fun SanctuaryHistory(store: SanctuaryStore, onBack: () -> Unit) {
     val entries = remember(store) { store.history() }
     val approvals = remember(store) { store.approvalHistory() }
@@ -935,6 +1016,10 @@ private fun SanctuaryHistory(store: SanctuaryStore, onBack: () -> Unit) {
                     Text(dates.format(Date(entry.startedAt)), style = MaterialTheme.typography.bodySmall)
                     Text("${entry.outcome.name.lowercase(Locale.ROOT).replaceFirstChar(Char::uppercaseChar)} · ${entry.extensions} extensions",
                         style = MaterialTheme.typography.bodySmall)
+                    entry.adaptiveReason?.let {
+                        Text(it.label, style = MaterialTheme.typography.bodySmall)
+                        SanctuaryAdaptiveExtensionHistory(entry.extensions, entry.adaptiveExtensionOffsetsMillis)
+                    }
                 }
             }
         }
@@ -991,4 +1076,3 @@ private fun SanctuaryRecoveryNote() {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
-

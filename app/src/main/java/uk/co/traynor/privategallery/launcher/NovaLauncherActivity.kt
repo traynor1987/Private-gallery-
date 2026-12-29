@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.os.UserHandle
 import android.util.SizeF
@@ -33,7 +34,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +55,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
@@ -88,10 +95,12 @@ import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 import uk.co.traynor.privategallery.privateNovaUpdatesIntent
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 import uk.co.traynor.privategallery.novaos2.desktop.startDesktopApp
 import uk.co.traynor.privategallery.novaos2.novaSystemSettingsIntent
 import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
+import kotlin.math.roundToInt
 
 /** Android Home task. Protected launcher changes verify the Primary PIN without starting a vault session. */
 class NovaLauncherActivity : ComponentActivity() {
@@ -113,6 +122,10 @@ class NovaLauncherActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) = refreshCatalogue()
     }
 
+    private val homeSignalAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) message("Mobile signal access is unavailable; Nova will not invent a reading.")
+    }
+
     private val usageAccess = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         tracking.finishExtendedConsent()
         pendingUsageRefresh = true
@@ -132,7 +145,7 @@ class NovaLauncherActivity : ComponentActivity() {
     private var askDefaultHome by mutableStateOf(true)
     private var defaultHomeOpening by mutableStateOf(LauncherDefaultHomePromptSession())
     private var homeSurfaceVisible = false
-    private var showNotificationBar by mutableStateOf(true)
+    private var statusMode by mutableStateOf(LauncherStatusMode.ONE_UI)
     private var homeTopResumed by mutableStateOf(false)
     private var homeWindowFocused by mutableStateOf(false)
     private val updateWelcomeStore by lazy { NovaUpdateWelcomeStore(applicationContext) }
@@ -400,13 +413,29 @@ class NovaLauncherActivity : ComponentActivity() {
                     },
                     defaultHomeUi = LauncherDefaultHomeUi(defaultHome, askDefaultHome,
                         canShowDefaultHomePrompt(), homeWindowFocused, defaultHomeOpening),
-                    showNotificationBar = showNotificationBar,
-                    onNotificationBarChange = { show ->
-                        if (store.setShowNotificationBar(show)) {
-                            showNotificationBar = show
+                    showNotificationBar = statusMode == LauncherStatusMode.ONE_UI,
+                    statusMode = statusMode,
+                    onStatusModeChange = { mode ->
+                        if (store.setStatusMode(mode)) {
+                            statusMode = mode
                             applyNotificationBar()
-                        } else message("The notification bar setting could not be saved.")
+                        } else message("The status mode setting could not be saved.")
                     },
+                    onRequestHomeSignalAccess = if (BuildConfig.NOVAOS_TEST_EDITION) null else ({
+                        // Recheck real authority at the tap, including a paused Sanctuary session.
+                        val allowed = runCatching {
+                            launcherHomeSignalRequestAllowed(
+                                mode = statusMode,
+                                foreground = homeTopResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                    hasWindowFocus() && !isFinishing && !isDestroyed,
+                                unprotected = !launcherProtected && sanctuaryStatus == null && sanctuary.refresh() == null,
+                                normalEnvironment = LauncherEnvironment.current(this) == LauncherEnvironment.NORMAL,
+                                deviceReady = intelligenceDeviceReady(this) && getSystemService(PowerManager::class.java)?.isInteractive == true,
+                                testEdition = BuildConfig.NOVAOS_TEST_EDITION,
+                            )
+                        }.getOrDefault(false)
+                        if (allowed) homeSignalAccess.launch(android.Manifest.permission.READ_PHONE_STATE)
+                    }),
                     onHomeSurfaceVisible = { visible ->
                         homeSurfaceVisible = visible
                         applyNotificationBar()
@@ -484,7 +513,7 @@ class NovaLauncherActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        showNotificationBar = store.showNotificationBar()
+        statusMode = store.statusMode()
         applyNotificationBar()
         reloadWorkspaceLayout()
         refreshProtection()
@@ -541,7 +570,7 @@ class NovaLauncherActivity : ComponentActivity() {
     private fun applyNotificationBar() {
         val controller = window.insetsController ?: return
         val statusBars = android.view.WindowInsets.Type.statusBars()
-        if (homeTopResumed && homeSurfaceVisible && !showNotificationBar) {
+        if (homeTopResumed && homeSurfaceVisible && statusMode != LauncherStatusMode.ONE_UI) {
             controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(statusBars)
         } else {
@@ -1159,8 +1188,15 @@ class NovaLauncherActivity : ComponentActivity() {
                 val provider = request.providers[entries.indexOf(choice)]
                 val density = resources.displayMetrics.densityDpi
                 runCatching {
-                    if (preview) provider.loadPreviewImage(this, density)?.toBitmap(width = 320, height = 160)?.asImageBitmap()
-                    else provider.loadIcon(this, density)?.toBitmap(width = 64, height = 64)?.asImageBitmap()
+                    if (preview) provider.loadPreviewImage(this, density)?.let { image ->
+                        val width = image.intrinsicWidth
+                        val height = image.intrinsicHeight
+                        if (width <= 0 || height <= 0) null else {
+                            val scale = minOf(1f, 512f / maxOf(width, height))
+                            image.toBitmap(width = (width * scale).roundToInt().coerceAtLeast(1),
+                                height = (height * scale).roundToInt().coerceAtLeast(1)).asImageBitmap()
+                        }
+                    } else provider.loadIcon(this, density)?.toBitmap(width = 64, height = 64)?.asImageBitmap()
                 }.getOrNull()
             },
             onBack = { picker = null },
@@ -1333,14 +1369,27 @@ class NovaLauncherActivity : ComponentActivity() {
         }
         if (provider.provider.packageName == LAUNCHER_YOUTUBE_MUSIC_WIDGET_PACKAGE) {
             val track = rememberLauncherWidgetTrack(provider.provider.packageName)
-            Column(modifier.fillMaxWidth()) {
-                // Keep the saved widget footprint unchanged. The real provider controls
-                // remain native RemoteViews and use their existing guarded viewport.
-                track?.let {
-                    Text(it.label, Modifier.padding(horizontal = 6.dp),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val density = LocalDensity.current
+            val bounds = remember(provider) { LauncherWidgetBounds(this, provider) }
+            BoxWithConstraints(modifier.fillMaxWidth()) {
+                val widthPx = if (constraints.hasBoundedWidth) with(density) { maxWidth.roundToPx() } else 0
+                val heightPx = if (constraints.hasBoundedHeight) with(density) { maxHeight.roundToPx() } else 0
+                val captionHeight = with(density) { 24.dp.roundToPx() }
+                val hasCaptionSpace = constraints.hasBoundedWidth && constraints.hasBoundedHeight &&
+                    runCatching {
+                        LauncherWidgetViewportPolicy.topCaptionFits(widthPx, heightPx,
+                            bounds.horizontal.hostSize(widthPx, footprint?.columns ?: 0),
+                            bounds.vertical.hostSize(heightPx, footprint?.rows ?: 0), captionHeight)
+                    }.getOrDefault(false)
+                // Never take space from the provider or cover its actual controls merely
+                // to duplicate metadata. The actual native widget fills the footprint.
+                NativeWidget(Modifier.fillMaxSize().then(if (track != null && !hasCaptionSpace)
+                    Modifier.semantics { stateDescription = track.label } else Modifier))
+                if (hasCaptionSpace && track != null) {
+                    Text(track.label, Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp)
+                        .heightIn(max = 24.dp).clipToBounds(), style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                NativeWidget(Modifier.weight(1f))
             }
         } else NativeWidget(modifier)
     }
@@ -1429,6 +1478,14 @@ class NovaLauncherActivity : ComponentActivity() {
             val y = (height - h) / 2
             host.layout(x, y, x + w, y + h)
             val scale = LauncherWidgetViewportPolicy.fitScale(width, height, w, h)
+            // Integer View.layout rounds odd differences toward zero. Recover the
+            // half-pixel centre on a scaled axis so its real outer edge stays inside
+            // the allotted cell, including after a Fold remeasure. Move the actual
+            // host (not an image) so Android transforms touch targets with it.
+            host.pivotX = w / 2f
+            host.pivotY = h / 2f
+            host.translationX = LauncherWidgetViewportPolicy.scaledCenterCorrection(width, w, scale)
+            host.translationY = LauncherWidgetViewportPolicy.scaledCenterCorrection(height, h, scale)
             host.scaleX = scale
             host.scaleY = scale
             val density = resources.displayMetrics.density
@@ -1492,3 +1549,4 @@ class NovaLauncherActivity : ComponentActivity() {
         private const val WIDGET_ROW = "nova-launcher-pending-row"
     }
 }
+

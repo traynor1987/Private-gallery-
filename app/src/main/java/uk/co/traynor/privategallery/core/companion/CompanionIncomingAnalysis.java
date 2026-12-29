@@ -26,6 +26,13 @@ public enum CompanionIncomingAnalysis {
 
     public boolean visible() { return this != NONE; }
 
+    /** A saved lower-concern classification is not enough to signal a reminder.
+     * The exact current visible-lease practical-intent check must also have passed.
+     * This is a separate helpful affordance, not a Guardian warning. */
+    public boolean practicalReady(boolean exactPractical) {
+        return this == LOWER && exactPractical;
+    }
+
     /** A completed receipt is not a saved advisory. A submission still in the
      * exact deferred queue may be pending; an unconfirmed retired claim is not. */
     public static CompanionIncomingAnalysis unsaved(boolean eligible, boolean connectionAvailable,
