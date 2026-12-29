@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "scope": "SHARD8_RECOVERY_ORIGINAL_EVIDENCE_NOT_CERTIFICATION",
+  "original_source": "75add727673a17ea3704eabe88094828d80b9a87",
+  "original_tree": "b6b56a5447adafb6283f224015bb5e8a58a984a3",
+  "original_run": 52556203433,
+  "original_attempt": 2,
+  "plan_sha256": "d0142b5589ee1f4c1883ee6ab78efe0acd852021a6c2ec56fedf3dc05dd9b921",
+  "original_inputs": {
+    "id": 18160708243,
+    "name": "novaos-security-inputs-attempt-1",
+    "sha256": "f83a756a83ab98347d607c2c115e4911bd91ef97a4ba4a3142218ed9881b97d5"
+  },
+  "retained": [
+    {
+      "shard": 1,
+      "attempt": 1,
+      "id": 18165125620,
+      "name": "novaos-security-shard-1-attempt-1",
+      "sha256": "dff6629f172a37c91947848784bd143b2af77bab5d407cfc4f12eb181fed7940"
+    },
+    {
+      "shard": 2,
+      "attempt": 2,
+      "id": 18166599613,
+      "name": "novaos-security-shard-2-attempt-2",
+      "sha256": "9e69b48a2f018db0718731538ff8d852c4654c8188281ace380af5e34518d379"
+    },
+    {
+      "shard": 3,
+      "attempt": 1,
+      "id": 18164241351,
+      "name": "novaos-security-shard-3-attempt-1",
+      "sha256": "4a899007e3fcdd8d161e9d247e0fca4b6c81f078c78e69a0ef29a9c64175b768"
+    },
+    {
+      "shard": 4,
+      "attempt": 1,
+      "id": 18163243046,
+      "name": "novaos-security-shard-4-attempt-1",
+      "sha256": "2666f1fb09758561d4a7aeaba9847531184e1964572d434d4b905a2ec20c9aca"
+    },
+    {
+      "shard": 5,
+      "attempt": 1,
+      "id": 18164771829,
+      "name": "novaos-security-shard-5-attempt-1",
+      "sha256": "50657b38ce6a27326eff6ed1d5b42593996161f35128f4ea1d65f75e11a226fc"
+    },
+    {
+      "shard": 6,
+      "attempt": 1,
+      "id": 18165285155,
+      "name": "novaos-security-shard-6-attempt-1",
+      "sha256": "8245729faf44452ca250b4cdaa7b6ba576cd3c4e94caf081f218045b81b9bd94"
+    },
+    {
+      "shard": 7,
+      "attempt": 2,
+      "id": 18166544885,
+      "name": "novaos-security-shard-7-attempt-2",
+      "sha256": "614934e90524fca626f58a01cb347952763a9edd561e564d908c8e97e16dfff4"
+    }
+  ],
+  "recipient": {
+    "id": 18162035541,
+    "name": "novaos112-recipient-probe-attempt-1",
+    "sha256": "39de07109732ee2e2d98d079238df668e83bcfac245d6da2be6052a13900f602"
+  },
+  "correction": {
+    "source": "e47a1f00901f1d2a614adba7b4ea0ed80f534255",
+    "tree": "b87b88caeadc83296ca5273331f2fa0491ca46b0",
+    "diagnostic_source": "06d78057e06f8da6da9cebbea7014dd0e59fd176",
+    "diagnostic_run": 52579371569,
+    "diagnostic_job": 162691954628,
+    "diagnostic_artifact": 18171071105,
+    "diagnostic_sha256": "95e141d9b4e4f32d442bda08a6ede82647cadc46420eaf0033bc13e5848e37ae",
+    "test": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#stopDuringInFlightReviewRetainsJournalWhenClearFailsAndAllowsExplicitRetry"
+  },
+  "expected": {
+    "android": 1729,
+    "jvm": 1346,
+    "recovery_android": 230
+  }
+}
