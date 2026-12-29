@@ -1,7 +1,7 @@
 import tempfile, unittest
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
-from recovery_payload import compare
+from recovery_payload import compare, compare_test
 class TestPayload(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
@@ -26,4 +26,11 @@ class TestPayload(unittest.TestCase):
     def test_compression_method_change_rejected(self):
         self.write(self.b,method=ZIP_STORED)
         with self.assertRaises(ValueError): compare(self.a,self.b)
+    def test_test_payload_requires_dex_only_change(self):
+        self.write(self.b,comment=b'other signer')
+        with self.assertRaises(ValueError): compare_test(self.a,self.b)
+        self.write(self.b,{**self.entries,'classes.dex':b'corrected code'})
+        self.assertEqual(compare_test(self.a,self.b),['classes.dex'])
+        self.write(self.b,{**self.entries,'classes.dex':b'corrected code','assets/models/x':b'other'})
+        with self.assertRaises(ValueError): compare_test(self.a,self.b)
 if __name__=='__main__': unittest.main()

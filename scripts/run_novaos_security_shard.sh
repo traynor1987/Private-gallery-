@@ -9,6 +9,7 @@ config=/data/local/tmp/hidden-vpn1762.conf
 reports=app/build/outputs/androidTest-results/connected/debug
 additional=app/build/outputs/connected_android_test_additional_output
 avd=build101-security
+recovery_ref=refs/heads/diagnostic/novaos112-shard8-recovery-v1
 
 fixture_tools() {
     sudo apt-get update -qq
@@ -173,7 +174,7 @@ device_before() {
     adb shell wm dismiss-keyguard
     adb shell settings put secure immersive_mode_confirmations confirmed
     [[ $(adb shell settings get secure immersive_mode_confirmations | tr -d '\r') == confirmed ]]
-    if [[ "$GITHUB_REF" == refs/heads/review/novaos-build111-certified-security-v4 || "$GITHUB_REF" == refs/heads/review/novaos-build112-certified-security-v1 ]]; then
+    if [[ "$GITHUB_REF" == refs/heads/review/novaos-build111-certified-security-v4 || "$GITHUB_REF" == refs/heads/review/novaos-build112-certified-security-v1 || "$GITHUB_REF" == "$recovery_ref" ]]; then
         adb shell settings put secure show_ime_with_hard_keyboard 1
         [[ $(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r') == 1 ]]
     fi
@@ -258,6 +259,10 @@ run_shard() {
     python3 -B scripts/novaos_security_shard_runtime.py install
     stock_home_preflight
     fixture=$(python3 -B scripts/novaos_security_shard_runtime.py select)
+    if [[ "$GITHUB_REF" == "$recovery_ref" ]]; then
+        # Original Build 112 shard 8 consisted solely of broad batches.
+        [[ -z "$fixture" ]]
+    fi
     case "$fixture" in
         native-routes|evidence-locker|process-restarts|sms-role|guardian|'') ;;
         *) echo "Invalid authenticated shard fixture selector" >&2; return 1 ;;
@@ -328,6 +333,12 @@ remove_fixtures() {
     ((status == 0))
 }
 
+if [[ "${GITHUB_REF:-}" == "$recovery_ref" ]]; then
+    case "${1:-}" in
+        fixture_tools|run_shard|remove_fixtures) [[ "$#" == 1 ]] ;;
+        *) exit 1 ;;
+    esac
+fi
 case "${1:-}" in
     build|host_checks|discover) bash scripts/verify_novaos_security_context.sh prepare ;;
     fixture_tools|run_probe|run_shard|remove_fixtures) bash scripts/verify_novaos_security_context.sh shard ;;

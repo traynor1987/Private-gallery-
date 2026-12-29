@@ -1,0 +1,143 @@
+name: NovaOS Build 112 isolated shard 8 recovery
+on:
+  push:
+    branches: [diagnostic/novaos112-shard8-recovery-v1]
+permissions:
+  contents: read
+  actions: read
+env:
+  NOVAOS112_SHARD8_RECOVERY_SOURCE: '${{ vars.NOVAOS112_SHARD8_RECOVERY_SOURCE }}'
+  NOVAOS112_SHARD8_RECOVERY_TREE: '${{ vars.NOVAOS112_SHARD8_RECOVERY_TREE }}'
+  NOVAOS_SECURITY_SHARD: '8'
+  NOVAOS99_ORIGIN_RECEIPTS: 'true'
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  shard:
+    name: Recover exact 230 Android 17 shard 8 cases (not certification)
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+          github.ref == 'refs/heads/diagnostic/novaos112-shard8-recovery-v1' && github.run_attempt == '1' &&
+          github.sha == vars.NOVAOS112_SHARD8_RECOVERY_SOURCE && vars.NOVAOS112_SHARD8_RECOVERY_TREE != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Authenticate original seven, original inputs and exact correction
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos112_shard8_recovery_admission.py
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Restore exact Gradle dependencies without saving
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          # Exact original preparation cache key (run 52556203433); a cache miss is allowed, never save.
+          key: novaos-security-dependencies-v1-Linux-X64-3cb08d95a194d7f80fe22ff99248308592ad223c5d2fa772e85a88878a46fabc
+      - name: Prepare the exact Android 17 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/novaos112_shard8_recovery_guard.py admitted
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          mkdir -p app/build/full99
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+      - name: Reuse exact approved producer artifact only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B scripts/novaos112_shard8_recovery_guard.py admitted
+          python3 -B scripts/verify_novaos107_owned_runtime.py gate
+          mkdir -m 700 "$RUNNER_TEMP/nova112-shard8-model-evidence"
+          PYTHONPATH=scripts python3 -B scripts/qualification_producer_receipt.py "$RUNNER_TEMP/nova112-shard8-model-inputs" "$RUNNER_TEMP/nova112-shard8-model-evidence" scripts/qualification-producer-pin.json
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+      - name: Compile corrected normal debug test pair and verify exact package payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          python3 -B scripts/novaos112_shard8_recovery_guard.py admitted
+          # The original producer and already authenticated APK supply exact OCR bytes.
+          ocr="$RUNNER_TEMP/nova112-shard8-ocr.traineddata"
+          python3 -B scripts/novaos111_recipient_ocr.py app/build/shard8-recovery/original/app/build/outputs/apk/debug/app-debug.apk "$ocr"
+          export EVIDENCE179_MODEL_CACHE="$ocr"
+          model="$RUNNER_TEMP/nova112-shard8-model-inputs"
+          rm -f "$HOME/.android/debug.keystore"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 verifyReleasePhotoModelAdmission "-PnovaPhotoModelApprovedAssets=$model/assets" "-PnovaPhotoOwnedRuntimeAar=$model/onnxruntime.aar" assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/verify_backup_exclusions.py --apk "$apk" --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          python3 -B scripts/verify_local_ai_distribution.py
+          python3 -B scripts/photointelligence/verify_packaged_models.py "$apk" "$model/onnxruntime.aar" > app/build/full99/photo-package-verification.json
+          python3 scripts/verify_hidden_tor_distribution.py "$apk" app/build/full99/tor-distribution.json
+          python3 scripts/verify_evidence179_distribution.py "$apk" x86_64 app/build/full99/ocr-distribution.json
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/full99/debug-alignment.txt
+          python3 -B scripts/novaos112_shard8_recovery_execute.py prepare
+      - name: Start disposable security fixtures
+        id: fixtures
+        timeout-minutes: 32
+        run: bash scripts/run_novaos_security_shard.sh fixture_tools
+      - name: Run exact recovered Android security shard 8
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: |
+            python3 -B scripts/novaos112_shard8_recovery_execute.py discover &&
+            bash scripts/run_novaos_security_shard.sh run_shard
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: bash scripts/run_novaos_security_shard.sh remove_fixtures
+      - name: Verify exact recovered shard 8 results
+        run: python3 -B scripts/novaos112_shard8_recovery_execute.py retain
+      - name: Retain distinct recovered shard 8 evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos112-shard8-recovery-evidence-attempt-1
+          path: app/build/shard8-recovery/shard-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed recovery diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos112-shard8-recovery-diagnostics-attempt-1
+          path: |
+            app/build/full99
+            app/build/shard8-recovery/admission.json
+            app/build/shard8-recovery/payload-equivalence.json
+            app/build/shard8-recovery/compiled-classes-proof.json
+            app/build/shard8-recovery/discovery-proof.json
+            app/build/acceptance-diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Dispose of runner-local debug signer and private inputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == /* && "$root" != / && "$root" == "$RUNNER_TEMP" ]]
+          rm -f "$HOME/.android/debug.keystore" "$root/nova112-shard8-ocr.traineddata"
+          rm -rf -- "$root/nova112-shard8-model-inputs" "$root/nova112-shard8-model-evidence" app/build/outputs/apk app/build/shard8-recovery/original

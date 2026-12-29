@@ -3,6 +3,15 @@
 set -euo pipefail
 [[ $# == 1 ]]
 surface=$1
+# Reserve the separate Build 112 diagnostic branch and workflow before any
+# legacy fallback: only the original shard 8 broad VPN/onion fixtures.
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos112-shard8-recovery-v1 ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos112-shard8-recovery.yml@* ]]; then
+    case "$surface:${GITHUB_JOB:-}" in
+        vpn:shard|onion:shard) exec bash scripts/verify_novaos_security_context.sh shard ;;
+        *) exit 1 ;;
+    esac
+fi
 # Corrective diagnostic identities are not authorized by the normal lane.
 if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-post-v14-corrective-focus-* ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos107-corrective-focus.yml@* ]]; then

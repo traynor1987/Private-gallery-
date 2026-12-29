@@ -42,6 +42,14 @@ def compare(original, candidate):
     require(not mismatches, "APK payload differs: " + ", ".join(mismatches[:20]))
     return len(old)
 
+def compare_test(original, candidate):
+    old, new = payload(original), payload(candidate)
+    require(old.keys() == new.keys(), "Test APK member inventory changed")
+    changed = {k for k in old if old[k] != new[k]}
+    require(changed and all(re.fullmatch(r"classes(?:[1-9][0-9]*)?\.dex", k) for k in changed),
+            "Test APK must differ only in actual DEX payload, not only signing or other resources")
+    return sorted(changed)
+
 def cert(apksigner, apk):
     result = subprocess.run([str(apksigner), "verify", "--print-certs", str(apk)],
                             check=True, stdout=subprocess.PIPE, text=True).stdout
@@ -66,10 +74,11 @@ def main():
     new_cert=cert(a.apksigner,a.recovery_app)
     require(new_cert==cert(a.apksigner,a.recovery_test),"Recovery pair signer mismatch")
     n=compare(a.original_app,a.recovery_app)
+    changed_dex=compare_test(a.original_test,a.recovery_test)
     with a.original_test.open("rb") as f: old_test=file_digest(f,"sha256").hexdigest()
     with a.recovery_test.open("rb") as f: new_test=file_digest(f,"sha256").hexdigest()
     require(old_test != new_test,"No corrected instrumentation APK")
-    print(json.dumps({"scope":"DEBUG_PAYLOAD_EQUIVALENCE_ONLY_NOT_CERTIFICATION","app_members":n,
+    print(json.dumps({"scope":"DEBUG_PAYLOAD_EQUIVALENCE_ONLY_NOT_CERTIFICATION","app_members":n,"changed_test_dex":changed_dex,
                       "original_debug_cert_sha256":old_cert,"recovery_debug_cert_sha256":new_cert,
                       "original_app_sha256":sha(a.original_app),"recovery_app_sha256":sha(a.recovery_app),
                       "original_test_sha256":old_test,"recovery_test_sha256":new_test},sort_keys=True))

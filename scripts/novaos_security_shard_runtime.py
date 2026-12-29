@@ -1,6 +1,7 @@
 """Qualify shared Android 17 inputs and retain original shard results."""
 
 import argparse
+from contextlib import redirect_stdout
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -38,6 +39,14 @@ EVIDENCE_ROOT = BUILD if SECURITY_BUILDS.get(os.environ.get("GITHUB_REF", "").re
 STAGE = EVIDENCE_ROOT / "security-inputs"
 SHARD_EVIDENCE = EVIDENCE_ROOT / "security-shard-evidence"
 SUMMARY = EVIDENCE_ROOT / "security-aggregate"
+RECOVERY_REF = "refs/heads/diagnostic/novaos112-shard8-recovery-v1"
+RECOVERY_WORKFLOW = "traynor1987/Private-gallery-/.github/workflows/novaos112-shard8-recovery.yml@"
+RECOVERY = (os.environ.get("GITHUB_REF") == RECOVERY_REF
+            or os.environ.get("GITHUB_WORKFLOW_REF", "").startswith(RECOVERY_WORKFLOW))
+if RECOVERY:
+    # Deliberately outside every ordinary prepare, shard and aggregate artifact.
+    STAGE = BUILD / "shard8-recovery/execution"
+    SHARD_EVIDENCE = BUILD / "shard8-recovery/shard-evidence"
 BOM = ("org.jetbrains.kotlin", "kotlin-gradle-plugins-bom", "2.3.10")
 BOM_FILES = {
     "kotlin-gradle-plugins-bom-2.3.10.pom": (
@@ -86,6 +95,13 @@ def write_json(path, data):
 
 
 def context(mode, *, collector_bootstrap=False):
+    if RECOVERY:
+        require(mode == "shard" and not collector_bootstrap, "Recovery is a diagnostic shard only")
+        from novaos112_shard8_recovery_guard import guard
+        # Keep the machine-readable selector on stdout, as for normal contexts.
+        with redirect_stdout(sys.stderr):
+            identity = guard("ready")
+        return identity["source"], identity["tree"], str(identity["run_id"])
     command = ["bash", "scripts/verify_novaos_security_context.sh", mode]
     if collector_bootstrap and SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (109, 111, 112):
         command.append("collector-bootstrap")
@@ -487,6 +503,7 @@ def verify_shard_reports(root, shared, plan, shard):
 
 
 def retain_shard(shared, plan, shard, attempt):
+    require(not RECOVERY, "Diagnostic shard recovery cannot issue an ordinary shard receipt")
     actual = verify_shard_reports(Path("."), shared, plan, shard)
     SHARD_EVIDENCE.mkdir()
     for path in (*[OUT / name for name in SHARD_REPORTS], OUT / "broad-results",
@@ -549,6 +566,9 @@ def main():
     parser.add_argument("operation", choices=("compose", "capture-toolchain", "verify-toolchain",
                                                 "retain-prepare", "install", "select", "retain-shard"))
     args = parser.parse_args()
+    if RECOVERY:
+        require(args.operation in ("verify-toolchain", "install", "select"),
+                "Only the diagnostic runner may consume authenticated recovery inputs")
     prepare = args.operation in ("compose", "capture-toolchain", "retain-prepare")
     if args.operation in ("install", "verify-toolchain"):
         mode = os.environ["GITHUB_JOB"]

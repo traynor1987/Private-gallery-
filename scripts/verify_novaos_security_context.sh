@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 # Unsigned exact-source security lane. The approved source pin is set after the focused preview.
 set -euo pipefail
+# A separately authenticated, diagnostic-only recovery is never a certification lane.
+recovery_ref=refs/heads/diagnostic/novaos112-shard8-recovery-v1
+recovery_workflow=traynor1987/Private-gallery-/.github/workflows/novaos112-shard8-recovery.yml
+if [[ "${GITHUB_REF:-}" == "$recovery_ref" || "${GITHUB_WORKFLOW_REF:-}" == "$recovery_workflow@"* ]]; then
+    [[ "$#" == 1 && "$1" == shard && "${GITHUB_JOB:-}" == shard &&
+       "${GITHUB_REF:-}" == "$recovery_ref" && "${GITHUB_WORKFLOW_REF:-}" == "$recovery_workflow@$recovery_ref" ]]
+    exec python3 -B scripts/novaos112_shard8_recovery_guard.py guard
+fi
 case "${GITHUB_REF:-}" in
     refs/heads/review/novaos-build101-security) build=101 ;;
     refs/heads/review/novaos-build102-security) build=102 ;;
