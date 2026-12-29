@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "status": "PREPARATION_ONLY_NOT_CERTIFICATION",
+  "source": "6035995aec007c5409b880e6d288274bbe933dfc",
+  "tree": "4f5339266b7a8fd6a5b1f39be138b304d2e827ee",
+  "runs": {
+    "compiler": {
+      "run": 52515237074,
+      "attempt": 1,
+      "branch": "development/novaos112",
+      "conclusion": "success",
+      "wrapper": "6035995aec007c5409b880e6d288274bbe933dfc",
+      "wrapper_tree": "4f5339266b7a8fd6a5b1f39be138b304d2e827ee",
+      "workflow": ".github/workflows/novaos112-development.yml",
+      "workflow_id": 472264537,
+      "job": [
+        {
+          "id": 162470674794,
+          "name": "compiler",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830",
+              "conclusion": "success"
+            },
+            {
+              "name": "Install approved Android SDK",
+              "conclusion": "success"
+            },
+            {
+              "name": "Record runner memory",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify fixture process ownership regression",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify the pinned Tesseract model before compilation",
+              "conclusion": "success"
+            },
+            {
+              "name": "Compile source and tests without signing",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run focused JVM regressions",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-node@v4",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run synthetic gateway regressions (no credentials or network provider)",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run synthetic Nova Brain protocol regressions",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-node@v4",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ]
+    },
+    "development": {
+      "run": 52515236973,
+      "attempt": 1,
+      "branch": "development/novaos112",
+      "conclusion": "success",
+      "wrapper": "6035995aec007c5409b880e6d288274bbe933dfc",
+      "wrapper_tree": "4f5339266b7a8fd6a5b1f39be138b304d2e827ee",
+      "workflow": ".github/workflows/novaos112-focused.yml",
+      "workflow_id": 472316121,
+      "job": [
+        {
+          "id": 162470673435,
+          "name": "focused",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Bind exact development source (not release certification)",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Restore dependency cache, never save",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare pinned API 37 and compiler",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify the pinned Tesseract model before compilation",
+              "conclusion": "success"
+            },
+            {
+              "name": "Compile exact debug app and instrumentation, no release signer or APK upload",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare API 37 emulator",
+              "conclusion": "success"
+            },
+            {
+              "name": "Prepare immutable runner-local diagnostic script",
+              "conclusion": "success"
+            },
+            {
+              "name": "Synthetic Android feature verification",
+              "conclusion": "success"
+            },
+            {
+              "name": "Require exact synthetic Android test inventory",
+              "conclusion": "success"
+            },
+            {
+              "name": "Require all twelve validated synthetic screenshots",
+              "conclusion": "success"
+            },
+            {
+              "name": "Retain sanitized diagnostic metadata and allowlisted synthetic UI screenshots",
+              "conclusion": "success"
+            },
+            {
+              "name": "Clean runner-local package and debug signer",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "artifact": {
+        "id": 18143586438,
+        "name": "novaos112-development-synthetic-android-metadata",
+        "producer_job": 162470673435,
+        "sha256": "632c3cb46bfc88cdf95022399df661f9144a016399cc5602b4293052a245f26d",
+        "size": 1315332,
+        "upload": "Retain sanitized diagnostic metadata and allowlisted synthetic UI screenshots",
+        "members": {
+          "android-inventory.json": {
+            "sha256": "27d7beaab9af096d954b83d3fa6e3820ffe8269f9980826db042030cd42bc681",
+            "size": 38361
+          },
+          "android17-sdk-source.properties": {
+            "sha256": "95f5afa020739d89c1fb08c7f8ecfb5da55e81f5c6834bbedb306bf7153b19b4",
+            "size": 343
+          },
+          "android17-sdk.json": {
+            "sha256": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+            "size": 217
+          },
+          "app-debug-androidTest.apk.debug-certs.txt": {
+            "sha256": "3cb33e7118b1672783d5bead29d8f15956717d8551677b229bd045345ac0f6a9",
+            "size": 311
+          },
+          "app-debug.apk.debug-certs.txt": {
+            "sha256": "3cb33e7118b1672783d5bead29d8f15956717d8551677b229bd045345ac0f6a9",
+            "size": 311
+          },
+          "debug-apk-sha256.txt": {
+            "sha256": "f5ac86c53ad107afe9845320c9d2ddd9419582da6b5403574a1bd5bb8f05328f",
+            "size": 240
+          },
+          "effective-debug-manifest-sha256.txt": {
+            "sha256": "48e048461dbbbbb2e2b81bb0deb225a7f5ebcbc13ed54e3eeb56f8d86897191d",
+            "size": 246
+          },
+          "network-scope.txt": {
+            "sha256": "bf12f2c611a1fe545be8e78d9ed3650fc9959bf17862932de63a6ed27bb797a4",
+            "size": 130
+          },
+          "provenance.txt": {
+            "sha256": "cb4bff3f010cff48b440ec4b7a063114c4497d2ea6ccf482d90fd823f2c6d31f",
+            "size": 252
+          },
+          "synthetic-screenshot-status.txt": {
+            "sha256": "6f4d609eaea959de1fcd54159a7f99aef1710f1e7184fadc6b154cea8578964d",
+            "size": 489
+          },
+          "synthetic-screenshots/launcher-111-settings-cover-layout.png": {
+            "sha256": "a0593f159f4b9ce57daa21ad9e35b902ebb5f24da01610d524bcd89b0c341c67",
+            "size": 47030
+          },
+          "synthetic-screenshots/launcher-111-settings-cover-menu.png": {
+            "sha256": "ada755355334e4d45fa933e483a8e85099fc6d9c96c940f32deb4375bf7858fa",
+            "size": 151706
+          },
+          "synthetic-screenshots/launcher-111-settings-inner-layout.png": {
+            "sha256": "a9c1dbd4a0100e41addd60c5a379b070e92d0afcb8c9ff88116fa484c313ec6a",
+            "size": 233576
+          },
+          "synthetic-screenshots/nova-111-compact-components-cover.png": {
+            "sha256": "3155e012a4e1aa06cf07c3196343ef56b8553f98df13885d023d7df8e9f7165e",
+            "size": 94278
+          },
+          "synthetic-screenshots/nova-111-companion-cover-chat.png": {
+            "sha256": "80fb1ba34e49cf730a324d58b237d8913088c3bf042218f50ffe7d604fca1fba",
+            "size": 45487
+          },
+          "synthetic-screenshots/nova-111-compact-components-inner.png": {
+            "sha256": "ecfaa7a1f4061049e62a0fa934592c8968d26f3c53db6d06383b45aca172decb",
+            "size": 114031
+          },
+          "synthetic-screenshots/nova-111-companion-inner-chat.png": {
+            "sha256": "26173926fbce62bda145908cf9b20f0e51d04889fd7c4d48dbeacabdd11ff50b",
+            "size": 51426
+          },
+          "synthetic-screenshots/nova-111-companion-real-reminder-receipt.png": {
+            "sha256": "273a624b4e06214d09bbc6ced6232e2cc74ab227edc82ec949e6e70e18b5e4da",
+            "size": 99568
+          },
+          "synthetic-screenshots/nova-111-companion-reminder.png": {
+            "sha256": "ff96356e2bca49179a0bb0e15e69b9948bada00831d4e6badc65954bbcba3dbb",
+            "size": 16871
+          },
+          "synthetic-screenshots/nova-111-permissions-cover.png": {
+            "sha256": "df44c5acd11d5c460910baf799643ff694eb3526f9cf2c1055c39cea840f88d5",
+            "size": 129643
+          },
+          "synthetic-screenshots/whats-up-111-history-cover.png": {
+            "sha256": "609fe84eb8f3758786803b1e06306a32e7ec896d2102be216fca1e781a460195",
+            "size": 142039
+          },
+          "synthetic-screenshots/whats-up-111-history-inner.png": {
+            "sha256": "307ab9d54d872408914fc8d30e950a67c0475ab0196c1a5f8378ca9a48820dfe",
+            "size": 206606
+          },
+          "version-code.txt": {
+            "sha256": "f7dbab4769334b25f2b4c0606fef276da29bc7477cc15f51f0967a6e477e7c94",
+            "size": 4
+          },
+          "version-name.txt": {
+            "sha256": "e0c85a936a97efcca5fdd926cfaee891bc508ce37be9e51527b451e89bc4c949",
+            "size": 16
+          }
+        }
+      }
+    }
+  },
+  "producer": {
+    "run": 52520375183,
+    "artifact": 18151696824,
+    "metadata": 18150049514,
+    "exact_bundle_sha256": "9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055"
+  },
+  "pending": {
+    "model": {
+      "run": 52544890353,
+      "wrapper": "4207abb74c5c9d22cb45473ba850ca76240c7b27"
+    },
+    "unsigned": {
+      "run": 52546597804,
+      "wrapper": "954452c68b91962557e71e39e6cc9e675127f3db"
+    }
+  },
+  "coverage": "Prior 1710 Android / 1291 JVM cases with unchanged fixture mapping; 19 Android and 55 JVM additions from exact changed test sources. Full discovery and authenticated successful qualification receipts remain mandatory."
+}
