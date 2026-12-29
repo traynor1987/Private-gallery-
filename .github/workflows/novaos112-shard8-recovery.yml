@@ -103,7 +103,7 @@ jobs:
           emulator-boot-timeout: 1200
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
-          script: |
+          script: >-
             python3 -B scripts/novaos112_shard8_recovery_execute.py discover &&
             bash scripts/run_novaos_security_shard.sh run_shard
       - name: Remove disposable security fixtures

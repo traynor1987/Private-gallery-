@@ -12,6 +12,7 @@ REF = "refs/heads/" + BRANCH
 WORKFLOW = ".github/workflows/novaos112-shard8-recovery.yml"
 REPO = "traynor1987/Private-gallery-"
 BASE = "8e81be82f0efefa9d4cd509c928b05439b670283"
+PREVIOUS_RECOVERY = "c3af7f795ec3d55bd74f371404f8a5b429ace753"
 CORRECTION = "e47a1f00901f1d2a614adba7b4ea0ed80f534255"
 ORIGINAL = "75add727673a17ea3704eabe88094828d80b9a87"
 ORIGINAL_TREE = "b6b56a5447adafb6283f224015bb5e8a58a984a3"
@@ -93,7 +94,7 @@ def guard(mode):
             and e.get("NOVAOS_SECURITY_SHARD")=="8", "Wrong owner recovery context")
     source,tree,parent=git("rev-parse","HEAD","HEAD^{tree}","HEAD^@").decode().splitlines()
     require(re.fullmatch("[0-9a-f]{40}",source) and re.fullmatch("[0-9a-f]{40}",tree)
-            and parent==BASE and source==e.get("GITHUB_SHA")==e.get("GITHUB_WORKFLOW_SHA")==e.get("NOVAOS112_SHARD8_RECOVERY_SOURCE")
+            and parent==PREVIOUS_RECOVERY and source==e.get("GITHUB_SHA")==e.get("GITHUB_WORKFLOW_SHA")==e.get("NOVAOS112_SHARD8_RECOVERY_SOURCE")
             and tree==e.get("NOVAOS112_SHARD8_RECOVERY_TREE"), "Recovery source/tree not owner-pinned")
     require(re.fullmatch("[1-9][0-9]*",e.get("GITHUB_RUN_ID","")) and int(e["GITHUB_RUN_ID"]) not in (52556203433,52579371569),
             "Wrong recovery run")
@@ -101,8 +102,11 @@ def guard(mode):
     require(event.get("sender",{}).get("id")==16270479 and event.get("sender",{}).get("login")=="traynor1987"
             and event.get("repository",{}).get("id")==1374324372
             and event.get("repository",{}).get("full_name")==REPO and event.get("ref")==REF
-            and event.get("after")==source and not event.get("forced") and not event.get("deleted"),
+            and event.get("before")==PREVIOUS_RECOVERY and event.get("after")==source and not event.get("forced") and not event.get("deleted"),
             "Not authenticated owner push")
+    require(git("rev-parse",f"{PREVIOUS_RECOVERY}^").decode().strip()==BASE and
+            set(git("diff","--name-only","--no-renames","-z",PREVIOUS_RECOVERY,source).decode().rstrip("\0").split("\0"))=={WORKFLOW,"scripts/novaos112_shard8_recovery_guard.py"},
+            "Unexpected retry delta")
     paths=git("diff","--name-only","--no-renames","-z",BASE,source).decode().rstrip("\0").split("\0")
     require(set(paths)==CHANGED and len(paths)==len(CHANGED),"Unexpected recovery overlay: "+str(paths))
     require(not git("diff","--name-only","-z","HEAD","--") and not git("ls-files","--others","--exclude-standard","-z"),
