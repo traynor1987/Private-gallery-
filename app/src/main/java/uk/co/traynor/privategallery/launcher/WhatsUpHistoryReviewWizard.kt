@@ -625,7 +625,7 @@ private fun WhatsUpCloudReviewWizard(
     var activeElapsed by remember { mutableLongStateOf(0L) }
     var runChecked by remember { mutableIntStateOf(0) }
     val running = run != null
-    val busy = updating || running || !journalReady || journalElsewhere
+    val busy = updating || running || stopping || !journalReady || journalElsewhere
     val activeScope = current?.scope?.takeIf { current?.active == true }
     val choice = current?.choice
     fun targets(target: LocalHistoryScope, selected: Set<String>) = entries.filter { entry -> when (target) {
@@ -718,16 +718,36 @@ private fun WhatsUpCloudReviewWizard(
     }
     val currentLease by rememberUpdatedState(run)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    fun pauseHistory() { pauseRequested = true; run?.set(false) }
+    fun reviewForeground() =
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && latestCanReview()
+    fun pauseHistory(reason: String? = null) {
+        pauseRequested = true
+        run?.set(false)
+        if (run != null && reason != null) notice = reason
+    }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP ||
+                event == Lifecycle.Event.ON_DESTROY) {
                 pauseRequested = true
-                currentLease?.set(false)
+                if (currentLease?.getAndSet(false) == true)
+                    notice = "Paused · review no longer in the foreground. Progress retained."
             }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); currentLease?.set(false) }
+    }
+    // Retire the lease independently of a slow provider response. Keep-screen-on
+    // is released by the progress effect as soon as pauseRequested changes.
+    LaunchedEffect(run, lifecycle) {
+        val lease = run ?: return@LaunchedEffect
+        while (lease.get()) {
+            if (!reviewForeground()) {
+                pauseHistory("Paused · review access unavailable. Unlock and resume to recheck eligibility.")
+                break
+            }
+            kotlinx.coroutines.delay(250)
+        }
     }
     BackHandler {
         if (datePickerOpen) datePickerOpen = false
@@ -751,23 +771,30 @@ private fun WhatsUpCloudReviewWizard(
             includeProtected, inFlight, consecutiveUnconfirmed))
     }
 
+    suspend fun clearStoppedHistory() {
+        val cleared = try {
+            latestRemote.saveJournal?.invoke(null) != false
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { false }
+        if (cleared) {
+            resetHistorySelection()
+            showProgress = false
+            planRefresh++
+        } else notice = "Could not stop the saved queue. Unlock and try again. No further messages submitted."
+    }
+
     fun stopHistory() {
-        if (journalElsewhere) return
+        if (journalElsewhere || stopping) return
         stopping = true
         pauseHistory()
-        if (!running) coroutine.launch {
-            if (latestRemote.saveJournal?.invoke(null) != false) {
-                resetHistorySelection()
-                showProgress = false
-                planRefresh++
-            } else notice = "Could not stop the saved queue. Unlock and try again."
-            stopping = false
+        if (run == null) coroutine.launch {
+            try { clearStoppedHistory() } finally { stopping = false }
         }
     }
 
     fun startHistory() {
         val scope = activeScope ?: return
-        if (!latestCanReview() || busy || !historyConfirmed) return
+        if (!reviewForeground() || busy || !historyConfirmed) return
         if (queue.isEmpty()) {
             queue = historyConsent?.captures.orEmpty()
             total = queue.size
@@ -791,7 +818,7 @@ private fun WhatsUpCloudReviewWizard(
                 // before retrying; only READY can re-enter the dispatcher, which independently claims under its own lock.
                 if (inFlight && queue.isNotEmpty()) {
                     val inventory = latestRemote.plan(scope, if (exactConversation == null) emptySet() else historyTargetsByConversation, exactConversation == null, approvedProtected) {
-                        lease.get() && latestCanReview() && captureInScope(queue.first())
+                        lease.get() && reviewForeground() && captureInScope(queue.first())
                     }
                     if (inventory == null) { notice = "Paused · could not reconcile the previous request."; return@launch }
                     val status = inventory.statusById[queue.first()]
@@ -806,12 +833,12 @@ private fun WhatsUpCloudReviewWizard(
                 }
                 // A deliberate Resume begins a new run; it does not retry any claimed capture.
                 consecutiveUnconfirmed = 0
-                while (queue.isNotEmpty() && lease.get() && latestCanReview() && captureInScope(queue.first())) {
+                while (queue.isNotEmpty() && lease.get() && reviewForeground() && captureInScope(queue.first())) {
                     inFlight = true
                     if (!persistHistory(scope.id)) { notice = "Paused · could not save in-flight state."; break }
                     val capture = queue.first()
                     val result = latestRemote.review(scope, capture, approvedProtected) {
-                        lease.get() && latestCanReview() && captureInScope(capture)
+                        lease.get() && reviewForeground() && captureInScope(capture)
                     }
                     val outcome = result.outcome
                     when (outcome) {
@@ -837,13 +864,18 @@ private fun WhatsUpCloudReviewWizard(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { notice = "Historical review unavailable. Saved queue retained." }
             finally {
-                lease.set(false); run = null
-                if (stopping) {
-                    if (latestRemote.saveJournal?.invoke(null) != false) { resetHistorySelection(); showProgress = false; planRefresh++ }
+                lease.set(false)
+                // Keep the UI busy until Stop's durable journal clear has resolved.
+                // A failed clear neither discards progress nor permits a concurrent resume.
+                try {
+                    if (stopping) clearStoppedHistory()
+                } finally {
+                    run = null
                     stopping = false
                 }
                 if (queue.isEmpty()) { historyConsent = null; planRefresh++ }
                 refresh()
+                if (reviewForeground()) refreshBudget()
             }
         }
     }
@@ -852,7 +884,7 @@ private fun WhatsUpCloudReviewWizard(
         val view = LocalView.current
         DisposableEffect(view, running, keepAwake, pauseRequested) {
             val previous = view.keepScreenOn
-            if (running && keepAwake && !pauseRequested) view.keepScreenOn = true
+            if (running && keepAwake && !pauseRequested && reviewForeground()) view.keepScreenOn = true
             onDispose { view.keepScreenOn = previous }
         }
         val processed = (total - queue.size).coerceIn(0, total)
@@ -876,8 +908,13 @@ private fun WhatsUpCloudReviewWizard(
                     if (unavailable > 0 && queue.isNotEmpty()) Text("Unavailable pending item is still in the queue.", style = MaterialTheme.typography.bodySmall)
                     Text("Estimated time left · $eta")
                     val status = budget?.status
-                    Text(if (status?.hasBudget == true) "${budgetMoney(status.monthlyRemaining)} remaining · ${budgetMoney(status.monthlyLimit)} ceiling (last checked)"
-                        else "Spending allowance unavailable", style = MaterialTheme.typography.bodySmall)
+                    Text(when {
+                        checkingBudget -> "Checking spending allowance…"
+                        status?.hasBudget == true -> "${budgetMoney(status.monthlyRemaining)} remaining · ${budgetMoney(status.monthlyLimit)} ceiling (last checked)"
+                        else -> "Spending allowance unavailable"
+                    }, style = MaterialTheme.typography.bodySmall)
+                    budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}",
+                        style = MaterialTheme.typography.labelSmall) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Keep screen awake during review", Modifier.weight(1f))
                         Switch(keepAwake, onCheckedChange = { keepAwake = it })

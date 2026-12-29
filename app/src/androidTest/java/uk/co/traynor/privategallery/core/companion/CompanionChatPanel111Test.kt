@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.core.companion
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -13,6 +15,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
+import java.io.File
+import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,4 +95,73 @@ class CompanionChatPanel111Test {
             }
         }
     }
+    @Test fun compactMenuKeepsDedicatedSectionsAndPinnedComposer() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val base = instrumentation.targetContext
+        val root = File(base.cacheDir, "synthetic-companion-menu-" + UUID.randomUUID())
+        check(root.mkdir())
+        val context = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = root
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        lateinit var content: LinearLayout
+        lateinit var chat: CompanionChat
+        var panel: CompanionChatPanel? = null
+        var pauseCalls = 0
+        try {
+            withContext(Dispatchers.Main.immediate) {
+                content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                chat = CompanionChat(context, scope) { true }
+                panel = CompanionChatPanel(context, content, 360, 200, chat, scope,
+                    mayAct = { true }, closeAfterTransfer = {}, menuActions = listOf("Pause floating" to { pauseCalls++; Unit }))
+                checkNotNull(panel).restore(emptyList())
+            }
+            withTimeout(10_000L) { chat.current.first { it.memoryReady && !it.memorySaving } }
+            withContext(Dispatchers.Main.immediate) {
+                fun children(view: View): List<View> = listOf(view) +
+                    if (view is ViewGroup) (0 until view.childCount).flatMap { children(view.getChildAt(it)) } else emptyList()
+                fun nodes() = children(content)
+                fun textExists(value: String) = nodes().filterIsInstance<TextView>().any { it.text.toString() == value }
+                fun clickText(value: String) = nodes().filterIsInstance<Button>().single { it.text.toString() == value }.performClick()
+                fun clickDescription(value: String) = nodes().filterIsInstance<Button>().single { it.contentDescription == value }.performClick()
+                val editor = nodes().filterIsInstance<EditText>().single()
+                editor.setText("Unsent synthetic draft")
+                clickDescription("Companion options")
+                assertFalse(textExists("Check connection"))
+                assertFalse(textExists("Pause floating"))
+                assertFalse(textExists("Hi — what can I help with?"))
+                clickDescription("Permissions")
+                assertTrue(textExists("Local data access · never shared with a cloud provider"))
+                assertFalse(textExists("Check connection"))
+                clickText("‹  Companion options")
+                clickDescription("AI & memory")
+                assertTrue(textExists("Check connection"))
+                assertTrue(textExists("Revoke cloud consent"))
+                assertFalse(textExists("Pause floating"))
+                clickText("‹  Companion options")
+                clickDescription("Floating assistant settings")
+                assertTrue(textExists("Pause floating"))
+                assertEquals(0, pauseCalls)
+                clickText("‹  Companion options")
+                clickDescription("More tools")
+                assertTrue(textExists("Create reminder here"))
+                clickDescription("Hide Companion options")
+                assertSame(editor, nodes().filterIsInstance<EditText>().single())
+                assertEquals("Unsent synthetic draft", editor.text.toString())
+                assertTrue(textExists("Hi — what can I help with?"))
+                assertTrue(chat.current.value.exchanges.isEmpty())
+                assertNull(chat.current.value.review)
+                assertNull(chat.current.value.reminder)
+                assertEquals(0, pauseCalls)
+            }
+        } finally {
+            withContext(Dispatchers.Main.immediate) {
+                panel?.retire()
+                scope.cancel()
+            }
+            check(root.deleteRecursively())
+        }
+    }
+
 }

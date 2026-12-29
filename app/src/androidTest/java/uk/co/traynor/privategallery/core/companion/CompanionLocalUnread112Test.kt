@@ -13,6 +13,8 @@ import uk.co.traynor.privategallery.launcher.capturedBadgeDisplayAllowed
 import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
 import uk.co.traynor.privategallery.launcher.whatsUpConversationEntries
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 /** Synthetic encrypted archive, isolated preferences, no gateway or real notification listener. */
@@ -86,6 +88,19 @@ class CompanionLocalUnread112Test {
             val reopened = CompanionLocalData(ctx) { active }
             assertTrue(reopened.enabled(CompanionLocalData.Access.MESSAGES))
             assertTrue(reopened.answer(CompanionLocalIntent.MESSAGES).contains("0 eligible unread"))
+            val todayStart = Instant.ofEpochMilli(now.wall).atZone(ZoneId.systemDefault()).toLocalDate()
+                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            listOf(now.wall, todayStart - 1_000).forEachIndexed { index, timestamp ->
+                assertTrue(store.append(GuardianCaptureEvent(profile, "shortcut:synthetic-112-day-$index",
+                    now.wall, listOf(GuardianCaptureEntry(timestamp, "synthetic-day-$index", "Synthetic date test $index")),
+                    captureAccount = "MAIN_WHATSAPP"), days, now.wall, assess = false, clock = now).allDurable)
+            }
+            checkAnswer(2)
+            val todayReply = reopened.answer(CompanionLocalIntent.MESSAGES_TODAY)
+            assertTrue(todayReply, todayReply.contains("1 eligible unread capture today"))
+            val missedToday = reopened.answer(CompanionLocalIntent.MISSED_TODAY)
+            assertTrue(missedToday, missedToday.contains("1 eligible unread capture today"))
+            assertTrue(missedToday.contains("not a day-specific history"))
             reopened.set(CompanionLocalData.Access.MESSAGES, false)
             assertTrue(broker.answer(CompanionLocalIntent.MESSAGES).contains("access is off"))
         } finally {

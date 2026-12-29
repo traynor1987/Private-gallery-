@@ -82,6 +82,8 @@ data class SanctuarySession(
     val blockedNovaApps: Set<String> = emptySet(),
     val allowWhatsApp: Boolean = false,
     val adaptiveReason: AdaptiveSanctuaryReason? = null,
+    /** Elapsed offsets since the session began, recorded only after successful owner review. */
+    val adaptiveExtensionOffsetsMillis: List<Long> = emptyList(),
 ) {
     internal val allowsWhatsAppDestinations: Boolean get() = allowWhatsApp && mode != SanctuaryMode.PANIC
 
@@ -98,6 +100,8 @@ data class SanctuaryHistoryEntry(
     val extensions: Int,
     val outcome: SanctuaryOutcome,
     val adaptiveReason: AdaptiveSanctuaryReason? = null,
+    /** Elapsed offsets since the session began, recorded only after successful owner review. */
+    val adaptiveExtensionOffsetsMillis: List<Long> = emptyList(),
 )
 
 internal data class SanctuaryApprovalChange(
@@ -317,9 +321,17 @@ class SanctuaryStore internal constructor(
         if (!canExtendAdaptiveReviewed(session, maximumMinutes) || remaining <= 0 ||
             time.boot != session.bootCount || !runCatching(mayCommit).getOrDefault(false)) return false
         val additional = 5 * MINUTE_MS
+        val sessionDuration = session.expiresAt - session.startedAt
+        // Monotonic offsets remain trustworthy when the owner changes wall time.
+        val offset = sessionDuration - remaining
+        if (offset !in 0L until sessionDuration ||
+            offset < (session.adaptiveExtensionOffsetsMillis.lastOrNull() ?: 0L) ||
+            session.adaptiveExtensionOffsetsMillis.size >= ADAPTIVE_MAX_EXTENSIONS) return false
+        val offsets = Collections.unmodifiableList(session.adaptiveExtensionOffsetsMillis + offset)
         return commit(state.copy(session = session.copy(
             expiresAt = session.expiresAt + additional, elapsedExpiry = session.elapsedExpiry + additional,
             extensions = session.extensions + 1,
+            adaptiveExtensionOffsetsMillis = offsets,
         )))
     }
 
@@ -358,7 +370,8 @@ class SanctuaryStore internal constructor(
     fun history(): List<SanctuaryHistoryEntry> = state.history.toList()
 
     private fun finish(session: SanctuarySession, time: Long, outcome: SanctuaryOutcome): Boolean {
-        val record = SanctuaryHistoryEntry(session.mode, session.startedAt, time, session.extensions, outcome, session.adaptiveReason)
+        val record = SanctuaryHistoryEntry(session.mode, session.startedAt, time, session.extensions, outcome,
+            session.adaptiveReason, session.adaptiveExtensionOffsetsMillis)
         return commit(state.copy(session = null, history = (listOf(record) + state.history).take(HISTORY_LIMIT)))
     }
 
@@ -394,6 +407,7 @@ class SanctuaryStore internal constructor(
 private const val MINUTE_MS = 60_000L
 private const val MAX_REMAINING_MS = 7 * 24 * 60 * MINUTE_MS
 private const val HISTORY_LIMIT = 30
+private const val ADAPTIVE_MAX_EXTENSIONS = 6
 private const val APPROVAL_HISTORY_LIMIT = 120
 private const val MAX_IDS = 512
 private const val MAX_RECORD_BYTES = 2 * 1024 * 1024
@@ -413,7 +427,7 @@ private fun Set<String>.validIds(pattern: Regex): Boolean =
  * confirmations extend by five minutes only; automated assessments cannot use this path. */
 internal fun canExtendAdaptiveReviewed(session: SanctuarySession, maximumMinutes: Int): Boolean {
     if (session.adaptiveReason == null || session.mode != SanctuaryMode.SELF_CARE ||
-        session.extensions !in 0..5 || maximumMinutes !in 5..60) return false
+        session.extensions !in 0 until ADAPTIVE_MAX_EXTENSIONS || maximumMinutes !in 5..60) return false
     val duration = session.expiresAt - session.startedAt
     return duration > 0 && duration <= (maximumMinutes - 5) * MINUTE_MS
 }
@@ -460,6 +474,26 @@ private class FileSanctuaryPersistence(file: File) : SanctuaryPersistence {
 }
 
 internal object SanctuaryCodec {
+    // Legacy sessions may have aggregate counts without timestamps. Never invent missing history.
+    private fun JSONObject.adaptiveExtensionOffsets(extensions: Int, duration: Long): List<Long> {
+        if (!has("adaptiveExtensionOffsetsMillis")) return emptyList()
+        // This new optional history cannot invalidate an existing protective session.
+        // Invalid informational records are treated as unavailable, never as authority.
+        return runCatching {
+            require(AdaptiveSanctuaryReason.entries.any { it.name == optString("adaptiveReason") })
+            val items = getJSONArray("adaptiveExtensionOffsetsMillis")
+            require(items.length() in 1..ADAPTIVE_MAX_EXTENSIONS && items.length() <= extensions)
+            val offsets = List(items.length()) { i ->
+                val raw = items.get(i)
+                require(raw is Long || raw is Int)
+                (raw as Number).toLong()
+            }
+            require(offsets.all { it in 0L until minOf(duration, 60 * MINUTE_MS) } &&
+                offsets.zipWithNext().all { (a, b) -> a <= b })
+            Collections.unmodifiableList(offsets)
+        }.getOrDefault(emptyList())
+    }
+
     fun encode(value: SanctuarySnapshot): ByteArray = JSONObject()
         .put("version", 1)
         .put("presets", JSONObject().apply {
@@ -479,12 +513,20 @@ internal object SanctuaryCodec {
                 .put("elapsedExpiry", it.elapsedExpiry).put("bootCount", it.bootCount)
                 .put("enableDnd", it.enableDnd).put("offerPinning", it.offerPinning)
                 .put("enableGuardian", it.enableGuardian).put("allowExternalApps", it.allowExternalApps)
-                .apply { it.adaptiveReason?.let { reason -> put("adaptiveReason", reason.name) } }
+                .apply {
+                    it.adaptiveReason?.let { reason -> put("adaptiveReason", reason.name) }
+                    if (it.adaptiveExtensionOffsetsMillis.isNotEmpty())
+                        put("adaptiveExtensionOffsetsMillis", JSONArray(it.adaptiveExtensionOffsetsMillis))
+                }
         } ?: JSONObject.NULL)
         .put("history", JSONArray(value.history.map {
             JSONObject().put("mode", it.mode.name).put("startedAt", it.startedAt)
                 .put("endedAt", it.endedAt).put("extensions", it.extensions).put("outcome", it.outcome.name)
-                .apply { it.adaptiveReason?.let { reason -> put("adaptiveReason", reason.name) } }
+                .apply {
+                    it.adaptiveReason?.let { reason -> put("adaptiveReason", reason.name) }
+                    if (it.adaptiveExtensionOffsetsMillis.isNotEmpty())
+                        put("adaptiveExtensionOffsetsMillis", JSONArray(it.adaptiveExtensionOffsetsMillis))
+                }
         }))
         .apply {
             if (value.launcherSettings != SanctuaryLauncherSettings()) {
@@ -536,6 +578,7 @@ internal object SanctuaryCodec {
                     blockedNovaApps = it.blockedNovaApps(mode),
                     allowWhatsApp = it.optBoolean("allowWhatsApp", false),
                     adaptiveReason = AdaptiveSanctuaryReason.entries.firstOrNull { reason -> reason.name == it.optString("adaptiveReason") },
+                    adaptiveExtensionOffsetsMillis = it.adaptiveExtensionOffsets(extensions, expiresAt - startedAt),
                 )
             },
             root.getJSONArray("history").let { history ->
@@ -546,6 +589,7 @@ internal object SanctuaryCodec {
                         SanctuaryMode.valueOf(item.getString("mode")), item.getLong("startedAt"),
                         item.getLong("endedAt"), item.getInt("extensions"), SanctuaryOutcome.valueOf(item.getString("outcome")),
                         AdaptiveSanctuaryReason.entries.firstOrNull { reason -> reason.name == item.optString("adaptiveReason") },
+                        item.adaptiveExtensionOffsets(item.getInt("extensions"), MAX_REMAINING_MS),
                     ).also { require(it.startedAt >= 0 && it.endedAt >= it.startedAt && it.extensions >= 0) }
                 }
             },
@@ -648,5 +692,3 @@ internal fun sanctuaryAllowsInternalApp(
     return (parent == null || parent !in blocked) &&
         (!route.startsWith("store:") || route.removePrefix("store:") !in blocked)
 }
-
-

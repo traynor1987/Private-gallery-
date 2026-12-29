@@ -56,19 +56,21 @@ internal class CompanionLocalData(private val context: Context, private val acti
         val days = GuardianCapture.retention(app)
         val now = guardianInboxClock(app)
         val rows = store.whatsUpRows(days, now)
+        val zone = ZoneId.systemDefault()
+        val day = Instant.ofEpochMilli(now.wall).atZone(zone).toLocalDate()
         // Keep the entire archive for identity/repost/paused-thread resolution; only
         // project read flags. Never change the archive, reveal bodies or count concealed rows.
-        val projection = if (access == Access.HISTORY) {
-            val zone = ZoneId.systemDefault()
-            val day = Instant.ofEpochMilli(now.wall).atZone(zone).toLocalDate()
+        val projection = if (access == Access.HISTORY || todayOnly) {
             val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
             val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            rows.map { it.copy(whatsUpRead = todayOnly && it.time !in start until end) }
+            rows.map { row -> row.copy(whatsUpRead =
+                (access != Access.HISTORY && row.whatsUpRead) || (todayOnly && row.time !in start until end)) }
         } else rows
         val count = capturedLauncherUnreadCount(projection, concealed) { pause?.blocks(it) == true }
         count.takeIf { allowed() && revision == GuardianCaptureStore.archiveChanges.value &&
             generation == GuardianCapture.messageAnalysisCaptureGeneration() && days == GuardianCapture.retention(app) &&
-            pause == GuardianWhatsUpPause.current(app) && concealed == store.whatsUpConcealedConversations() }
+            pause == GuardianWhatsUpPause.current(app) && concealed == store.whatsUpConcealedConversations() &&
+            (!todayOnly || (zone == ZoneId.systemDefault() && day == LocalDate.now(zone))) }
     }.getOrNull()
     private fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
         // This separate local opt-in does not create a Guardian preview grant. Use
@@ -107,11 +109,16 @@ internal class CompanionLocalData(private val context: Context, private val acti
     fun answer(intent: CompanionLocalIntent): String {
         check(active())
         return when (intent) {
-            CompanionLocalIntent.MESSAGES -> if (!enabled(Access.MESSAGES))
-                "What's Up count access is off. You can grant it in Companion options." else CompanionLocalQuery.messages(captureCount(Access.MESSAGES))
+            CompanionLocalIntent.MESSAGES, CompanionLocalIntent.MESSAGES_TODAY -> if (!enabled(Access.MESSAGES))
+                "What's Up count access is off. You can grant it in Companion options." else {
+                val todayOnly = intent == CompanionLocalIntent.MESSAGES_TODAY
+                CompanionLocalQuery.messages(captureCount(Access.MESSAGES, todayOnly), todayOnly)
+            }
             CompanionLocalIntent.NOTIFICATIONS -> if (!enabled(Access.NOTIFICATIONS))
                 "Notification count access is off. You can grant it in Companion options." else CompanionLocalQuery.notifications(notifications())
             CompanionLocalIntent.MISSED -> answer(CompanionLocalIntent.MESSAGES) + "\n" + answer(CompanionLocalIntent.NOTIFICATIONS)
+            CompanionLocalIntent.MISSED_TODAY -> answer(CompanionLocalIntent.MESSAGES_TODAY) + "\n" +
+                answer(CompanionLocalIntent.NOTIFICATIONS) + " Active notifications are current, not a day-specific history."
             CompanionLocalIntent.HISTORY, CompanionLocalIntent.HISTORY_TODAY -> if (!enabled(Access.HISTORY))
                 "Captured history access is off. You can grant it in Companion options."
             else CompanionLocalQuery.history(captureCount(Access.HISTORY, intent == CompanionLocalIntent.HISTORY_TODAY),

@@ -306,7 +306,8 @@ class SanctuaryStoreTest {
         assertTrue(store.extendAdaptiveReviewed(original, 30) { true })
         val extended = checkNotNull(store.current.value)
         assertEquals(original.copy(expiresAt = original.expiresAt + 300_000L,
-            elapsedExpiry = original.elapsedExpiry + 300_000L, extensions = 1), extended)
+            elapsedExpiry = original.elapsedExpiry + 300_000L, extensions = 1,
+            adaptiveExtensionOffsetsMillis = listOf(180_000L)), extended)
         assertFalse(store.extendAdaptiveReviewed(original, 30) { true })
         assertEquals(17 * 60_000L, store.remainingMillis(extended))
         fixture.disk.snapshot = SanctuaryCodec.decode(SanctuaryCodec.encode(checkNotNull(fixture.disk.snapshot)))
@@ -319,6 +320,32 @@ class SanctuaryStoreTest {
         assertFalse(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 60) { true })
         assertNull(store.current.value)
         assertEquals(3, store.history().first().extensions)
+        assertEquals(listOf(180_000L, 180_000L, 180_000L), store.history().first().adaptiveExtensionOffsetsMillis)
+        assertEquals(store.history(), SanctuaryCodec.decode(SanctuaryCodec.encode(
+            checkNotNull(fixture.disk.snapshot))).history)
+    }
+
+    @Test fun adaptiveExtensionOffsetsUseElapsedTimeAndPreserveLegacyUnknowns() {
+        val fixture = Fixture()
+        val original = fixture.adaptiveSession()
+        // Existing aggregate extension count with no event timestamps: still valid.
+        val legacy = original.copy(extensions = 1, expiresAt = original.expiresAt + 300_000L,
+            elapsedExpiry = original.elapsedExpiry + 300_000L)
+        fixture.disk.snapshot = SanctuaryCodec.decode(SanctuaryCodec.encode(SanctuarySnapshot(session = legacy)))
+        val store = fixture.open()
+        assertTrue(checkNotNull(store.current.value).adaptiveExtensionOffsetsMillis.isEmpty())
+        fixture.advance(4)
+        fixture.now = fixture.now.copy(wall = fixture.now.wall - 60_000L)
+        assertTrue(store.extendAdaptiveReviewed(legacy, 30) { true })
+        val actual = checkNotNull(store.current.value)
+        assertEquals(2, actual.extensions)
+        assertEquals(listOf(240_000L), actual.adaptiveExtensionOffsetsMillis)
+        assertEquals(actual, SanctuaryCodec.decode(SanctuaryCodec.encode(
+            checkNotNull(fixture.disk.snapshot))).session)
+        val damaged = actual.copy(adaptiveExtensionOffsetsMillis = listOf(240_000L, 180_000L))
+        // Malformed informational history must not drop active protection.
+        assertEquals(actual.copy(adaptiveExtensionOffsetsMillis = emptyList()),
+            SanctuaryCodec.decode(SanctuaryCodec.encode(SanctuarySnapshot(session = damaged))).session)
     }
 
     @Test fun adaptiveDndRequiresSeparateOwnerReviewAndDoesNotChangeOtherRules() {

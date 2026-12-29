@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Narrow local intent vocabulary. Unsupported wording never grants broader record access. */
 internal enum class CompanionLocalIntent {
-    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN
+    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY
 }
 
 internal object CompanionLocalQuery {
@@ -15,7 +15,10 @@ internal object CompanionLocalQuery {
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
             "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES
             "notifications", "safe notifications", "any notifications", "what notifications do i have" -> CompanionLocalIntent.NOTIFICATIONS
-            "what have i missed", "what have i missed today", "anything new" -> CompanionLocalIntent.MISSED
+            "what have i missed", "anything new" -> CompanionLocalIntent.MISSED
+            "what have i missed today", "anything new today" -> CompanionLocalIntent.MISSED_TODAY
+            "any unread messages today", "any new messages today", "unread messages today",
+            "how many unread messages today", "what unread messages do i have today" -> CompanionLocalIntent.MESSAGES_TODAY
             "message history", "how many messages", "how many captured messages", "review message history",
             "how many messages have i received", "what is my message history" -> CompanionLocalIntent.HISTORY
             "messages today", "how many messages today", "how many messages did i get today",
@@ -35,9 +38,12 @@ internal object CompanionLocalQuery {
     }
 
     /** Null denotes unavailable, not zero. Only aggregate safe counts leave the source. */
-    fun messages(count: Int?) = if (count == null)
-        "Eligible unread captures unavailable. No message text is included or sent to a provider."
-    else "What's Up has $count eligible unread ${if (count == 1) "capture" else "captures"}. Protected, concealed and paused conversations are excluded."
+    fun messages(count: Int?, todayOnly: Boolean = false): String {
+        val scope = if (todayOnly) " today" else ""
+        return if (count == null)
+            "Eligible unread captures$scope unavailable. No message text is included or sent to a provider."
+        else "What's Up has $count eligible unread ${if (count == 1) "capture" else "captures"}$scope. Protected, concealed and paused conversations are excluded."
+    }
 
     fun history(count: Int?, todayOnly: Boolean): String {
         val scope = if (todayOnly) "today" else "within retained history"
