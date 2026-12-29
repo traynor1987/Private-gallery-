@@ -430,7 +430,8 @@ class RemoteMessageWizard108UiTest {
         compose.runOnIdle { assertEquals(listOf(ids[0]), attempts); assertTrue(journal?.inFlight == true) }
         compose.onNodeWithText("Stop").performClick()
         compose.runOnIdle { settle.complete(Unit) }
-        compose.onNodeWithText("Could not stop the saved queue.", substring = true).assertExists()
+        compose.onNode(hasText("Could not stop the saved queue. Unlock and try again. No further messages submitted.") and
+            hasAnyAncestor(hasTestTag("whats-up-history-progress-modal"))).assertIsDisplayed()
         compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("1 of 2 checked", substring = true)
         compose.runOnIdle {
             assertEquals(listOf(ids[0]), attempts)
