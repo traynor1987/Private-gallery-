@@ -1,0 +1,21 @@
+# Protected-session analysis — review-only draft
+
+Owner selected option 2 on 29 December 2026: prepare a separate opt-in protected-session lane for later independent review, without live paid calls or release. This is not approval to enable the lane, expand existing consent, release or send messages. The production scheduler, data access, gateway, encrypted ledger, consent UI, and Sanctuary runtime are unchanged.
+
+## Independent source review
+Reviewed checkpoint c9bb06fe. GuardianMessageAnalysisScheduler denies any active Sanctuary. GuardianCaptureStore independently gates source access, deferred admission and dequeue; messageAnalysisSource excludes held, concealed and otherwise ineligible captures and claims. Existing ordinary/historical permissions must not be repurposed. GuardianWhatsUpPause currently arms a one-shot exact reviewed scope with zero automatic extensions. SanctuaryState's current extension is owner-reviewed, not AI authority. Existing automatic client reserves budget durably before outbound bytes; this must remain true.
+
+## Test-only proposal
+Two files in app/src/test/java simulate admission and settlement with opaque fixture identities; no provider, Android data, real encrypted ledger, UI or transport dependency. Existing ordinary automatic consent is necessary but not sufficient; a separate authenticated, revocable grant binds exact adaptive session, boot, profile, owner, account/conversation, provider, selection/connection/consent revisions and expiry. Only genuinely new post-grant eligible captures, with verified provenance and exact canonical aliases, qualify. Duplicates and prior claims, cached or unconfirmed, never qualify. Protected, concealed, hidden, held, cooling, paused, sensitive, incomplete or owner-disputed content remains excluded. A synthetic reservation is retained for uncertain outcomes, including simulated reopen; no real saved assessment or extension is asserted.
+
+The sample limits (eight requests, five-minute message freshness, two-hour maximum session) are provisional synthetic constraints, not approved settings or production behaviour. The $99 ceiling and the real encrypted ledger remain unchanged. Test model cannot prove persistence, actual eligibility or exact gateway settlement.
+
+## Mandatory independent admission before any production wiring
+- Separate permission disclosure for material data scope, including context count (0–3), new captures only, expiry and revoke; no prior ordinary or historical grant is expanded. Explicit policy must distinguish session-level suppression from row protection without weakening the existing scheduler or any preview API.
+- Proven account identity and capture alias correlation, including Main/Dual separation; no lock, Hidden Space, Driving/Desktop, unsupported, sensitive or protected body access. Recheck at dispatch, reserve, access, save and extension; lock/revoke/expiry/boot or revision change closes admission.
+- Atomically bind exact claim and request UUID across ordinary/history/new lane, reuse existing cached results without recharging, use same provider ledger, $99 hard ceiling, pricing-halt and reservation/settlement semantics. No retry of uncertain claims. A valid settlement is not itself extension authority.
+- An eventual extension transaction must consume a newly verified, saved, decisive, fresh assessment and immutable canonical evidence once, tied to the still-active exact adaptive session. Never extend for ambiguous, duplicate, unavailable or restored results, friendly/incorrect feedback, or a session that has stopped or expired. Enforce owner-configured extension count and absolute duration; no session revival or AI-invented permission. Independent review must address grant invalidation on legitimate extension.
+- Preserve emergency contacts/calls, safe override, DND/app configuration restoration and failure recovery. No live provider tests without explicit approval.
+- Validate actual atomic encrypted storage/reopen, Android lock and consent revocation races, real gate composition, budget settlement, and both Fold displays using synthetic transport; independently review exact integrated source before eight-shard release certification.
+
+No paid requests, production signing, deployment, merge or publication.
