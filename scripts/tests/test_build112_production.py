@@ -1,0 +1,106 @@
+"""Focused release controls only; no Android recompilation or repeated security cases."""
+import sys
+from pathlib import Path
+from unittest import TestCase, mock
+import tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import novaos_build112_production as production
+
+class ReleaseTests(TestCase):
+    def test_distinct_production_and_rehearsal(self):
+        self.assertNotEqual(production.MARKER, ".novaos-build112-rehearsal-approval")
+        self.assertEqual(production.REHEARSED_SIGNED, "c02455f2643e88db625d6ba4c63ad8670bb6f47ef15df17b8cc106f79fb174f8")
+        self.assertRegex(production.REHEARSAL.sha256, r"^[0-9a-f]{64}$")
+        self.assertNotEqual(production.REHEARSED_SIGNED, production.APP_SHA256)
+        self.assertEqual(production.MERGE, "b472fab5f4f08e296be440b969fd5d8c25e39d3e")
+    def test_mismatched_signed_bytes_never_stage(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(production, "verify_unsigned"), \
+             mock.patch.object(production, "verify_payload"), mock.patch.object(production, "check_original_signature"):
+            root = Path(d)
+            (root / "intake.json").write_text("{}")
+            (root / "candidate.apk").write_bytes(b"different")
+            with self.assertRaises(ValueError):
+                production.stage(root, root)
+            self.assertFalse((root / "publication").exists())
+    def test_workflow_template_and_protected_boundaries(self):
+        root = Path(__file__).resolve().parents[2]
+        w = (root / production.WORKFLOW).read_text()
+        self.assertEqual(w, (root / production.TEMPLATE).read_text())
+        signer = w.split("  protected_upgrade:", 1)[1].split("  publish:", 1)[0]
+        publisher = w.split("  publish:", 1)[1]
+        self.assertIn("environment: novaos-build100-original-key-rehearsal", signer)
+        self.assertIn("contents: read", signer)
+        self.assertNotIn("contents: write", signer)
+        self.assertIn("steps.authorize.outputs.authorized == 'true'", signer)
+        self.assertIn("environment: novaos-production-publication", publisher)
+        self.assertNotIn("PRIVATE_GALLERY_SIGNING_", publisher)
+        self.assertIn("needs.protected_upgrade.result == 'success'", publisher)
+        self.assertNotIn("gradlew", w)
+        self.assertNotIn("Exercise populated", w)
+
+    def test_build112_requires_predecessor(self):
+        with self.assertRaises(ValueError):
+            production.stable.publish({"version_code": 112, "tag": "v2.6.9"}, Path("."))
+    def test_current_custody_cannot_predate_merge(self):
+        from datetime import datetime, timezone
+        from novaos_build104_admission import REPOSITORY_SIGNER_NAMES
+        policy = {"controls_rulesets": {"updates": {"id": 29206715, "updated_at": "2026-12-10T15:55:02.081+00:00"},
+                                         "history": {"id": 29206490, "updated_at": "2026-12-10T15:52:17.335+00:00"}}}
+        custody = {"verified_at": "2026-12-24T01:11:45Z", "repository_id": 1374324372, "branch": production.BRANCH,
+                   "active_rulesets": policy["controls_rulesets"],
+                   "update_bypass_actors": [{"actor_id": 16270479, "actor_type": "User", "bypass_mode": "always"}],
+                   "history_bypass_actors": [], "settings_snapshot_sha256": "a"*64,
+                   "signer_custody_model": "existing-repository-secrets-with-owner-accepted-residual-risk",
+                   "isolation_follow_up_issue": 118, "repository_signer_secret_names": REPOSITORY_SIGNER_NAMES,
+                   "environment_shadowing_secret_names": []}
+        merged = datetime(2026,12,24,1,6,11,tzinfo=timezone.utc)
+        completed = datetime(2026,12,24,1,15,tzinfo=timezone.utc)
+        production.verify_current_custody(custody, policy, merged, completed)
+        custody["verified_at"] = "2026-12-23T19:00:00Z"
+        with self.assertRaises(ValueError):
+            production.verify_current_custody(custody, policy, merged, completed)
+
+
+    def test_split_retained_artifacts_are_authenticated_before_unsigned_staging(self):
+        from hashlib import sha256
+        from contextlib import ExitStack
+        app = b"synthetic unsigned package"
+        digest = sha256(app).hexdigest()
+        authority = {"stage": "production-release"}
+        with tempfile.TemporaryDirectory() as d, ExitStack() as stack:
+            root = Path(d)
+            (root / "intake.json").write_text('{"stage":"production-release"}')
+            stack.enter_context(mock.patch.object(production, "hosted", return_value=authority))
+            stack.enter_context(mock.patch.object(production, "preparation", return_value=("run", "job", None, None)))
+            archive = stack.enter_context(mock.patch.object(production, "artifact", side_effect=[
+                {production.APP_REC_MEMBER: b"app receipt", production.PRODUCER_MEMBER: b"producer receipt"},
+                {production.APP_MEMBER: app},
+            ]))
+            receipts = stack.enter_context(mock.patch.object(production, "verify_app_receipt"))
+            stack.enter_context(mock.patch.object(production, "APP_SHA256", digest))
+            unsigned = stack.enter_context(mock.patch.object(production, "verify_unsigned"))
+            production.collect(None, root, root)
+            receipts.assert_called_once_with(b"app receipt", b"producer receipt")
+            self.assertEqual(archive.call_args_list[0].args[3].artifact, production.TEXT_ARTIFACT)
+            self.assertEqual(archive.call_args_list[1].args[3].artifact, production.APP_ARTIFACT)
+            self.assertEqual(archive.call_args_list[1].args[6], {production.APP_MEMBER})
+            self.assertEqual((root / "app-unsigned.apk").read_bytes(), app)
+            unsigned.assert_called_once_with(root / "app-unsigned.apk", root)
+
+    def test_unsigned_mismatch_never_reaches_signing(self):
+        from contextlib import ExitStack
+        with tempfile.TemporaryDirectory() as d, ExitStack() as stack:
+            root = Path(d)
+            (root / "intake.json").write_text("{}")
+            stack.enter_context(mock.patch.object(production, "hosted", return_value={}))
+            stack.enter_context(mock.patch.object(production, "preparation", return_value=("run", "job", None, None)))
+            stack.enter_context(mock.patch.object(production, "artifact", side_effect=[
+                {production.APP_REC_MEMBER: b"app receipt", production.PRODUCER_MEMBER: b"producer receipt"},
+                {production.APP_MEMBER: b"wrong bytes"},
+            ]))
+            stack.enter_context(mock.patch.object(production, "verify_app_receipt"))
+            unsigned = stack.enter_context(mock.patch.object(production, "verify_unsigned"))
+            with self.assertRaisesRegex(ValueError, "Changed rehearsed unsigned app"):
+                production.collect(None, root, root)
+            unsigned.assert_not_called()
+            self.assertEqual((root / "app-unsigned.apk").stat().st_size, 0)
