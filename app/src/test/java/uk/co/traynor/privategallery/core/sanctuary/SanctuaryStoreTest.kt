@@ -284,7 +284,7 @@ class SanctuaryStoreTest {
     }
 
     private fun Fixture.adaptiveSession(): SanctuarySession = SanctuarySession(
-        id = "adaptive", mode = SanctuaryMode.SELF_CARE, startedAt = now.wall,
+        id = "b7196b20-29e8-4e12-8f84-9e0dfc979b42", mode = SanctuaryMode.SELF_CARE, startedAt = now.wall,
         expiresAt = now.wall + 15 * 60_000L, androidApps = setOf("com.example.music"),
         novaApps = setOf("mind"), extensions = 0, elapsedExpiry = now.elapsed + 15 * 60_000L,
         bootCount = now.boot, enableDnd = false, offerPinning = false,
