@@ -1,5 +1,5 @@
 name: NovaOS 112 offline focused Android acceptance
-# Checkpoint 7: retain all 132 passing cases and add practical indicator and cooldown controller verification.
+# Build 112 version candidate: preserve all 134 passing cases and validate the new version identity.
 on:
   push:
     branches: [development/novaos112]
@@ -96,8 +96,8 @@ jobs:
           done
           "$analyzer" manifest version-code "$app" > "$out/version-code.txt"
           "$analyzer" manifest version-name "$app" > "$out/version-name.txt"
-          test "$(cat "$out/version-code.txt")" = 111
-          test "$(cat "$out/version-name.txt")" = 2.6.8-TEST-ONLY
+          test "$(cat "$out/version-code.txt")" = 112
+          test "$(cat "$out/version-name.txt")" = 2.6.9-TEST-ONLY
           test "$("$analyzer" manifest application-id "$app")" = uk.co.traynor.privategallery.hiddenprototype
           test "$("$analyzer" manifest application-id "$testapk")" = uk.co.traynor.privategallery.hiddenprototype.test
       - name: Prepare API 37 emulator
