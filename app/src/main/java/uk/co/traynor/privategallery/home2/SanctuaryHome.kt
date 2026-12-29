@@ -573,6 +573,11 @@ private fun SanctuaryHero(
                 Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("sanctuary-countdown"))
             }
+            session?.adaptiveReason?.let { reason ->
+                Text("AI-verified Adaptive Sanctuary", color = tint, style = MaterialTheme.typography.labelLarge)
+                Text("Reason: ${reason.label}. Launcher controls only, no automatic extension or DND.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sanctuary-adaptive-reason"))
+            }
             HorizontalDivider(color = tint.copy(alpha = .25f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Security, null, Modifier.size(18.dp), tint = tint)
@@ -991,4 +996,5 @@ private fun SanctuaryRecoveryNote() {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
 

@@ -4,7 +4,7 @@ import java.util.Set;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/** Temporary private assistant overlay, restricted to explicitly reviewed, supported
+/** Private assistant overlay, restricted to explicitly reviewed, supported
  * app package IDs. Never treats a user-entered or unknown package as approved. */
 public final class CompanionOutsidePolicy {
     private CompanionOutsidePolicy() {}
@@ -35,9 +35,16 @@ public final class CompanionOutsidePolicy {
             .map(SupportedApp::label).findFirst().orElse(null);
     }
     public static final long SESSION_MILLIS=60*60_000L;
+    /** Never accepted by the old timed API. Requires a distinct, reviewed durable grant. */
+    public static final int ALWAYS=-1;
+    public static final long ALWAYS_EXPIRY=Long.MAX_VALUE;
     public static final Set<Integer> SUPPORTED_MINUTES=Set.of(15,30,60);
     public record State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
-            boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now,boolean paused) {
+            boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now,boolean paused,boolean alwaysApproved) {
+        public State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
+                boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now,boolean paused) {
+            this(optedIn,permission,notifications,unlocked,screenOn,normalMode,defaultHome,expires,now,paused,false);
+        }
         public State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
                 boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now) {
             this(optedIn,permission,notifications,unlocked,screenOn,normalMode,defaultHome,expires,now,false);
@@ -53,12 +60,13 @@ public final class CompanionOutsidePolicy {
         public int minutes(){return minutes;}
     }
     public static StartSelection reviewSelection(Set<String> apps,int minutes) {
-        return validApps(apps)&&SUPPORTED_MINUTES.contains(minutes)?new StartSelection(apps,minutes):null;
+        return validApps(apps)&&(minutes==ALWAYS||SUPPORTED_MINUTES.contains(minutes))?new StartSelection(apps,minutes):null;
     }
     public static boolean canConfirmStart(State current,StartSelection reviewed,Set<String> selected,int minutes,
             boolean explicitlyConfirmed) {
         return explicitlyConfirmed&&canRun(current)&&!current.paused()&&reviewed!=null&&validApps(selected)&&
-            reviewed.apps().equals(selected)&&reviewed.minutes()==minutes;
+            reviewed.apps().equals(selected)&&reviewed.minutes()==minutes&&
+            (minutes==ALWAYS)==current.alwaysApproved();
     }
     /** An explicitly selected duration may only shorten the existing one-hour cap. */
     public static long expiryFor(long now,int minutes) {
@@ -81,7 +89,14 @@ public final class CompanionOutsidePolicy {
     }
     public static boolean validApps(Set<String> apps){return apps!=null&&!apps.isEmpty()&&apps.stream().allMatch(app->app!=null&&SUPPORTED.contains(app));}
     public static boolean canRun(State s){return s!=null&&s.optedIn&&s.permission&&s.notifications&&s.unlocked&&
-            s.screenOn&&s.normalMode&&s.defaultHome&&s.now>=0&&s.expires>s.now&&s.expires-s.now<=SESSION_MILLIS;}
+            s.screenOn&&s.normalMode&&s.defaultHome&&s.now>=0&&s.expires>s.now&&
+            (s.alwaysApproved?s.expires==ALWAYS_EXPIRY:s.expires!=ALWAYS_EXPIRY&&s.expires-s.now<=SESSION_MILLIS);}
+    /** Retain only the foreground service's data-free notice while an Always-on grant is
+     * suspended. This is never sufficient to observe foreground usage or show a window. */
+    public static boolean canMaintainAlways(State s){
+        return s!=null&&s.alwaysApproved&&s.expires==ALWAYS_EXPIRY&&s.now>=0&&s.now<s.expires&&
+            s.optedIn&&s.permission&&s.notifications&&s.defaultHome;
+    }
     public static boolean canShow(State s,Set<String> apps,String foreground){
         return canRun(s)&&!s.paused()&&validApps(apps)&&foreground!=null&&apps.contains(foreground);
     }
@@ -95,3 +110,4 @@ public final class CompanionOutsidePolicy {
         return canShow(s,apps,foreground)&&observedAt>=0&&s.now>=observedAt&&s.now-observedAt<=1_000L;
     }
 }
+

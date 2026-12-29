@@ -15,10 +15,17 @@ internal const val MAX_LAUNCHER_BACKUP_BYTES = 768 * 1024
 internal class NovaLauncherStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(LAUNCHER_LAYOUT_PREFS, Context.MODE_PRIVATE)
 
-    fun showNotificationBar(): Boolean = prefs.getBoolean("show_notification_bar", true)
+    fun statusMode(): LauncherStatusMode = LauncherStatusMode.fromStored(
+        prefs.getString("home_status_mode", null), prefs.getBoolean("show_notification_bar", true),
+    )
+    fun setStatusMode(mode: LauncherStatusMode): Boolean =
+        prefs.edit().putString("home_status_mode", mode.name)
+            .putBoolean("show_notification_bar", mode == LauncherStatusMode.ONE_UI).commit()
+
+    fun showNotificationBar(): Boolean = statusMode() == LauncherStatusMode.ONE_UI
 
     fun setShowNotificationBar(show: Boolean): Boolean =
-        prefs.edit().putBoolean("show_notification_bar", show).commit()
+        setStatusMode(if (show) LauncherStatusMode.ONE_UI else LauncherStatusMode.HIDDEN)
 
     fun askForDefaultHome(): Boolean = prefs.getBoolean("ask_default_home", true)
 

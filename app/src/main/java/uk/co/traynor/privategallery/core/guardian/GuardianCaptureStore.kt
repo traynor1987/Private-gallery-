@@ -1221,13 +1221,14 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val next = archive.decodeAnalysisLedger().grant(scope, now) ?: return@synchronized false
         archive.writeAnalysisLedgerGuarded(archive.encodeAnalysisLedger(next, now, manualRevision(choice), deferred = emptyList())) {
             stillAuthorized() && AssistantProviderSelection(context).choice() == choice
-        }
+        }.also { if (it) GuardianWhatsUpPause.disarmAiReview() }
     }
 
     fun revokeMessageAnalysisScope(): Boolean = synchronized(lock) {
         val archive = messageAnalysisArchive()
         val next = archive.decodeAnalysisLedger().revoke()
         archive.writeAnalysisLedgerGuarded(archive.encodeAnalysisLedger(next, deferred = emptyList())) { true }
+            .also { if (it) GuardianWhatsUpPause.disarmAiReview() }
     }
 
     /** Aggregate review can include a completed protected result, not any protected body.
@@ -1836,6 +1837,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             .put("provider", scope.provider.name).put("selectionRevision", scope.selectionRevision)
             .put("connectionRevision", scope.connectionRevision).put("at", now.wall)
             .put("ownerHistoryProtected", ownerHistoryProtected)
+            .put("automaticFutureV112", automaticFutureOnly)
             .put("lesson", reply.lesson.json()).put("intents", JSONArray(reply.intents.sorted())))
         fun mayCommit() = stillAuthorized() && GuardianWhatsUpPause.current(context) == pause
         if (!fits(rows) || !writeAdaptiveGuarded(rows, ::mayCommit)) return@synchronized false
@@ -2132,6 +2134,81 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             allowed() && GuardianCapture.retention(context) == days &&
                 companionNotificationCandidates(days, now, allowed).any { matches(it.first) }
         }
+    }
+
+    /** Owner-confirmed protection is independent of cloud analysis consent. Bind to the
+     * exact current automatic analysis scope; arming neither adds sources nor calls AI. */
+    internal fun armAiVerifiedSanctuary(settings: GuardianAdaptiveSettings,
+        review: uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview,
+        mayReview: () -> Boolean): Boolean = synchronized(lock) {
+        if (!mayReview() || !GuardianMessageAnalysisScheduler.allowed(context)) return@synchronized false
+        val choice = GuardianMessageAnalysisScheduler.currentConnection(context)?.second ?: return@synchronized false
+        val scope = readMessageAnalysisScope() ?: return@synchronized false
+        fun authorized() = mayReview() && GuardianMessageAnalysisScheduler.allowed(context) &&
+            GuardianMessageAnalysisScheduler.currentConnection(context)?.second == choice &&
+            isMessageAnalysisScopeCurrent(scope, choice, System.currentTimeMillis())
+        authorized() && GuardianWhatsUpPause.armAiReviewed(context, settings, review, scope, choice, ::authorized)
+    }
+
+    /** Invoked only by the existing automatic worker after its exact durable saved result
+     * and deferred-work retirement. No history scan triggers a session, no request is sent.
+     * A prior eligible result must be in the same exact conversation and already saved by
+     * this new automatic lane after both owner approvals; restored/manual results never count. */
+    internal fun considerAiVerifiedSanctuary(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        candidate: ScopedMessageCandidate, days: Int, stillAuthorized: () -> Boolean) = synchronized(lock) {
+        val approved = GuardianWhatsUpPause.aiSnapshot(context, scope, choice) ?: return@synchronized
+        val now = guardianInboxClock(context)
+        fun authorized() = stillAuthorized() && GuardianWhatsUpPause.aiSnapshot(context, scope, choice) == approved &&
+            scope.allows(choice, candidate.conversationId, System.currentTimeMillis()) &&
+            GuardianCapture.retention(context) == days &&
+            GuardianMessageAnalysisScheduler.currentConnection(context)?.second == choice &&
+            readMessageAnalysisScope() == scope
+        if (!authorized()) return@synchronized
+        val candidates = companionNotificationCandidates(days, now, ::authorized)
+        val target = candidates.singleOrNull { it.first.id == candidate.captureId }?.first ?: return@synchronized
+        val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(whatsUpRows(days, now), false)
+            .singleOrNull { it.stableId == candidate.conversationId && it.messages.any { row -> row.id == target.id } }
+            ?: return@synchronized
+        val entryIds = entry.messages.mapTo(hashSetOf()) { it.id }
+        val archive = messageAnalysisArchive()
+        val ledger = archive.decodeAnalysisLedger()
+        if (ledger.scope != scope || archive.analysisGrantManualRevision() != manualRevision(choice)) return@synchronized
+        val receipts = ledger.receipts.associateBy { it.requestId }
+        fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray())
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val conversationDigest = digest(candidate.conversationId)
+        val evidenceById = linkedMapOf<String, AdaptiveSanctuaryDecision112.Evidence>()
+        for ((row, stored) in candidates) {
+            if (row.id !in entryIds || row.conversation != target.conversation || row.reviewed || row.whatsUpRead ||
+                row.ownerLabel != null || row.insightFeedback == NovaInsightFeedback.FRIENDLY_BANTER ||
+                row.insightFeedback == NovaInsightFeedback.INCORRECT || row.whatsUpHeld ||
+                !AdaptiveGuardianAutomationConsent.isVerifiedMainRow(approved.profile, row.conversation?.app,
+                    row.captureAccount, row.conversation?.profile ?: -1L) ||
+                !eligibleAutomaticMessageSource(row, scope.includeUnflaggedLowContext) ||
+                row.time < maxOf(approved.armedWall, archive.analysisGrantWall()) || row.arrivedAt < row.time ||
+                row.arrivedAt > now.wall || now.wall - row.time > AdaptiveSanctuaryDecision112.FRESHNESS)
+                continue
+            val saved = stored.optJSONObject("messageAnalysisV1") ?: continue
+            if (!saved.optBoolean("automaticFutureV112") || saved.optBoolean("ownerHistoryProtected") ||
+                saved.optLong("at", -1L) !in row.arrivedAt..now.wall) continue
+            val receipt = receipts[saved.optString("requestId")]?.takeIf { it.completed && it.scopeId == scope.id }
+                ?: continue
+            val advisory = verifiedMessageAdvisory(row, stored, receipt, choice) ?: continue
+            if (advisory.restored || !AutomaticMessageAnalysisPolicy.eligible(stored.getString("text"))) continue
+            val severity = AdaptiveSanctuaryEvidence112.severity(advisory.lesson.assessment,
+                advisory.lesson.uncertainty, advisory.lesson.patterns, advisory.conversationEvidence().points)
+            if (severity == AdaptiveSanctuaryDecision112.Severity.LOWER ||
+                severity == AdaptiveSanctuaryDecision112.Severity.UNCERTAIN) continue
+            val age = now.wall - row.arrivedAt
+            val elapsed = SystemClock.elapsedRealtime()
+            if (age > elapsed || elapsed - age < approved.armedElapsed()) continue
+            evidenceById[row.id] = AdaptiveSanctuaryDecision112.Evidence(digest(receipt.requestId),
+                conversationDigest, severity, elapsed - age, true, true, false)
+        }
+        val event = evidenceById[target.id] ?: return@synchronized
+        if (!authorized()) return@synchronized
+        GuardianWhatsUpPause.activateAiReviewed(context, approved, scope, choice, event,
+            evidenceById.values.toList(), ::authorized)
     }
 
     /** A source-free, non-attention reminder hint. A verified low-concern AI intent

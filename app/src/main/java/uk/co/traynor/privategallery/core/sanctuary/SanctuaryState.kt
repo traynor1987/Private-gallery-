@@ -59,6 +59,12 @@ data class SanctuaryPreset(
 /** Exact owner-reviewed launcher policy snapshot for one automatic session. */
 internal data class GuardianSanctuaryReview(val preset:SanctuaryPreset,val launcher:SanctuaryLauncherSettings)
 
+/** Coarse reason only. No sender, message, account, AI explanation or evidence identifiers. */
+enum class AdaptiveSanctuaryReason(val label: String) {
+    THREAT_LIKE("Potentially threatening communication"),
+    REPEATED_CONCERN("Repeated potentially concerning communication"),
+}
+
 data class SanctuarySession(
     val id: String,
     val mode: SanctuaryMode,
@@ -75,6 +81,7 @@ data class SanctuarySession(
     val allowExternalApps: Boolean = true,
     val blockedNovaApps: Set<String> = emptySet(),
     val allowWhatsApp: Boolean = false,
+    val adaptiveReason: AdaptiveSanctuaryReason? = null,
 ) {
     internal val allowsWhatsAppDestinations: Boolean get() = allowWhatsApp && mode != SanctuaryMode.PANIC
 
@@ -90,6 +97,7 @@ data class SanctuaryHistoryEntry(
     val endedAt: Long,
     val extensions: Int,
     val outcome: SanctuaryOutcome,
+    val adaptiveReason: AdaptiveSanctuaryReason? = null,
 )
 
 internal data class SanctuaryApprovalChange(
@@ -254,16 +262,21 @@ class SanctuaryStore internal constructor(
     @Synchronized internal fun guardianSanctuaryReview():GuardianSanctuaryReview =
         GuardianSanctuaryReview(preset(SanctuaryMode.SELF_CARE),state.launcherSettings)
 
-    @Synchronized internal fun startGuardianReviewed(expected:GuardianSanctuaryReview,minutes:Int,mayCommit:()->Boolean):Boolean{
+    @Synchronized internal fun startGuardianReviewed(expected:GuardianSanctuaryReview,minutes:Int,mayCommit:()->Boolean):Boolean =
+        startGuardianReviewed(expected, minutes, mayCommit, null)
+
+    @Synchronized internal fun startGuardianReviewed(expected: GuardianSanctuaryReview, minutes: Int,
+        mayCommit: () -> Boolean, adaptiveReason: AdaptiveSanctuaryReason?): Boolean {
         if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION||minutes !in 1..60)return false
         if(refresh()!=null||state.session!=null||guardianSanctuaryReview()!=expected)return false
         if(!runCatching{mayCommit()}.getOrDefault(false))return false
         val time=clock()
+        if (adaptiveReason != null && (time.boot < 0 || time.elapsed <= 0L || time.wall < 0L || minutes > 30)) return false
         val duration=minutes*MINUTE_MS
         val session=SanctuarySession(UUID.randomUUID().toString(),SanctuaryMode.SELF_CARE,time.wall,time.wall+duration,
             expected.preset.androidApps,expected.preset.novaApps,0,time.elapsed+duration,time.boot,
             enableDnd=false,offerPinning=false,enableGuardian=false,allowExternalApps=expected.preset.allowExternalApps,
-            blockedNovaApps=expected.preset.blockedNovaApps,allowWhatsApp=false)
+            blockedNovaApps=expected.preset.blockedNovaApps,allowWhatsApp=false,adaptiveReason=adaptiveReason)
         return commit(state.copy(session=session))
     }
 
@@ -302,7 +315,7 @@ class SanctuaryStore internal constructor(
         if (remaining <= 0) {
             // Display no active protection even if recording expiry temporarily fails.
             active.value = null
-            finish(session, session.expiresAt, SanctuaryOutcome.EXPIRED)
+            finish(session, if (session.adaptiveReason != null) time.wall.coerceIn(session.startedAt, session.expiresAt) else session.expiresAt, SanctuaryOutcome.EXPIRED)
             return null
         }
         if (time.boot >= 0 && time.boot != session.bootCount) {
@@ -317,7 +330,7 @@ class SanctuaryStore internal constructor(
     fun history(): List<SanctuaryHistoryEntry> = state.history.toList()
 
     private fun finish(session: SanctuarySession, time: Long, outcome: SanctuaryOutcome): Boolean {
-        val record = SanctuaryHistoryEntry(session.mode, session.startedAt, time, session.extensions, outcome)
+        val record = SanctuaryHistoryEntry(session.mode, session.startedAt, time, session.extensions, outcome, session.adaptiveReason)
         return commit(state.copy(session = null, history = (listOf(record) + state.history).take(HISTORY_LIMIT)))
     }
 
@@ -369,7 +382,9 @@ private fun Set<String>.validIds(pattern: Regex): Boolean =
     size <= MAX_IDS && all { it.length in 1..180 && pattern.matches(it) }
 
 private fun remainingAt(session: SanctuarySession, now: SanctuaryTime): Long =
-    if (now.boot >= 0 && now.boot == session.bootCount && session.elapsedExpiry > 0) {
+    // A bounded automatic session cannot acquire fresh time from a wall clock change or reboot.
+    if (session.adaptiveReason != null && (now.boot < 0 || now.boot != session.bootCount)) 0L
+    else if (now.boot >= 0 && now.boot == session.bootCount && session.elapsedExpiry > 0) {
         (session.elapsedExpiry - now.elapsed).coerceIn(0L, MAX_REMAINING_MS)
     } else {
         // Wall time is needed only when restoring across reboot or when boot identity is unavailable.
@@ -427,10 +442,12 @@ internal object SanctuaryCodec {
                 .put("elapsedExpiry", it.elapsedExpiry).put("bootCount", it.bootCount)
                 .put("enableDnd", it.enableDnd).put("offerPinning", it.offerPinning)
                 .put("enableGuardian", it.enableGuardian).put("allowExternalApps", it.allowExternalApps)
+                .apply { it.adaptiveReason?.let { reason -> put("adaptiveReason", reason.name) } }
         } ?: JSONObject.NULL)
         .put("history", JSONArray(value.history.map {
             JSONObject().put("mode", it.mode.name).put("startedAt", it.startedAt)
                 .put("endedAt", it.endedAt).put("extensions", it.extensions).put("outcome", it.outcome.name)
+                .apply { it.adaptiveReason?.let { reason -> put("adaptiveReason", reason.name) } }
         }))
         .apply {
             if (value.launcherSettings != SanctuaryLauncherSettings()) {
@@ -481,6 +498,7 @@ internal object SanctuaryCodec {
                     allowExternalApps = it.optBoolean("allowExternalApps", true),
                     blockedNovaApps = it.blockedNovaApps(mode),
                     allowWhatsApp = it.optBoolean("allowWhatsApp", false),
+                    adaptiveReason = AdaptiveSanctuaryReason.entries.firstOrNull { reason -> reason.name == it.optString("adaptiveReason") },
                 )
             },
             root.getJSONArray("history").let { history ->
@@ -490,6 +508,7 @@ internal object SanctuaryCodec {
                     SanctuaryHistoryEntry(
                         SanctuaryMode.valueOf(item.getString("mode")), item.getLong("startedAt"),
                         item.getLong("endedAt"), item.getInt("extensions"), SanctuaryOutcome.valueOf(item.getString("outcome")),
+                        AdaptiveSanctuaryReason.entries.firstOrNull { reason -> reason.name == item.optString("adaptiveReason") },
                     ).also { require(it.startedAt >= 0 && it.endedAt >= it.startedAt && it.extensions >= 0) }
                 }
             },
@@ -592,4 +611,5 @@ internal fun sanctuaryAllowsInternalApp(
     return (parent == null || parent !in blocked) &&
         (!route.startsWith("store:") || route.removePrefix("store:") !in blocked)
 }
+
 

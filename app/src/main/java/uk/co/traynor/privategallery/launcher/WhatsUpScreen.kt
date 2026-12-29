@@ -182,6 +182,7 @@ internal fun WhatsUpScreen(
     var settingsInitialPage by remember { mutableStateOf<WhatsUpSettingsPage?>(null) }
     var showHistoryReview by remember { mutableStateOf(false) }
     var historyDestination by remember { mutableStateOf(MessageIntelligenceDestination.DASHBOARD) }
+    var historyConversation by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(thread?.key) {
         if (thread != null && requestedAccount != ALL_MESSAGES) requestedAccount = thread.accountBucket()
     }
@@ -197,12 +198,13 @@ internal fun WhatsUpScreen(
     // but discard it when switching provider, overview mode, or leaving the authenticated reader.
     val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
     BackHandler(showHistoryReview || showSettings || thread != null) {
-        if (showHistoryReview) showHistoryReview = false
+        if (showHistoryReview) { showHistoryReview = false; historyConversation = null }
         else if (showSettings) showSettings = false else onBack()
     }
     if (showHistoryReview && reviewHistoryBatch != null) {
         WhatsUpHistoryReviewWizard(historyReviewEntries, canChangeAlerts, reviewHistoryBatch,
-            onBack = { showHistoryReview = false }, remote = remoteMessageReview, initialDestination = historyDestination)
+            onBack = { showHistoryReview = false; historyConversation = null }, remote = remoteMessageReview,
+            initialDestination = historyDestination, exactConversation = historyConversation)
         return
     }
     if (showSettings) {
@@ -218,6 +220,7 @@ internal fun WhatsUpScreen(
             onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false },
             onHistoryReview = if (reviewHistoryBatch != null) ({ destination ->
                 historyDestination = destination
+                historyConversation = null
                 showHistoryReview = true
             }) else null,
             initialPage = settingsInitialPage,
@@ -313,6 +316,12 @@ internal fun WhatsUpScreen(
                     openAutomaticReminder = openAutomaticReminder,
                     loadMessageAdvisories = loadMessageAdvisories,
                     loadConversationEvidence = loadConversationEvidence,
+                    onReviewHistory = if (reviewHistoryBatch != null && remoteMessageReview != null &&
+                        historyReviewEntries.any { it.stableId == thread.stableId }) ({
+                        historyConversation = thread.stableId
+                        historyDestination = MessageIntelligenceDestination.HISTORY
+                        showHistoryReview = true
+                    }) else null,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -1281,6 +1290,7 @@ private fun WhatsUpThread(
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)?,
     loadConversationEvidence: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>?)?,
+    onReviewHistory: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -1482,6 +1492,14 @@ private fun WhatsUpThread(
                         leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
                         onClick = { showVisibility = false; autoReminders = false; onConcealThread(true) },
                     )
+                    if (onReviewHistory != null && !concealed && canUseNova()) DropdownMenuItem(
+                        text = { Column {
+                            Text("Review this conversation with Nova")
+                            Text("Include eligible hidden history without revealing it", style = MaterialTheme.typography.labelSmall)
+                        } },
+                        modifier = Modifier.testTag("whats-up-thread-history-review"),
+                        onClick = { showVisibility = false; autoReminders = false; onReviewHistory() },
+                    )
                     if (trusted) DropdownMenuItem(
                         text = { Text("Reassess saved messages on device") },
                         onClick = { showVisibility = false; onReassess() },
@@ -1604,7 +1622,8 @@ private fun WhatsUpThread(
             }
         }
         if (nova.enabled) WhatsUpNovaComposer(nova, thread.messages, concealed, revealed?.first,
-            prepareNovaExcerpts, sendToNova, canUseNova, modifier = if (editingDates) Modifier.weight(1f) else Modifier)
+            prepareNovaExcerpts, sendToNova, canUseNova, modifier = if (editingDates) Modifier.weight(1f) else Modifier,
+            onReviewEligibleHistory = onReviewHistory)
     }
 }
 

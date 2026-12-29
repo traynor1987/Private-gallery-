@@ -156,6 +156,9 @@ internal fun NovaLauncherScreen(
     novaSystems: LauncherNovaSystemsActions? = null,
     updateWelcome: NovaInstalledUpdate? = null,
     acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean = { false },
+    statusMode: LauncherStatusMode = if (showNotificationBar) LauncherStatusMode.ONE_UI else LauncherStatusMode.HIDDEN,
+    onStatusModeChange: ((LauncherStatusMode) -> Unit)? = null,
+    onRequestHomeSignalAccess: (() -> Unit)? = null,
 ) {
     LauncherStudioTheme(state.appearance) {
         if (!state.configured) {
@@ -166,7 +169,7 @@ internal fun NovaLauncherScreen(
             LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
                 launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
                 showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems,
-                updateWelcome, acknowledgeUpdateWelcome)
+                updateWelcome, acknowledgeUpdateWelcome, statusMode, onStatusModeChange, onRequestHomeSignalAccess)
         }
     }
 }
@@ -222,6 +225,9 @@ private fun LauncherRuntime(
     novaSystems: LauncherNovaSystemsActions?,
     updateWelcome: NovaInstalledUpdate?,
     acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean,
+    statusMode: LauncherStatusMode,
+    onStatusModeChange: ((LauncherStatusMode) -> Unit)?,
+    onRequestHomeSignalAccess: (() -> Unit)?,
 ) {
     val intelligenceConversation = remember(homeGeneration, launcherProtected) { IntelligenceConversation() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -539,8 +545,12 @@ private fun LauncherRuntime(
             if (!canArmLens || !homeVisible) retireLens()
         }
         val reportHomeVisibility by rememberUpdatedState(onHomeSurfaceVisible)
-        DisposableEffect(homeVisible) {
-            reportHomeVisibility(homeVisible)
+        val integratedStatus = statusMode == LauncherStatusMode.NOVAOS && !launcherProtected &&
+            sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL
+        val statusBarHideEligible = launcherHomeStatusBarOverride(statusMode, homeVisible,
+            state.homeOptions.showHeading && currentPage == layout.startPage, integratedStatus)
+        DisposableEffect(statusBarHideEligible) {
+            reportHomeVisibility(statusBarHideEligible)
             onDispose { reportHomeVisibility(false) }
         }
         val libraryQuery = if (isInner) innerLibraryQuery else coverLibraryQuery
@@ -724,6 +734,7 @@ private fun LauncherRuntime(
         val notificationBadges = rememberLauncherNotificationBadges(badgeSurface)
         val capturedUnreadMode = LauncherCapturedUnreadBadgePreference.observe(LocalContext.current)
         CompositionLocalProvider(LocalNotificationSwipe provides openNotifications,
+            LocalIntegratedHomeStatus provides (integratedStatus && homeVisible),
             LocalLauncherUnreadCounts provides unreadCounts,
             LocalLauncherNotificationBadges provides notificationBadges,
             LocalLauncherCapturedUnreadMode provides capturedUnreadMode) {
@@ -989,6 +1000,9 @@ private fun LauncherRuntime(
                         defaultHomeUi = defaultHomeUi,
                         showNotificationBar = showNotificationBar,
                         onNotificationBarChange = onNotificationBarChange,
+                        statusMode = statusMode,
+                        onStatusModeChange = onStatusModeChange,
+                        onRequestHomeSignalAccess = onRequestHomeSignalAccess,
                         onNovaSystems = if (showSystems) ({ openSystems(null); Unit }) else null,
                         onPermissions = if (showSystems) ({ openSystems(NovaSystemId.ACCESS); Unit }) else null,
                         lensZoom = lensZoom,

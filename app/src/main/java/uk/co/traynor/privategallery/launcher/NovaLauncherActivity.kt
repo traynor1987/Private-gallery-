@@ -120,6 +120,10 @@ class NovaLauncherActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) = refreshCatalogue()
     }
 
+    private val homeSignalAccess = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) message("Mobile signal access is unavailable; Nova will not invent a reading.")
+    }
+
     private val usageAccess = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         tracking.finishExtendedConsent()
         pendingUsageRefresh = true
@@ -139,7 +143,7 @@ class NovaLauncherActivity : ComponentActivity() {
     private var askDefaultHome by mutableStateOf(true)
     private var defaultHomeOpening by mutableStateOf(LauncherDefaultHomePromptSession())
     private var homeSurfaceVisible = false
-    private var showNotificationBar by mutableStateOf(true)
+    private var statusMode by mutableStateOf(LauncherStatusMode.ONE_UI)
     private var homeTopResumed by mutableStateOf(false)
     private var homeWindowFocused by mutableStateOf(false)
     private val updateWelcomeStore by lazy { NovaUpdateWelcomeStore(applicationContext) }
@@ -407,12 +411,18 @@ class NovaLauncherActivity : ComponentActivity() {
                     },
                     defaultHomeUi = LauncherDefaultHomeUi(defaultHome, askDefaultHome,
                         canShowDefaultHomePrompt(), homeWindowFocused, defaultHomeOpening),
-                    showNotificationBar = showNotificationBar,
-                    onNotificationBarChange = { show ->
-                        if (store.setShowNotificationBar(show)) {
-                            showNotificationBar = show
+                    showNotificationBar = statusMode == LauncherStatusMode.ONE_UI,
+                    statusMode = statusMode,
+                    onStatusModeChange = { mode ->
+                        if (store.setStatusMode(mode)) {
+                            statusMode = mode
                             applyNotificationBar()
-                        } else message("The notification bar setting could not be saved.")
+                        } else message("The status mode setting could not be saved.")
+                    },
+                    onRequestHomeSignalAccess = {
+                        if (!launcherProtected && homeTopResumed && statusMode == LauncherStatusMode.NOVAOS) {
+                            homeSignalAccess.launch(android.Manifest.permission.READ_PHONE_STATE)
+                        }
                     },
                     onHomeSurfaceVisible = { visible ->
                         homeSurfaceVisible = visible
@@ -491,7 +501,7 @@ class NovaLauncherActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        showNotificationBar = store.showNotificationBar()
+        statusMode = store.statusMode()
         applyNotificationBar()
         reloadWorkspaceLayout()
         refreshProtection()
@@ -548,7 +558,7 @@ class NovaLauncherActivity : ComponentActivity() {
     private fun applyNotificationBar() {
         val controller = window.insetsController ?: return
         val statusBars = android.view.WindowInsets.Type.statusBars()
-        if (homeTopResumed && homeSurfaceVisible && !showNotificationBar) {
+        if (homeTopResumed && homeSurfaceVisible && statusMode != LauncherStatusMode.ONE_UI) {
             controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(statusBars)
         } else {

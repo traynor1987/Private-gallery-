@@ -277,5 +277,68 @@ class RemoteMessageWizard108UiTest {
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
     }
 
+
+    @Test fun individualHistoryNeverGrantsOrRevealsAndNeedsBothConsents() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val target = GuardianInboxRow("individual-hidden", 10L, GuardianInboxSection.READY, 0L,
+            assessment = GuardianAssessment.UPSETTING,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person:exact-review"),
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        val held = target.copy(id = "individual-held", whatsUpHeld = true)
+        val other = target.copy(id = "individual-other", captureAccount = "DUAL_MESSENGER",
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 7L, "person:exact-review"))
+        val entries = whatsUpConversationEntries(listOf(target, held, other), false)
+        val exact = entries.single { it.messages.any { row -> row.id == target.id } }.stableId
+        val grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            "synthetic-selection", "synthetic-connection", entries.mapTo(linkedSetOf()) { it.stableId }, true)
+        val submitted = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("No on-device review") }, {},
+                    RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, grant, true) },
+                        grant = { _, _, _, _ -> error("Thread review may not grant new scope") },
+                        revoke = { error("Thread review may not revoke existing scope") },
+                        plan = { scope, targets, all, includeHidden, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(setOf(exact), targets)
+                            assertTrue(!all && allowed())
+                            HistoryReviewPlan(linkedMapOf(
+                                target.id to when {
+                                    submitted.isNotEmpty() -> HistoryCaptureStatus.SAVED
+                                    includeHidden -> HistoryCaptureStatus.READY
+                                    else -> HistoryCaptureStatus.PROTECTED
+                                },
+                                held.id to HistoryCaptureStatus.HELD,
+                                other.id to HistoryCaptureStatus.READY)) // Defensive exact filtering of an overbroad response.
+                        },
+                        review = { scope, capture, includeHidden, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(target.id, capture)
+                            assertTrue(includeHidden && allowed())
+                            submitted += capture
+                            ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.SAVED)
+                        }), exactConversation = exact)
+            }
+        }
+        fun reveal(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        compose.onNodeWithTag("whats-up-intelligence-tab-automatic").assertDoesNotExist()
+        reveal("whats-up-history-exact-conversation").assertExists()
+        reveal("whats-up-cloud-protected-history-consent").assertIsOff()
+        reveal("whats-up-cloud-history-consent").performClick()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        reveal("whats-up-cloud-protected-history-consent").performClick()
+        reveal("whats-up-cloud-history-consent").assertIsOff()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(submitted.isEmpty()) }
+        reveal("whats-up-cloud-history-consent").performClick()
+        reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
+        compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("1 of 1 checked", substring = true)
+        compose.runOnIdle { assertEquals(listOf(target.id), submitted) }
+    }
+
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 
 /** Opt-in only from the authenticated What's Up activity. No external app/DND control. */
 @Composable
@@ -95,6 +96,7 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (snapshot != null) {
             Text(if (snapshot.active) "Verified Main WhatsApp rows paused in What’s Up"
+                else if(snapshot.aiVerifiedSanctuary)"AI-verified Adaptive Sanctuary armed once for up to 4 hours"
                 else if(snapshot.automaticSanctuary)"One automatic Self Care Sanctuary armed for up to 4 hours"
                 else "One automatic What’s Up pause armed for up to 4 hours",
                 style = MaterialTheme.typography.bodySmall,
@@ -186,6 +188,11 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
             Text("Explicit launcher overrides: "+launcher.appRules.toSortedMap().entries.joinToString { (id,allowed)->id+(if(allowed)" (allow)" else " (block)") }.ifEmpty{"None"},style=MaterialTheme.typography.bodySmall)
             Text("Friends selection: "+(launcher.friendsWhatsApp?:"Not selected")+"; automatic Friends enrolment: "+ (if(launcher.autoEnrolFriends)"on" else "off"),style=MaterialTheme.typography.bodySmall)
             Text("Main WhatsApp is restricted. The existing Sanctuary Phone and approved Friends rules stay in force. Permission expires after four hours or cancellation; no automatic extension.",style=MaterialTheme.typography.bodySmall)
+            Text("AI-verified option: use only new, saved, decisive automatic AI results from your existing consent. One potential threat or two distinct concerning messages in the same verified Main conversation can start one launcher-only session for ${settings.maximumMinutes.coerceAtMost(30)} minutes. Uncertain, reviewed, protected and incorrectly assessed messages never qualify. No extra request, DND, pinning, or automatic renewal. This arm is cancelled when the screen locks, the provider or consent changes, or Nova restarts. Requires current cloud analysis consent.", style=MaterialTheme.typography.bodySmall)
+            TextButton(enabled=enabled,onClick={
+                failed=!GuardianCaptureStore(context).armAiVerifiedSanctuary(settings,policy,canReview)
+                reviewed=null
+            }, modifier=Modifier.testTag("guardian-adaptive-ai-verify-confirm")){Text("Arm AI-verified Adaptive Sanctuary")}
             Row{
                 TextButton(onClick={reviewed=null}){Text("Cancel")}
                 TextButton(enabled=enabled,onClick={
@@ -197,3 +204,4 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
         if(failed)Text("Permission or Sanctuary policy changed. Review again.",color=MaterialTheme.colorScheme.error)
     }
 }
+

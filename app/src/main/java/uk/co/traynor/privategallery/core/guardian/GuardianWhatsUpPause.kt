@@ -7,6 +7,10 @@ import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisScope
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import java.security.MessageDigest
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
 
 /** One-shot in-process What's Up pause with optional exact Nova Launcher personal launch gate.
@@ -14,7 +18,8 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
  * Never changes DND or other profiles or alters an archive hold. */
 internal object GuardianWhatsUpPause {
     private const val ARM_MILLIS = 4L * 60 * 60 * 1000
-    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false, val quietNovaNotices: Boolean = false, val consentId: Long = 0L, val automaticSanctuary: Boolean = false) {
+    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false, val quietNovaNotices: Boolean = false, val consentId: Long = 0L, val automaticSanctuary: Boolean = false, val aiVerifiedSanctuary: Boolean = false) {
+        internal fun armedElapsed() = expires - ARM_MILLIS
         fun blocks(row: GuardianInboxRow, now: Long = SystemClock.elapsedRealtime()): Boolean =
             active && now < expires && AdaptiveGuardianAutomationConsent.isVerifiedMainRow(
                 profile, row.conversation?.app, row.captureAccount, row.conversation?.profile ?: -1L)
@@ -33,6 +38,9 @@ internal object GuardianWhatsUpPause {
     private var grant: AdaptiveGuardianAutomationConsent.Grant? = null
     private var approvedSettings: GuardianAdaptiveSettings? = null
     private var approvedSanctuary: uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview? = null
+    private var aiScope: AutomaticMessageAnalysisScope? = null
+    private var aiChoice: AssistantProviderChoice? = null
+    private var aiGrant: AdaptiveSanctuaryDecision112.Grant? = null
     private val expiryHandler by lazy { Handler(Looper.getMainLooper()) }
     private var expiryTask: Runnable? = null
 
@@ -69,6 +77,74 @@ internal object GuardianWhatsUpPause {
         expectedPreset:uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview,mayReview:()->Boolean):Boolean =
         arm(context,true,expectedSettings=expectedSettings,mayReview=mayReview,automaticPreset=expectedPreset)
 
+    /** Called only by the authenticated capture-store consent boundary; does not send AI data.
+     * No persistent consent; old local suggestion grants cannot acquire this new authority. */
+    @Synchronized internal fun armAiReviewed(context: Context, expectedSettings: GuardianAdaptiveSettings,
+        expectedPreset: uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview,
+        scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice, mayReview: () -> Boolean): Boolean {
+        if (!GuardianMessageAnalysisScheduler.allowed(context) || !scope.allowsProvider(choice, System.currentTimeMillis()) ||
+            AssistantProviderSelection(context).choice() != choice || !mayReview()) return false
+        if (!arm(context, true, expectedSettings = expectedSettings, automaticPreset = expectedPreset,
+                mayReview = mayReview)) return false
+        val snapshot = mutable.value ?: return false
+        // Exact immutable review, selected-provider reservation scope, and current owner authorization
+        // are independently rechecked; the digest is never displayed or persisted.
+        val digest = MessageDigest.getInstance("SHA-256").digest(
+            (snapshot.profile.toString() + "|" + snapshot.consentId + "|" + scope.id + "|" +
+                expectedSettings.toString() + "|" + expectedPreset.toString()).encodeToByteArray()
+        ).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val minutes = expectedSettings.maximumMinutes.coerceAtMost(30)
+        aiScope = scope
+        aiChoice = choice
+        aiGrant = AdaptiveSanctuaryDecision112.Grant(true, digest, minutes, minutes, 1, 0, 2)
+        // This lane is deliberately single-use. No extension or DND permission is inferred.
+        val approved = snapshot.copy(aiVerifiedSanctuary = true)
+        mutable.value = approved
+        scheduleExpiry(context, approved)
+        return true
+    }
+
+    @Synchronized internal fun aiSnapshot(context: Context, scope: AutomaticMessageAnalysisScope,
+        choice: AssistantProviderChoice): Snapshot? {
+        val snapshot = current(context)?.takeIf { it.aiVerifiedSanctuary && !it.active } ?: return null
+        if (aiScope != scope || aiChoice != choice) {
+            revoke()
+            return null
+        }
+        return snapshot
+    }
+
+    /** Caller holds the archive lock and supplies exact saved, fresh, eligible, deduplicated
+     * observations only. Every source remains within the original analysis grant. */
+    @Synchronized internal fun activateAiReviewed(context: Context, approved: Snapshot,
+        scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        evidence: AdaptiveSanctuaryDecision112.Evidence, recent: List<AdaptiveSanctuaryDecision112.Evidence>,
+        mayCommit: () -> Boolean): Boolean {
+        val settings = approvedSettings ?: return false
+        val preset = approvedSanctuary ?: return false
+        val model = aiGrant ?: return false
+        fun authorized() = runCatching {
+            aiSnapshot(context, scope, choice) == approved && approvedSettings == settings &&
+                approvedSanctuary == preset && GuardianMessageAnalysisScheduler.allowed(context) &&
+                scope.allowsProvider(choice, System.currentTimeMillis()) && mayCommit()
+        }.getOrDefault(false)
+        if (!authorized()) return false
+        val elapsed = SystemClock.elapsedRealtime()
+        val decision = AdaptiveSanctuaryDecision112.decide(model, model.profileDigest(), true, false,
+            elapsed, null, evidence, recent, emptySet(), true)
+        if (decision.kind() != AdaptiveSanctuaryDecision112.Decision.START) return false
+        // Single session only; the arm cannot reopen after a failed or interrupted commit.
+        return try {
+            val why = if (evidence.severity() == AdaptiveSanctuaryDecision112.Severity.THREAT_LIKE)
+                uk.co.traynor.privategallery.core.sanctuary.AdaptiveSanctuaryReason.THREAT_LIKE
+            else uk.co.traynor.privategallery.core.sanctuary.AdaptiveSanctuaryReason.REPEATED_CONCERN
+            uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context)
+                .startGuardianReviewed(preset, model.initialMinutes(), ::authorized, why)
+        } finally {
+            revoke()
+        }
+    }
+
     @Synchronized fun arm(context: Context, ownerConfirmed: Boolean, restrictNovaLaunch: Boolean = false,
         quietNovaNotices: Boolean = false, expectedSettings: GuardianAdaptiveSettings? = null,
         automaticPreset:uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview?=null,
@@ -99,6 +175,9 @@ internal object GuardianWhatsUpPause {
         }
         approvedSettings = settings
         approvedSanctuary = automaticPreset
+        aiScope = null
+        aiChoice = null
+        aiGrant = null
         grant = armed
         val snapshot = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis(),
             restrictNovaLaunch, quietNovaNotices, ++lastConsentId, automaticPreset!=null)
@@ -116,7 +195,10 @@ internal object GuardianWhatsUpPause {
         if (!hasAccess(context) || SystemClock.elapsedRealtime() >= snapshot.expires ||
             adaptiveGuardianMainProfile(context) != snapshot.profile ||
             approvedSettings != GuardianAdaptiveSettings.read(context) ||
-            approvedSanctuary?.let{!sameSanctuaryReview(context,it)}==true) {
+            approvedSanctuary?.let{!sameSanctuaryReview(context,it)}==true ||
+            (snapshot.aiVerifiedSanctuary && (!GuardianMessageAnalysisScheduler.allowed(context) ||
+                aiChoice != AssistantProviderSelection(context).choice() ||
+                aiChoice?.let { choice -> aiScope?.allowsProvider(choice, System.currentTimeMillis()) } != true))) {
             revoke()
             return null
         }
@@ -162,7 +244,7 @@ internal object GuardianWhatsUpPause {
 
     /** Called while the capture archive is locked, after fresh local assessment of a new durable row. */
     @Synchronized fun activate(context: Context, row: GuardianInboxRow, mayCommit: () -> Boolean): Boolean {
-        val snapshot = current(context)?.takeUnless { it.active } ?: return false
+        val snapshot = current(context)?.takeUnless { it.active || it.aiVerifiedSanctuary } ?: return false
         if (row.arrivedAt < snapshot.armedWall || row.time < snapshot.armedWall) return false
         val permit = grant ?: return false
         val settings = approvedSettings ?: return false
@@ -225,6 +307,10 @@ internal object GuardianWhatsUpPause {
         return true
     }
 
+    @Synchronized internal fun disarmAiReview() {
+        if (mutable.value?.aiVerifiedSanctuary == true) revoke()
+    }
+
     @Synchronized fun revoke() {
         expiryTask?.let(expiryHandler::removeCallbacks)
         expiryTask = null
@@ -232,6 +318,9 @@ internal object GuardianWhatsUpPause {
         grant = null
         approvedSettings = null
         approvedSanctuary = null
+        aiScope = null
+        aiChoice = null
+        aiGrant = null
         val changedLauncherPolicy = mutable.value?.let { it.active && it.restrictNovaLaunch } == true
         mutable.value = null
         if (changedLauncherPolicy) SanctuaryLauncherPolicy.signalPolicyChange()

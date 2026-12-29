@@ -123,4 +123,26 @@ class WhatsUpHistoryReviewPolicyTest {
         assertTrue(customInvalid.ids.isEmpty())
     }
 
+
+    @Test fun exactConversationRetainsOnlyItsOwnAccountAndNeverAdoptsAnUnrelatedQueue() {
+        val main = row("main", "MAIN_WHATSAPP")
+        val held = main.copy(id = "held", whatsUpHeld = true)
+        // Same displayed identity in another account is still a different exact conversation.
+        val dual = main.copy(id = "dual", captureAccount = "DUAL_MESSENGER",
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 7L, "person:MAIN_WHATSAPP"))
+        val entries = whatsUpConversationEntries(listOf(main, held, dual), false)
+        val selected = entries.single { it.messages.any { it.id == main.id } }
+        val ids = exactHistoryCaptureIds(entries, selected.stableId)
+        assertEquals(setOf("main", "held"), ids)
+        val plan = HistoryReviewPlan(linkedMapOf("main" to HistoryCaptureStatus.READY,
+            "held" to HistoryCaptureStatus.HELD, "dual" to HistoryCaptureStatus.READY))
+        assertEquals(listOf("main"), exactHistoryPlan(plan, ids).pending)
+        assertEquals(HistoryCaptureStatus.HELD, exactHistoryPlan(plan, ids).statusById["held"])
+        assertTrue(exactHistoryQueueMatches(listOf("main"), ids))
+        assertFalse(exactHistoryQueueMatches(listOf("main", "dual"), ids))
+        assertFalse(exactHistoryQueueMatches(listOf("dual"), ids))
+        assertFalse(exactHistoryQueueMatches(emptyList(), ids))
+        assertTrue(exactHistoryCaptureIds(entries, "stale-conversation").isEmpty())
+    }
+
 }

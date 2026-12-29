@@ -111,6 +111,9 @@ internal fun LauncherSettings(
     reminderWidgetEnabled: Boolean? = null,
     reminderWidgetAvailable: Boolean = false,
     onReminderWidgetEnabled: (Boolean) -> Unit = {},
+    statusMode: LauncherStatusMode = if (showNotificationBar) LauncherStatusMode.ONE_UI else LauncherStatusMode.HIDDEN,
+    onStatusModeChange: ((LauncherStatusMode) -> Unit)? = null,
+    onRequestHomeSignalAccess: (() -> Unit)? = null,
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
     var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
@@ -377,8 +380,17 @@ internal fun LauncherSettings(
                     LauncherSettingsCategory.APPEARANCE -> {
                         item {
                             NovaCompactSection("Appearance") {
-                                LauncherSettingsSwitch("Show notification bar", showNotificationBar, onChange = onNotificationBarChange)
-                                LauncherSettingsHelp("Notification bar", "Show or hide the notification bar while on the Home screen.")
+                                if (onStatusModeChange != null) {
+                                    LauncherSettingsOption("Home status mode", LauncherStatusMode.entries, statusMode, onStatusModeChange)
+                                    if (statusMode == LauncherStatusMode.NOVAOS && onRequestHomeSignalAccess != null && !protectedBySanctuary) {
+                                        NovaCompactRow("Mobile signal access", "Optional Android permission for SIM signal levels only", Icons.Default.Phone,
+                                            onClick = onRequestHomeSignalAccess)
+                                    }
+                                    LauncherSettingsHelp("Home status mode", "One UI shows Android's status bar. NovaOS integrates available device status into the Home clock; on other pages or when the clock is off Android status remains visible. Hidden hides Home status. Android notification access remains available by swiping down.")
+                                } else {
+                                    LauncherSettingsSwitch("Show notification bar", showNotificationBar, onChange = onNotificationBarChange)
+                                    LauncherSettingsHelp("Notification bar", "Show or hide the notification bar while on the Home screen.")
+                                }
                                 NovaCompactDivider()
                                 NovaCompactRow("Guardian Home", icon = Icons.Default.Shield, onClick = onGuardianSettings)
                                 NovaCompactDivider()
@@ -556,6 +568,7 @@ private fun <T : Enum<T>> launcherSettingsOptionLabel(choice: T): String = when 
     is LauncherGrid -> "${choice.columns(false)} × ${choice.rows}"
     is LauncherIconStyle -> choice.label
     is LauncherLook -> choice.label
+    is LauncherStatusMode -> choice.label
     is LauncherExitMode -> choice.toString()
     else -> choice.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }

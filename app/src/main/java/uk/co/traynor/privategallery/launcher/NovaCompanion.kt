@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
 import uk.co.traynor.privategallery.core.companion.CompanionChat
 import uk.co.traynor.privategallery.core.companion.CompanionLocalData
 import uk.co.traynor.privategallery.core.companion.CompanionVoiceInput
@@ -231,6 +232,7 @@ internal fun NovaCompanion(
     // The Home gate removes this composition on protection, mode, or lifecycle loss.
     // Window focus can be lost while the orb remains; the volatile dialogue must not survive it.
     LaunchedEffect(window.isWindowFocused) {
+        var lastRestore=0L
         while (attached) {
             if (!mayChat() || !companionChatAuthority(context)) {
                 minimizedDialogue = emptyList()
@@ -238,6 +240,14 @@ internal fun NovaCompanion(
             } else if (minimizedDialogue.isNotEmpty() && !companionChatAuthority(context)) {
                 // No controller (or conversation-memory read) is started while minimized.
                 minimizedDialogue = emptyList()
+            }
+            val now=android.os.SystemClock.elapsedRealtime()
+            // The live focused Home surface is the only automatic process restart
+            // admission for an existing explicitly reviewed device-only Always-on grant.
+            if(mayChat()&&companionChatAuthority(context)&&now-lastRestore>=5_000L){
+                lastRestore=now
+                if(!CompanionOutsideService.active.value&&CompanionOutsideService.alwaysGrant(context)!=null)
+                    CompanionOutsideService.resumeAlwaysFromHome(context)
             }
             delay(250)
         }
