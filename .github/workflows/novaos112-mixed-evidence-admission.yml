@@ -1,0 +1,64 @@
+name: NovaOS Build 112 mixed-origin evidence admission (unsigned)
+on:
+  push:
+    branches: [review/novaos112-mixed-evidence-admission-v1]
+    paths: ['.github/workflows/novaos112-mixed-evidence-admission.yml']
+permissions: {}
+concurrency:
+  group: novaos112-mixed-evidence-admission
+  cancel-in-progress: false
+jobs:
+  evidence:
+    name: Authenticate and reconcile exact retained/recovered security evidence
+    if: github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' && github.ref == 'refs/heads/review/novaos112-mixed-evidence-admission-v1' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.run_attempt == 1 && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONOPTIMIZE: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate immutable recovery parent and evidence-only overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = ebf13b7835d474bd04850643b352a7b6e1cfebf2
+          test "$(git rev-parse HEAD^^{tree})" = c73172b19edcd0a5a036369f535efcb61bdad7d4
+          diff -u <(git diff --name-only HEAD^ HEAD | LC_ALL=C sort) <(printf '%s\n' .github/workflows/novaos112-mixed-evidence-admission.yml scripts/novaos112-mixed-evidence/collect_mixed_evidence.py scripts/novaos112-mixed-evidence/original-pins.json scripts/novaos112-mixed-evidence/verify_mixed_evidence.py | LC_ALL=C sort)
+          test -z "$(git status --porcelain)"
+      - name: Authenticate live provenance and all 3075 unique cases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 0700 "$RUNNER_TEMP/nova112-mixed-admission"
+          python3 -B scripts/novaos112-mixed-evidence/collect_mixed_evidence.py --pins scripts/novaos112-mixed-evidence/original-pins.json --receipt "$RUNNER_TEMP/nova112-mixed-admission/receipt.json"
+          python3 - "$RUNNER_TEMP/nova112-mixed-admission/receipt.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert r['decision']=='PASS_EVIDENCE_ONLY' and r['normal_aggregate_pass'] is False and r['production_authorization'] is False
+          assert (r['inventory']['unique_android'],r['inventory']['unique_jvm'])==(1729,1346)
+          assert r['live_read_only_proof']['issue_anchor_live_fetched'] is True
+          print('PASS: 1729 Android + 1346 JVM; normal aggregate remains failed; rehearsal admission evidence only.')
+          PY
+      - name: Retain only mixed-origin admission receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos112-mixed-origin-admission-receipt-attempt-1
+          path: '${{ runner.temp }}/nova112-mixed-admission/receipt.json'
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove runner-local evidence
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/nova112-mixed-admission"
