@@ -55,7 +55,8 @@ internal class CompanionChat(
     private val scope: CoroutineScope,
     private val allowed: () -> Boolean,
 ) {
-    data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String)
+    data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String,
+        val consent: CompanionCloudConsentPolicy.Snapshot, val consentStatus: CompanionCloudConsentPolicy.Status)
     data class State(
         val exchanges: List<IntelligenceExchange> = emptyList(),
         val review: Review? = null,
@@ -71,8 +72,37 @@ internal class CompanionChat(
         val localResult: IntelligenceExchange? = null,
         val localPrimaryIntent: CompanionLocalIntent? = null,
         val localPermissionRevision: Long = 0,
+        val cloudConsentStatus: CompanionCloudConsentPolicy.Status? = null,
+        val cloudConsentNotice: String? = null,
     )
     private val providers = AssistantProviderSelection(context.applicationContext)
+    private val cloudConsent = CompanionCloudConsentStore(context)
+    fun refreshCloudConsent() {
+        if (!active()) return
+        val choice = runCatching { providers.choice() }.getOrNull()
+        state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice))
+    }
+
+    fun canGrantCloud(review: Review, mode: CompanionCloudConsentPolicy.Mode): Boolean =
+        mode in setOf(CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) &&
+            state.value.review === review && cloudConsent.supports(mode, review.choice)
+
+    /** Consent changes cannot submit a question. Revoke retires any pending or in-flight cloud operation first.
+     * This leaves live local queries, historical consent and automatic message analysis entirely independent. */
+    fun changeCloudConsent(mode: CompanionCloudConsentPolicy.Mode) {
+        if (!active() || mode !in setOf(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME,
+                CompanionCloudConsentPolicy.Mode.REVOKED)) return
+        if (mode == CompanionCloudConsentPolicy.Mode.REVOKED) {
+            state.value = state.value.copy(review = null)
+            if (request != null) cancelCloudRequest()
+        } else if (request != null || state.value.review != null) return
+        val choice = runCatching { providers.choice() }.getOrNull()
+        val updated = cloudConsent.replace(cloudConsent.read(), mode, choice)
+        state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice),
+            cloudConsentNotice = if (updated != null) null else
+                "Cloud consent change could not be saved. Cloud requests are blocked if consent is unavailable. For a permanent block, deny manual cloud access in provider settings.")
+    }
+
     private val preview = OwnerPreviewStore(context.applicationContext)
     private val state = MutableStateFlow(State())
     private val memory = LauncherConversationMemory(context, ::active)
@@ -223,6 +253,7 @@ internal class CompanionChat(
             }
             state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
         }
+        refreshCloudConsent()
         checkConnection(authenticate = false)
         memoryWork(restoreRefresh = true) { memory.load() }
     }
@@ -384,22 +415,53 @@ internal class CompanionChat(
             append(IntelligenceExchange(text, "Owner Preview is enabled. Use its isolated synthetic-question screen; no floating request was sent."))
             return
         }
+        val consent = cloudConsent.read()
+        val consentStatus = cloudConsent.status(consent, choice)
+        state.value = state.value.copy(cloudConsentStatus = consentStatus)
+        if (!CompanionCloudConsentPolicy.canReview(consentStatus)) {
+            append(IntelligenceExchange(text, consentStatus.label + ". Open Companion options to manage cloud consent. No cloud question was sent."))
+            return
+        }
         val previous = state.value.exchanges.takeLastWhile { it.cloud && it.providerChoice == choice }
             .takeLast(ConversationMemoryCodec.CONTEXT_LIMIT).map { it.question to it.answer }
         val payload = assistantConversationFollowUp(text, previous, ASSISTANT_QUESTION_LIMIT)
-        state.value = state.value.copy(review = Review(IntelligenceQuestion(text), choice, payload))
+        state.value = state.value.copy(review = Review(IntelligenceQuestion(text), choice, payload, consent, consentStatus))
     }
 
-    fun approve(review: Review) {
+    fun approve(review: Review, grant: CompanionCloudConsentPolicy.Mode? = null) {
         if (!active() || state.value.review !== review || state.value.busy) return
         if (runCatching { providers.choice() }.getOrNull() != review.choice) {
             state.value = state.value.copy(review = null)
             append(IntelligenceExchange(review.question.text, "The provider or access setting changed. Review again."))
             return
         }
+        val existing = cloudConsent.read()
+        val status = cloudConsent.status(existing, review.choice)
+        if (existing != review.consent || status != review.consentStatus || !CompanionCloudConsentPolicy.canReview(status)) {
+            state.value = state.value.copy(review = null, cloudConsentStatus = status)
+            append(IntelligenceExchange(review.question.text, "Cloud consent changed or expired. Review again; nothing was sent."))
+            return
+        }
+        val expected = if (grant == null) existing else {
+            if (!canGrantCloud(review, grant)) return
+            cloudConsent.replace(existing, grant, review.choice) ?: run {
+                refreshCloudConsent()
+                state.value = state.value.copy(review = null, cloudConsentNotice = "Cloud consent could not be saved. Nothing was sent.")
+                return
+            }
+        }
+        val expectedStatus = cloudConsent.status(expected, review.choice)
+        if (!CompanionCloudConsentPolicy.canReview(expectedStatus)) {
+            state.value = state.value.copy(review = null, cloudConsentStatus = expectedStatus)
+            return
+        }
+        // Every transport dispatch consumes this exact visible review, even with a recurring scope grant.
+        // Consent expiry, revocation, provider changes and storage failures cancel the authority.
+        fun currentConsent() = cloudConsent.read() == expected &&
+            cloudConsent.status(expected, review.choice) == expectedStatus
         val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
         request = call
-        state.value = state.value.copy(review = null, busy = true)
+        state.value = state.value.copy(review = null, busy = true, cloudConsentStatus = expectedStatus, cloudConsentNotice = null)
         operation = scope.launch {
             try {
                 val reply = withContext(Dispatchers.IO) {
@@ -408,10 +470,10 @@ internal class CompanionChat(
                         check(review.choice.provider != AssistantProvider.NOVA_BRAIN || !preview.isEnabled())
                         store.read()
                     }, allowed = {
-                        active() && providers.choice() == review.choice
+                        active() && providers.choice() == review.choice && currentConsent()
                     }, approvedText = review.payload)
                 }
-                if (active() && request === call && call.active && providers.choice() == review.choice) append(reply)
+                if (active() && request === call && call.active && providers.choice() == review.choice && currentConsent()) append(reply)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -429,6 +491,9 @@ internal class CompanionChat(
     fun cancelReview() { state.value = state.value.copy(review = null) }
     fun cancelRequest() {
         cancelLocal()
+        cancelCloudRequest()
+    }
+    private fun cancelCloudRequest() {
         request?.cancel()
         request = null
         operation?.cancel()

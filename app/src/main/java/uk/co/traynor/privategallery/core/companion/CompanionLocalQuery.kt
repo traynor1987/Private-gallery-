@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Narrow local intent vocabulary. Unsupported wording never grants broader record access. */
 internal enum class CompanionLocalIntent {
-    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES
+    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN
 }
 
 internal object CompanionLocalQuery {
@@ -16,6 +16,12 @@ internal object CompanionLocalQuery {
             "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES
             "notifications", "safe notifications", "any notifications", "what notifications do i have" -> CompanionLocalIntent.NOTIFICATIONS
             "what have i missed", "what have i missed today", "anything new" -> CompanionLocalIntent.MISSED
+            "message history", "how many messages", "how many captured messages", "review message history",
+            "how many messages have i received", "what is my message history" -> CompanionLocalIntent.HISTORY
+            "messages today", "how many messages today", "how many messages did i get today",
+            "how many messages have i received today" -> CompanionLocalIntent.HISTORY_TODAY
+            "guardian", "guardian status", "any guardian warnings", "any concerning messages", "any harmful messages",
+            "any upsetting messages", "what has guardian found", "what has nova detected" -> CompanionLocalIntent.GUARDIAN
             "today", "my day", "daily briefing", "what's my day like", "what's happening today", "what is happening today",
             "whats happening today", "what's on today", "whats on today", "what am i doing today", "summarise my day",
             "summarize my day", "briefing" -> CompanionLocalIntent.TODAY
@@ -32,6 +38,23 @@ internal object CompanionLocalQuery {
     fun messages(count: Int?) = if (count == null)
         "Eligible unread captures unavailable. No message text is included or sent to a provider."
     else "What's Up has $count eligible unread ${if (count == 1) "capture" else "captures"}. Protected, concealed and paused conversations are excluded."
+
+    fun history(count: Int?, todayOnly: Boolean): String {
+        val scope = if (todayOnly) "today" else "within retained history"
+        return if (count == null) "Eligible captured history unavailable. No message text was sent to a provider."
+        else "$count eligible captured ${if (count == 1) "message" else "messages"} $scope, including already-read captures. Protected, concealed and paused sources are omitted. This is captured history, not the source app's entire archive."
+    }
+
+    /** Aggregate only; no source identities, stored summaries, text or diagnostic claims. */
+    fun guardian(statuses: List<CompanionIncomingAnalysis?>?): String {
+        if (statuses == null) return "Guardian assessment summary unavailable. No safety conclusion can be drawn."
+        if (statuses.isEmpty()) return "No eligible recent sources were available for this Guardian summary. Protected or excluded sources are not counted. This does not mean all messages are safe."
+        val caution = statuses.count { it == CompanionIncomingAnalysis.CAUTION }
+        val warning = statuses.count { it == CompanionIncomingAnalysis.HARMFUL }
+        val lower = statuses.count { it == CompanionIncomingAnalysis.LOWER }
+        val unknown = statuses.size - caution - warning - lower
+        return "Recent eligible unread Guardian review (up to 8 captures): $caution caution, $warning higher-concern, $lower lower-concern, $unknown pending, inconclusive or unavailable. These are saved AI assessments where verified, not diagnoses or a safety guarantee. Protected or excluded sources are not counted."
+    }
 
     fun notifications(sources: Int?) = if (sources == null)
         "Safe active notification sources unavailable."

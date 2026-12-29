@@ -58,6 +58,7 @@ internal fun openCompanionScheduledReminder(context: Context, draft: CompanionRe
 internal fun CompanionScheduledReminderReceipt(
     space: SpaceContext, task: NovaTask, zone: ZoneId, confirmedAt: Long, started: AtomicBoolean,
     authorized: () -> Boolean, close: () -> Unit,
+    sourceCurrent: () -> Boolean = { true },
 ) {
     val liveAuthorized by rememberUpdatedState(authorized)
     val liveClose by rememberUpdatedState(close)
@@ -97,7 +98,7 @@ internal fun CompanionScheduledReminderReceipt(
                 check(zone == ZoneId.systemDefault() && CompanionReminderPolicy.futureTime(task.due, task.remindAt, zone, Instant.now()))
                 val library = NovaTaskLibrary(space)
                 val previous = library.read()
-                check(previous.tasks.none { it.id == task.id } && current())
+                check(previous.tasks.none { it.id == task.id } && current() && sourceCurrent() && current())
                 library.save(previous, previous.tasks + task) ?: error("Task list changed")
                 // Confirm the exact task persisted separately from confirmation that
                 // the delivery index and Android scheduling were successfully updated.

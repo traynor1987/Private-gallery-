@@ -282,4 +282,63 @@ class SanctuaryStoreTest {
         assertEquals(30, snapshot.history.size)
         assertEquals(snapshot, SanctuaryCodec.decode(SanctuaryCodec.encode(snapshot)))
     }
+
+    private fun Fixture.adaptiveSession(): SanctuarySession = SanctuarySession(
+        id = "adaptive", mode = SanctuaryMode.SELF_CARE, startedAt = now.wall,
+        expiresAt = now.wall + 15 * 60_000L, androidApps = setOf("com.example.music"),
+        novaApps = setOf("mind"), extensions = 0, elapsedExpiry = now.elapsed + 15 * 60_000L,
+        bootCount = now.boot, enableDnd = false, offerPinning = false,
+        enableGuardian = false, allowWhatsApp = false, adaptiveReason = AdaptiveSanctuaryReason.THREAT_LIKE,
+    ).also { disk.snapshot = SanctuarySnapshot(session = it) }
+
+    @Test fun ownerReviewedAdaptiveExtensionIsBoundedAndPersistsWithoutChangingProtection() {
+        val fixture = Fixture()
+        val original = fixture.adaptiveSession()
+        val store = fixture.open()
+        assertFalse(store.extendAdaptiveReviewed(original, 15) { true })
+        assertFalse(store.extendAdaptiveReviewed(original, 120) { true })
+        assertFalse(store.extendAdaptiveReviewed(original, 30) { false })
+        fixture.disk.writable = false
+        assertFalse(store.extendAdaptiveReviewed(original, 30) { true })
+        assertEquals(original, store.current.value)
+        fixture.disk.writable = true
+        fixture.advance(3)
+        assertTrue(store.extendAdaptiveReviewed(original, 30) { true })
+        val extended = checkNotNull(store.current.value)
+        assertEquals(original.copy(expiresAt = original.expiresAt + 300_000L,
+            elapsedExpiry = original.elapsedExpiry + 300_000L, extensions = 1), extended)
+        assertFalse(store.extendAdaptiveReviewed(original, 30) { true })
+        assertEquals(17 * 60_000L, store.remainingMillis(extended))
+        fixture.disk.snapshot = SanctuaryCodec.decode(SanctuaryCodec.encode(checkNotNull(fixture.disk.snapshot)))
+        assertEquals(extended, fixture.open().current.value)
+        repeat(2) {
+            assertTrue(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 30) { true })
+        }
+        assertFalse(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 30) { true })
+        fixture.now = fixture.now.copy(boot = fixture.now.boot + 1)
+        assertFalse(store.extendAdaptiveReviewed(checkNotNull(store.current.value), 60) { true })
+        assertNull(store.current.value)
+        assertEquals(3, store.history().first().extensions)
+    }
+
+    @Test fun adaptiveDndRequiresSeparateOwnerReviewAndDoesNotChangeOtherRules() {
+        val fixture = Fixture()
+        val original = fixture.adaptiveSession()
+        val store = fixture.open()
+        assertFalse(store.setAdaptiveDndReviewed(original, true) { false })
+        fixture.disk.writable = false
+        assertFalse(store.setAdaptiveDndReviewed(original, true) { true })
+        fixture.disk.writable = true
+        assertTrue(store.setAdaptiveDndReviewed(original, true) { true })
+        val active = checkNotNull(store.current.value)
+        assertEquals(original.copy(enableDnd = true), active)
+        assertFalse(store.setAdaptiveDndReviewed(original, false) { true })
+        assertTrue(store.setAdaptiveDndReviewed(active, false) { true })
+        assertEquals(original, store.current.value)
+        assertTrue(store.end(SanctuaryStore.END_PHRASE))
+        assertTrue(store.start(SanctuaryMode.SELF_CARE))
+        val manual = checkNotNull(store.current.value)
+        assertFalse(store.setAdaptiveDndReviewed(manual, true) { true })
+        assertFalse(store.extendAdaptiveReviewed(manual, 60) { true })
+    }
 }

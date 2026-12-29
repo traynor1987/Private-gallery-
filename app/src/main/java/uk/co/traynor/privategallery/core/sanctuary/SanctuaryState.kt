@@ -305,6 +305,34 @@ class SanctuaryStore internal constructor(
         )))
     }
 
+    /** A separate owner-reviewed transaction, never invoked from an AI decision.
+     * Require the exact displayed session, and an owner-confirmed current limit.
+     * No new time is granted after expiry, reboot, a changed profile or stale review. */
+    @Synchronized internal fun extendAdaptiveReviewed(
+        expected: SanctuarySession, maximumMinutes: Int, mayCommit: () -> Boolean,
+    ): Boolean {
+        val session = refresh()?.takeIf { it == expected } ?: return false
+        val time = clock()
+        val remaining = remainingAt(session, time)
+        if (!canExtendAdaptiveReviewed(session, maximumMinutes) || remaining <= 0 ||
+            time.boot != session.bootCount || !runCatching(mayCommit).getOrDefault(false)) return false
+        val additional = 5 * MINUTE_MS
+        return commit(state.copy(session = session.copy(
+            expiresAt = session.expiresAt + additional, elapsedExpiry = session.elapsedExpiry + additional,
+            extensions = session.extensions + 1,
+        )))
+    }
+
+    /** DND must be requested separately by the owner, never by the AI grant. */
+    @Synchronized internal fun setAdaptiveDndReviewed(
+        expected: SanctuarySession, enabled: Boolean, mayCommit: () -> Boolean,
+    ): Boolean {
+        val session = refresh()?.takeIf { it == expected && it.adaptiveReason != null } ?: return false
+        if (session.mode != SanctuaryMode.SELF_CARE || session.enableDnd == enabled ||
+            !runCatching(mayCommit).getOrDefault(false)) return false
+        return commit(state.copy(session = session.copy(enableDnd = enabled)))
+    }
+
     fun remainingMillis(session: SanctuarySession): Long = remainingAt(session, clock())
 
     @Synchronized
@@ -380,6 +408,15 @@ private fun SanctuaryPreset.isValid(): Boolean =
 
 private fun Set<String>.validIds(pattern: Regex): Boolean =
     size <= MAX_IDS && all { it.length in 1..180 && pattern.matches(it) }
+
+/** A hard 60-minute ceiling in addition to the owner-selected cap. Owner
+ * confirmations extend by five minutes only; automated assessments cannot use this path. */
+internal fun canExtendAdaptiveReviewed(session: SanctuarySession, maximumMinutes: Int): Boolean {
+    if (session.adaptiveReason == null || session.mode != SanctuaryMode.SELF_CARE ||
+        session.extensions !in 0..5 || maximumMinutes !in 5..60) return false
+    val duration = session.expiresAt - session.startedAt
+    return duration > 0 && duration <= (maximumMinutes - 5) * MINUTE_MS
+}
 
 private fun remainingAt(session: SanctuarySession, now: SanctuaryTime): Long =
     // A bounded automatic session cannot acquire fresh time from a wall clock change or reboot.

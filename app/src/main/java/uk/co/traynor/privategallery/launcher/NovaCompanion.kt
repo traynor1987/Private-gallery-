@@ -87,6 +87,7 @@ import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
 import uk.co.traynor.privategallery.core.companion.CompanionChat
+import uk.co.traynor.privategallery.core.companion.CompanionCloudConsentPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionLocalData
 import uk.co.traynor.privategallery.core.companion.CompanionVoiceInput
 import uk.co.traynor.privategallery.core.companion.companionChatAuthority
@@ -285,13 +286,17 @@ internal fun NovaCompanion(
     val signalShown = incoming.visible() && incoming != CompanionIncomingAnalysis.LOWER
     val showReminder = incoming == CompanionIncomingAnalysis.LOWER && reminderAvailable
     val signalWarning = incoming.warning
-    fun reviewSignal() {
+    fun reviewSignal(practical: Boolean = false) {
         val expected = lease
         signalScope.launch {
+            if (practical && !CompanionIncomingSignal.reminderAvailable(context, expected, ::visibleSignalSurface)) return@launch
             val token = CompanionIncomingSignal.reviewToken(context, expected, ::visibleSignalSurface)
             signal = CompanionIncomingAnalysis.NONE
             if (token != null) {
-                val launched = visibleSignalSurface() && runCatching { liveSignalReview?.invoke(token) == true }.getOrDefault(false)
+                val launched = visibleSignalSurface() && runCatching {
+                    if (practical) uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(context, token, ::visibleSignalSurface)
+                    else liveSignalReview?.invoke(token) == true
+                }.getOrDefault(false)
                 if (launched) collapse() else CompanionIncomingSignal.discardReview(token)
             }
         }
@@ -372,7 +377,7 @@ internal fun NovaCompanion(
                                             else -> "No verified AI result is available. You can choose local review."
                                         }, style = MaterialTheme.typography.bodyMedium)
                                         if (incoming.reviewable) Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review privately") }
+                                            Button(onClick = { reviewSignal() }, modifier = Modifier.weight(1f)) { Text("Review privately") }
                                             TextButton(onClick = ::minimize) { Text("Not now") }
                                         }
                                     }
@@ -385,7 +390,7 @@ internal fun NovaCompanion(
                                     Text("A completed AI assessment suggests a practical request. Unlock to review the exact request, edit the reminder and confirm it.",
                                         style = MaterialTheme.typography.bodySmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Button(onClick = ::reviewSignal, modifier = Modifier.weight(1f)) { Text("Review reminder") }
+                                        Button(onClick = { reviewSignal(practical = true) }, modifier = Modifier.weight(1f)) { Text("Review reminder") }
                                         TextButton(onClick = ::dismissReminder) { Text("Dismiss") }
                                     }
                                 }
@@ -548,6 +553,7 @@ private fun FloatingCompanionConversation(
     }
     val historyScroll = rememberScrollState()
     val menuScroll = rememberScrollState()
+    LaunchedEffect(menuOpen) { if (menuOpen) chat.refreshCloudConsent() }
     LaunchedEffect(state.exchanges.size, state.localResult, state.review, state.busy, state.reminder, menuOpen) {
         if (!menuOpen) historyScroll.scrollTo(historyScroll.maxValue)
     }
@@ -566,6 +572,14 @@ private fun FloatingCompanionConversation(
                 Text(state.connectionStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-connection-status"))
                 TextButton(enabled = !state.checkingConnection && !state.busy && state.review == null && chat.active(),
                     onClick = { chat.checkConnection() }, modifier = Modifier.testTag("companion-check-connection")) { Text("Check connection") }
+                Text("Cloud chat consent", style = MaterialTheme.typography.titleSmall)
+                Text(state.cloudConsentStatus?.label ?: "Consent status unavailable", style = MaterialTheme.typography.bodySmall)
+                Text("Separate from automatic and historical message analysis. Every cloud send still requires exact payload confirmation.", style = MaterialTheme.typography.labelSmall)
+                state.cloudConsentNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (!state.busy && state.review == null &&
+                    state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
+                    TextButton(enabled = chat.active(), onClick = { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }) { Text("Ask every time") }
+                TextButton(enabled = chat.active(), onClick = { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }) { Text("Revoke cloud consent") }
                 if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
                     Text("Local data access · never sent to AI", style = MaterialTheme.typography.titleSmall)
                     CompanionLocalData.Access.entries.forEach { access ->
@@ -628,11 +642,17 @@ private fun FloatingCompanionConversation(
                     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(12.dp)) {
                             Text("Send this exact text to ${review.choice.provider.dataRecipients}? Paid limits apply.")
+                            Text("Cloud chat: ${review.consentStatus.label}. Local records stay on this device.", style = MaterialTheme.typography.bodySmall)
                             Text(review.payload)
                             Row {
                                 Button(onClick = { chat.approve(review) }) { Text("Confirm send") }
                                 TextButton(onClick = chat::cancelReview) { Text("Cancel send") }
                             }
+                            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
+                                TextButton(onClick = { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }) { Text("Allow for one hour & send") }
+                            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
+                                TextButton(onClick = { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }) { Text("Always allow & send") }
+                            Text("Confirm send allows this request once if no recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

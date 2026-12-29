@@ -50,6 +50,9 @@ class CompanionLocalUnread112Test {
             active = true
             broker.set(CompanionLocalData.Access.MESSAGES, true)
             assertTrue(broker.enabled(CompanionLocalData.Access.MESSAGES))
+            assertTrue(broker.answer(CompanionLocalIntent.HISTORY).contains("access is off"))
+            assertTrue(broker.answer(CompanionLocalIntent.GUARDIAN).contains("access is off"))
+            broker.set(CompanionLocalData.Access.HISTORY, true)
             val store = GuardianCaptureStore(ctx)
             val now = guardianInboxClock(ctx)
             val days = GuardianCapture.retention(ctx)
@@ -70,11 +73,16 @@ class CompanionLocalUnread112Test {
                 assertFalse(reply.contains("synthetic-0"))
             }
             checkAnswer(2)
+            assertTrue(broker.answer(CompanionLocalIntent.HISTORY).contains("2 eligible captured"))
             assertTrue(store.markWhatsUpRead(setOf(rows.first().id), days, now))
             checkAnswer(1)
+            assertTrue(broker.answer(CompanionLocalIntent.HISTORY).contains("2 eligible captured"))
             val remaining = whatsUpConversationEntries(store.whatsUpRows(days, now), false).single { it.unreadCount == 1 }
             store.setWhatsUpConversationConcealed(remaining.stableId, remaining.sourceIds.toSet(), true)
             checkAnswer(0)
+            assertTrue(broker.answer(CompanionLocalIntent.HISTORY).contains("1 eligible captured"))
+            broker.set(CompanionLocalData.Access.GUARDIAN, true)
+            assertTrue(broker.answer(CompanionLocalIntent.GUARDIAN).contains("unavailable"))
             val reopened = CompanionLocalData(ctx) { active }
             assertTrue(reopened.enabled(CompanionLocalData.Access.MESSAGES))
             assertTrue(reopened.answer(CompanionLocalIntent.MESSAGES).contains("0 eligible unread"))

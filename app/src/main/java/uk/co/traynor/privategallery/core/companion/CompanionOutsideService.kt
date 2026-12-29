@@ -44,6 +44,7 @@ class CompanionOutsideService : Service() {
     private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
     private var signalButton:Button?=null
     private var signalCard:LinearLayout?=null
+    private var signalReminderAvailable=false
     private var orbDrawable:CompanionOverlayOrb?=null
     private var orbButton:Button?=null
     @Volatile private var foreground:String?=null
@@ -288,6 +289,7 @@ class CompanionOutsideService : Service() {
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
             signalCard?.visibility=View.GONE
+            signalReminderAvailable=false
             orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
             orbButton?.contentDescription="Open or move Nova Companion"
             return
@@ -301,6 +303,7 @@ class CompanionOutsideService : Service() {
         val reminder=chatPanel!=null&&incoming==CompanionIncomingAnalysis.LOWER&&
             CompanionIncomingSignal.reminderAvailable(this,signalLease,::signalSurfaceAllowed)
         if(!signalSurfaceAllowed())return
+        signalReminderAvailable=reminder
         signalCard?.visibility=if((incoming.visible()&&incoming!=CompanionIncomingAnalysis.LOWER)||reminder) View.VISIBLE else View.GONE
         signalButton?.apply {
             text=when {
@@ -451,10 +454,17 @@ class CompanionOutsideService : Service() {
                 setOnClickListener{
                     if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
                     val expected=signalLease
+                    val practical=signalReminderAvailable
                     scope.launch {
+                        if(practical&&!CompanionIncomingSignal.reminderAvailable(this@CompanionOutsideService,expected,::signalSurfaceAllowed))return@launch
                         val token=CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,::signalSurfaceAllowed)
                         if(token!=null&&signalSurfaceAllowed()){
-                            val opened=openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token)}
+                            val opened=if(practical){
+                                val launched=uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(
+                                    this@CompanionOutsideService,token,::signalSurfaceAllowed)
+                                if(launched)hide()
+                                launched
+                            }else openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token)}
                             if(!opened)CompanionIncomingSignal.discardReview(token)
                         }else{
                             CompanionIncomingSignal.discardReview(token)
@@ -573,7 +583,7 @@ class CompanionOutsideService : Service() {
         if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
         else minimizedDialogue=emptyList()
         if(!keepSignal){CompanionIncomingSignal.close(signalLease);signalLease=null}
-        signalButton=null;signalCard=null;orbDrawable=null;orbButton=null
+        signalButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable=null;orbButton=null
         val old=window;window=null
         if(old!=null){
             // Hide immediately even if WindowManager removal errors; Home cannot

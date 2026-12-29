@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.core.companion
 
 import android.content.Context
+import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
 import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
@@ -13,9 +16,12 @@ internal class CompanionLocalData(private val context: Context, private val acti
     enum class Access(val label: String) {
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
         REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
+        HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
     }
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
+    // Provider preferences contain selections and revision markers, not credentials.
+    private val providerRevisions = app.getSharedPreferences("nova_assistant_provider", Context.MODE_PRIVATE)
 
     fun enabled(access: Access) = runCatching { prefs.getBoolean(access.name, false) }.getOrDefault(false)
     fun revision() = prefs.getLong("permission-revision", 0L)
@@ -30,25 +36,58 @@ internal class CompanionLocalData(private val context: Context, private val acti
         uk.co.traynor.privategallery.launcher.capturedBadgeDisplayAllowed(app)
     /** Count replies are ephemeral and invalidated when the underlying protection/data revision changes. */
     data class Epoch(val permission: Long, val archive: Long, val notifications: Long,
-                     val generation: Int, val paused: Any?)
+                     val generation: Int, val paused: Any?, val retainedDays: Int, val localDay: LocalDate,
+                     val guardianAllowed: Boolean, val providerRevisions: Map<String, *>?)
     fun epoch() = Epoch(revision(), GuardianCaptureStore.archiveChanges.value,
         GuardianNotificationListener.launcherNotificationChanges.value,
-        GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value)
+        GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value,
+        GuardianCapture.retention(app), LocalDate.now(),
+        enabled(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app),
+        if (enabled(Access.GUARDIAN)) providerRevisions.all.toMap() else null)
 
-    private fun unread(): Int? = runCatching {
-        fun allowed() = permitted(Access.MESSAGES) && GuardianCapture.isEnabled(app)
+    private fun captureCount(access: Access, todayOnly: Boolean = false): Int? = runCatching {
+        fun allowed() = permitted(access) && GuardianCapture.isEnabled(app)
         if (!allowed()) return@runCatching null
         val store = GuardianCaptureStore(app)
         val revision = GuardianCaptureStore.archiveChanges.value
         val generation = GuardianCapture.messageAnalysisCaptureGeneration()
         val pause = GuardianWhatsUpPause.current(app)
         val concealed = store.whatsUpConcealedConversations()
-        val rows = store.whatsUpRows(GuardianCapture.retention(app), guardianInboxClock(app))
-        val count = capturedLauncherUnreadCount(rows, concealed) { pause?.blocks(it) == true }
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        val rows = store.whatsUpRows(days, now)
+        // Keep the entire archive for identity/repost/paused-thread resolution; only
+        // project read flags. Never change the archive, reveal bodies or count concealed rows.
+        val projection = if (access == Access.HISTORY) {
+            val zone = ZoneId.systemDefault()
+            val day = Instant.ofEpochMilli(now.wall).atZone(zone).toLocalDate()
+            val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            rows.map { it.copy(whatsUpRead = todayOnly && it.time !in start until end) }
+        } else rows
+        val count = capturedLauncherUnreadCount(projection, concealed) { pause?.blocks(it) == true }
         count.takeIf { allowed() && revision == GuardianCaptureStore.archiveChanges.value &&
-            generation == GuardianCapture.messageAnalysisCaptureGeneration() &&
+            generation == GuardianCapture.messageAnalysisCaptureGeneration() && days == GuardianCapture.retention(app) &&
             pause == GuardianWhatsUpPause.current(app) && concealed == store.whatsUpConcealedConversations() }
     }.getOrNull()
+    private fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
+        // This separate local opt-in does not create a Guardian preview grant. Use
+        // the existing exact, unlocked attention admission and metadata-only projection.
+        fun allowed() = permitted(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app)
+        if (!allowed()) return@runCatching null
+        val store = GuardianCaptureStore(app)
+        val snapshot = epoch()
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        val ids = store.companionNotificationReviewRows(days, now, ::allowed)
+            .asSequence().filter { !it.reviewed && !it.whatsUpRead }.map { it.id }.distinct().take(8).toList()
+        val statuses = ids.map { id ->
+            if (!allowed() || snapshot != epoch()) return@runCatching null
+            store.companionIncomingAnalysis(id, days, now, incomingUnreadOnly = true, allowed = ::allowed)
+        }
+        statuses.takeIf { allowed() && snapshot == epoch() && days == GuardianCapture.retention(app) }
+    }.getOrNull()
+
     private fun notifications(): Int? = runCatching {
         fun allowed() = permitted(Access.NOTIFICATIONS) && GuardianNotificationListener.hasConnectedAccess(app)
         if (!allowed()) return@runCatching null
@@ -69,10 +108,17 @@ internal class CompanionLocalData(private val context: Context, private val acti
         check(active())
         return when (intent) {
             CompanionLocalIntent.MESSAGES -> if (!enabled(Access.MESSAGES))
-                "What's Up count access is off. You can grant it in Companion options." else CompanionLocalQuery.messages(unread())
+                "What's Up count access is off. You can grant it in Companion options." else CompanionLocalQuery.messages(captureCount(Access.MESSAGES))
             CompanionLocalIntent.NOTIFICATIONS -> if (!enabled(Access.NOTIFICATIONS))
                 "Notification count access is off. You can grant it in Companion options." else CompanionLocalQuery.notifications(notifications())
             CompanionLocalIntent.MISSED -> answer(CompanionLocalIntent.MESSAGES) + "\n" + answer(CompanionLocalIntent.NOTIFICATIONS)
+            CompanionLocalIntent.HISTORY, CompanionLocalIntent.HISTORY_TODAY -> if (!enabled(Access.HISTORY))
+                "Captured history access is off. You can grant it in Companion options."
+            else CompanionLocalQuery.history(captureCount(Access.HISTORY, intent == CompanionLocalIntent.HISTORY_TODAY),
+                intent == CompanionLocalIntent.HISTORY_TODAY)
+            CompanionLocalIntent.GUARDIAN -> if (!enabled(Access.GUARDIAN))
+                "Guardian summary access is off. You can grant it in Companion options."
+            else CompanionLocalQuery.guardian(guardianRecent())
             else -> if (primaryScopes(intent).any(::enabled))
                 "Unlock Primary to review permitted local records. Nothing has been read or sent to a provider yet."
             else "The requested Primary data access is off. You can grant individual access in Companion options. No cloud request was sent."

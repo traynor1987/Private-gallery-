@@ -89,6 +89,7 @@ internal class CompanionChatPanel(
     private val menu = control("⋯", "Companion options") {
         if (authorised()) {
             settingsShown = !settingsShown
+            if (settingsShown) chat.refreshCloudConsent()
             render(chat.current.value, forceBottom = settingsShown)
         }
     }
@@ -315,8 +316,14 @@ internal class CompanionChatPanel(
             val confirmation = grouped()
             text("Review cloud request", confirmation, teal, bold = true)
             text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.", confirmation, muted)
+            text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
             text(review.payload, confirmation)
             button("Confirm send", confirmation, primary = true) { chat.approve(review) }
+            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
+                button("Allow for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
+            if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
+                button("Always allow & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
+            text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
             button("Cancel send", confirmation) { chat.cancelReview() }
         }
         if (state.busy) {
@@ -330,6 +337,13 @@ internal class CompanionChatPanel(
             text(state.connectionStatus, options, muted)
             if (!state.checkingConnection && !state.busy && state.review == null)
                 button("Check connection", options) { chat.checkConnection() }
+            text("Cloud chat consent · separate from automatic and historical message analysis", options, teal, bold = true)
+            text(state.cloudConsentStatus?.label ?: "Consent status unavailable", options, muted)
+            state.cloudConsentNotice?.let { text(it, options, muted) }
+            if (!state.busy && state.review == null &&
+                state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
+                button("Ask every time", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
+            button("Revoke cloud consent", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
             if (canEnter(state)) {
                 text("Local data access · never shared with a cloud provider", options, teal, bold = true)
                 CompanionLocalData.Access.entries.forEach { access ->

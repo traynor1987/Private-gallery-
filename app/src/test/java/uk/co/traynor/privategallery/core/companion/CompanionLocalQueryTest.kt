@@ -12,6 +12,22 @@ class CompanionLocalQueryTest {
         assertEquals(CompanionLocalIntent.MESSAGES, CompanionLocalQuery.intent("Now?", CompanionLocalIntent.MESSAGES))
         assertNull(CompanionLocalQuery.intent("Now?", null))
         assertNull(CompanionLocalQuery.intent("Tell me a story", null))
+        assertEquals(CompanionLocalIntent.HISTORY, CompanionLocalQuery.intent("How many captured messages?", null))
+        assertEquals(CompanionLocalIntent.HISTORY_TODAY, CompanionLocalQuery.intent("How many messages today?", null))
+        assertEquals(CompanionLocalIntent.GUARDIAN, CompanionLocalQuery.intent("Any concerning messages?", null))
+        assertEquals(CompanionLocalIntent.GUARDIAN, CompanionLocalQuery.intent("Now?", CompanionLocalIntent.GUARDIAN))
+    }
+    @Test fun historyAndGuardianResultsNeverTreatMissingResultsAsSafety() {
+        assertTrue(CompanionLocalQuery.history(null, false).contains("unavailable"))
+        assertTrue(CompanionLocalQuery.history(4, false).contains("including already-read"))
+        assertTrue(CompanionLocalQuery.history(1, true).contains("today"))
+        assertTrue(CompanionLocalQuery.guardian(null).contains("unavailable"))
+        assertTrue(CompanionLocalQuery.guardian(emptyList()).contains("does not mean all messages are safe"))
+        val text = CompanionLocalQuery.guardian(listOf(CompanionIncomingAnalysis.CAUTION,
+            CompanionIncomingAnalysis.HARMFUL, CompanionIncomingAnalysis.LOWER, CompanionIncomingAnalysis.PENDING,
+            null, CompanionIncomingAnalysis.INSUFFICIENT))
+        assertTrue(text, text.contains("1 caution, 1 higher-concern, 1 lower-concern, 3 pending"))
+        assertTrue(text, text.contains("not diagnoses or a safety guarantee"))
     }
     @Test fun unavailableIsNotAFalseZeroAndCountsRefresh() {
         assertTrue(CompanionLocalQuery.messages(null).contains("unavailable"))

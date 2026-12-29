@@ -64,11 +64,13 @@ internal object SanctuaryDnd {
     private var scheduled: Pair<String, Long>? = null
 
     @Synchronized
-    fun start(context: Context): Boolean {
+    fun start(context: Context): Boolean = startSession(context, null)
+
+    private fun startSession(context: Context, expectedId: String?): Boolean {
         if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return false
         val app = application(context)
         val store = SanctuaryStore.get(app)
-        val session = store.refresh()?.takeIf { it.enableDnd } ?: return false
+        val session = store.refresh()?.takeIf { it.enableDnd && (expectedId == null || it.id == expectedId) } ?: return false
         val manager = manager(app) ?: return false
         if (!manager.isNotificationPolicyAccessGranted) return false
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -98,6 +100,26 @@ internal object SanctuaryDnd {
         } catch (_: IllegalStateException) {
             false
         }
+    }
+
+    /** Explicit owner action on the reviewed active adaptive session only. Do not
+     * leave a failed activation marked as DND enabled; report cleanup pending if necessary. */
+    @Synchronized
+    fun changeAdaptiveReviewed(context: Context, expected: SanctuarySession, enabled: Boolean,
+        mayCommit: () -> Boolean): Boolean {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return false
+        val store = SanctuaryStore.get(context)
+        if (!store.setAdaptiveDndReviewed(expected, enabled, mayCommit)) return false
+        if (!enabled) {
+            reconcile(context)
+            return status(context) == SanctuaryDndState.OFF
+        }
+        if (startSession(context, expected.id)) return true
+        store.refresh()?.takeIf { it.id == expected.id && it.enableDnd }?.let {
+            store.setAdaptiveDndReviewed(it, false) { true }
+        }
+        reconcile(context)
+        return false
     }
 
     @Synchronized
@@ -136,6 +158,9 @@ internal object SanctuaryDnd {
         val session = SanctuaryStore.get(app).current.value
         if (session == null) {
             return if (storedSession == null) SanctuaryDndState.OFF else SanctuaryDndState.CLEANUP_PENDING
+        }
+        if (storedSession != null && (storedSession != session.id || !session.enableDnd)) {
+            return SanctuaryDndState.CLEANUP_PENDING
         }
         val manager = manager(app) ?: return sanctuaryDndState(session.enableDnd, false, false, null)
         val owned = storedSession == session.id
