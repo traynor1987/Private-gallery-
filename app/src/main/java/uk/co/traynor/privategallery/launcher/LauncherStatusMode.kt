@@ -84,6 +84,18 @@ internal fun launcherBatteryPercent(level: Int, scale: Int): Int? =
     if (scale <= 0 || level !in 0..scale) null else (level.toLong() * 100 / scale).toInt()
 
 
+/** Prompt admission is separate from the platform grant. A paused protection session,
+ * non-normal surface, lock/background transition or isolated edition cannot request it. */
+internal fun launcherHomeSignalRequestAllowed(
+    mode: LauncherStatusMode,
+    foreground: Boolean,
+    unprotected: Boolean,
+    normalEnvironment: Boolean,
+    deviceReady: Boolean,
+    testEdition: Boolean,
+): Boolean = mode == LauncherStatusMode.NOVAOS && foreground && unprotected &&
+    normalEnvironment && deviceReady && !testEdition
+
 internal fun launcherHomeStatusBarOverride(
     mode: LauncherStatusMode,
     homeVisible: Boolean,

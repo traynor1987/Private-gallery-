@@ -1,0 +1,7 @@
+# Independent Home status permission source review
+
+Source d52f9116e3d02d5d2a820e84f7cad40b04e7eabc compared with released owner merge a2d2585e4e6e0df76c66400dc3de24e21a1170c1. READ_PHONE_STATE is newly explicit in main manifest, but already appears once in Build 111's actual decoded production-equivalent manifest due to release/debug declarations for native SMS role. Rehearsal edition explicitly removes it. This suggests no effective production permission inventory expansion; actual new decoded merged manifest witness remains mandatory. New optional Home status runtime purpose is materially distinct. Read transient subscription identifier for TelephonyManager; only SIM slot and signal level are displayed, with unknown values when unavailable. No phone numbers or SIM identifiers stored/exported by this path.
+
+Review found a narrow prompt admission gap: launcher protection flag is false in a paused active Sanctuary session. Previous tap guard could request permission there. Corrected callback requires no live/cached Sanctuary session, normal environment, resumed focused foreground Home, unlocked interactive device, NovaOS status mode and non-isolated edition. Fail closed, hide row if integrated status not eligible. Existing permission, SMS role, render status, protection and manifest controls remain otherwise unchanged. Added JVM policy test for all denied conditions. Exact-source compiler and 134 Android cases must be rerun; this is source review, not merged-manifest approval.
+
+No paid AI, production sign, publication, deployment or merge.

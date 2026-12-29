@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.os.UserHandle
 import android.util.SizeF
@@ -94,6 +95,7 @@ import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 import uk.co.traynor.privategallery.privateNovaUpdatesIntent
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 import uk.co.traynor.privategallery.novaos2.desktop.startDesktopApp
 import uk.co.traynor.privategallery.novaos2.novaSystemSettingsIntent
@@ -419,11 +421,21 @@ class NovaLauncherActivity : ComponentActivity() {
                             applyNotificationBar()
                         } else message("The status mode setting could not be saved.")
                     },
-                    onRequestHomeSignalAccess = {
-                        if (!launcherProtected && homeTopResumed && statusMode == LauncherStatusMode.NOVAOS) {
-                            homeSignalAccess.launch(android.Manifest.permission.READ_PHONE_STATE)
-                        }
-                    },
+                    onRequestHomeSignalAccess = if (BuildConfig.NOVAOS_TEST_EDITION) null else ({
+                        // Recheck real authority at the tap, including a paused Sanctuary session.
+                        val allowed = runCatching {
+                            launcherHomeSignalRequestAllowed(
+                                mode = statusMode,
+                                foreground = homeTopResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                    hasWindowFocus() && !isFinishing && !isDestroyed,
+                                unprotected = !launcherProtected && sanctuaryStatus == null && sanctuary.refresh() == null,
+                                normalEnvironment = LauncherEnvironment.current(this) == LauncherEnvironment.NORMAL,
+                                deviceReady = intelligenceDeviceReady(this) && getSystemService(PowerManager::class.java)?.isInteractive == true,
+                                testEdition = BuildConfig.NOVAOS_TEST_EDITION,
+                            )
+                        }.getOrDefault(false)
+                        if (allowed) homeSignalAccess.launch(android.Manifest.permission.READ_PHONE_STATE)
+                    }),
                     onHomeSurfaceVisible = { visible ->
                         homeSurfaceVisible = visible
                         applyNotificationBar()

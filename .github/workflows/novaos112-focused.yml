@@ -1,5 +1,5 @@
 name: NovaOS 112 offline focused Android acceptance
-# Build 112 version candidate: preserve all 134 passing cases and validate the new version identity.
+# Build 112 runtime permission prompt admission: retain all 134 passing cases and exact version identity.
 on:
   push:
     branches: [development/novaos112]

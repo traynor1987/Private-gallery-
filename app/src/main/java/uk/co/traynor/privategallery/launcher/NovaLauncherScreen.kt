@@ -1002,7 +1002,7 @@ private fun LauncherRuntime(
                         onNotificationBarChange = onNotificationBarChange,
                         statusMode = statusMode,
                         onStatusModeChange = onStatusModeChange,
-                        onRequestHomeSignalAccess = onRequestHomeSignalAccess,
+                        onRequestHomeSignalAccess = onRequestHomeSignalAccess.takeIf { integratedStatus },
                         onNovaSystems = if (showSystems) ({ openSystems(null); Unit }) else null,
                         onPermissions = if (showSystems) ({ openSystems(NovaSystemId.ACCESS); Unit }) else null,
                         lensZoom = lensZoom,
