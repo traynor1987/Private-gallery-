@@ -107,7 +107,10 @@ class CompanionOutsideService : Service() {
                     val current=session.value?:break
                     val live=grantState(this@CompanionOutsideService,grant,current.paused)
                     if(!CompanionOutsidePolicy.canRun(live)){
-                        if(!CompanionOutsidePolicy.canMaintainAlways(live))break
+                        if(!CompanionOutsidePolicy.canMaintainAlways(live)){
+                            if(grant.alwaysId!=null)postSafetyNotice(this@CompanionOutsideService)
+                            break
+                        }
                         observer.suspendTracking()
                         suspendSession(current,true)
                         delay(350)
@@ -136,7 +139,10 @@ class CompanionOutsideService : Service() {
                     if(session.value!=current)continue
                     val after=grantState(this@CompanionOutsideService,grant,current.paused)
                     if(!CompanionOutsidePolicy.canRun(after)){
-                        if(!CompanionOutsidePolicy.canMaintainAlways(after))break
+                        if(!CompanionOutsidePolicy.canMaintainAlways(after)){
+                            if(grant.alwaysId!=null)postSafetyNotice(this@CompanionOutsideService)
+                            break
+                        }
                         observer.suspendTracking()
                         suspendSession(current,true)
                         continue
@@ -178,8 +184,12 @@ class CompanionOutsideService : Service() {
         foreground=null;observedAt=-1L
         if(current.alwaysId!=null){
             val saved=CompanionAlwaysGrant.current(this)
-            if(saved==null||saved.id!=current.alwaysId||saved.apps!=current.apps||
-                CompanionAlwaysGrant.pause(this,saved,paused)==null){endSession();return}
+            if(saved==null||saved.id!=current.alwaysId||saved.apps!=current.apps){endSession();return}
+            if(CompanionAlwaysGrant.pause(this,saved,paused)==null){
+                postSafetyNotice(this)
+                endSession()
+                return
+            }
         }
         val updated=expected.copy(revision=expected.revision+1L,paused=paused)
         sessionState.value=updated
@@ -199,7 +209,10 @@ class CompanionOutsideService : Service() {
         catch(_:Exception){endSession()}
     }
     private fun revokeAndEnd(){
-        if(permit?.alwaysId!=null)CompanionAlwaysGrant.revoke(this)
+        if(permit?.alwaysId!=null){
+            if(!CompanionAlwaysGrant.revoke(this))postSafetyNotice(this)
+            else clearSafetyNotice(this)
+        }
         endSession()
     }
     private fun endSession(){
@@ -612,6 +625,7 @@ class CompanionOutsideService : Service() {
     internal companion object{
         private const val CHANNEL="nova_companion_outside"
         private const val ID=17291
+        private const val SAFETY_NOTICE=17293
         private const val STOP="uk.co.traynor.privategallery.COMPANION_OUTSIDE_STOP"
         private const val PAUSE="uk.co.traynor.privategallery.COMPANION_OUTSIDE_PAUSE"
         private const val RESUME="uk.co.traynor.privategallery.COMPANION_OUTSIDE_RESUME"
@@ -659,17 +673,20 @@ class CompanionOutsideService : Service() {
         }.getOrDefault(false)
         /** Review alone grants nothing. Commit checks current device/launcher state and exact selected scope. */
         @Synchronized internal fun startReviewed(context:Context,reviewed:CompanionOutsidePolicy.StartSelection,
-            currentApps:Set<String>,currentMinutes:Int):Boolean{
+            currentApps:Set<String>,currentMinutes:Int,reviewedSigners:Map<String,String>?=null):Boolean{
             val always=currentMinutes==CompanionOutsidePolicy.ALWAYS
             val expiry=if(always) CompanionOutsidePolicy.ALWAYS_EXPIRY else
                 CompanionOutsidePolicy.expiryFor(SystemClock.elapsedRealtime(),currentMinutes)
             if(!CompanionOutsidePolicy.canConfirmStart(state(context,expiry,false,always),reviewed,currentApps,currentMinutes,true))return false
             if(!always)return start(context,currentApps,currentMinutes)
             if(running.value||!available(context))return false
-            val saved=CompanionAlwaysGrant.create(context,currentApps)?:return false
-            if(startAlways(context,saved))return true
+            val pins=reviewedSigners?:return false
+            val saved=CompanionAlwaysGrant.create(context,currentApps,pins)?:run {
+                postSafetyNotice(context);return false
+            }
+            if(startAlways(context,saved)){clearSafetyNotice(context);return true}
             // Failed first activation is not a silent grant for later activation.
-            CompanionAlwaysGrant.revoke(context)
+            if(!CompanionAlwaysGrant.revoke(context))postSafetyNotice(context)
             return false
         }
         @Synchronized fun start(context:Context,apps:Set<String>,minutes:Int=60):Boolean{
@@ -699,6 +716,25 @@ class CompanionOutsideService : Service() {
             return startAlways(context,saved)
         }
         internal fun alwaysGrant(context:Context)=CompanionAlwaysGrant.current(context)
+        internal val alwaysFailure=CompanionAlwaysGrant.failure
+        private fun clearSafetyNotice(context:Context){
+            runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(SAFETY_NOTICE) }
+        }
+        /** Failure notice must remain visible even when the foreground service stops.
+         * No app list, personal information, request or chat content is included. */
+        private fun postSafetyNotice(context:Context){
+            val message=alwaysFailure.value?:return
+            runCatching {
+                val manager=checkNotNull(context.getSystemService(NotificationManager::class.java))
+                manager.createNotificationChannel(NotificationChannel(CHANNEL,"Nova Companion session",NotificationManager.IMPORTANCE_LOW).apply{
+                    lockscreenVisibility=Notification.VISIBILITY_SECRET
+                })
+                manager.notify(SAFETY_NOTICE,Notification.Builder(context,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("Floating Companion stopped")
+                    .setContentText(message).setStyle(Notification.BigTextStyle().bigText(message))
+                    .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).build())
+            }
+        }
         /** A data-free, explicit command identity; no content, app name, or private route. */
         internal fun pauseActionIntent(context:Context,status:SessionStatus,paused:Boolean):Intent{
             return Intent(context,CompanionOutsideService::class.java).setAction(if(paused)PAUSE else RESUME)
@@ -718,6 +754,7 @@ class CompanionOutsideService : Service() {
         @Synchronized fun stop(context:Context):Boolean{
             pending=null;sessionState.value=null
             val revoked=CompanionAlwaysGrant.revoke(context)
+            if(!revoked)postSafetyNotice(context)else clearSafetyNotice(context)
             context.stopService(Intent(context,CompanionOutsideService::class.java))
             return revoked
         }

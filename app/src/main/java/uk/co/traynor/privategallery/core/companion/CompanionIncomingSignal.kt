@@ -81,9 +81,10 @@ internal object CompanionIncomingSignal {
         store: GuardianCaptureStore, days: Int, clock: GuardianInboxClock, stillCurrent: () -> Boolean) {
         fun admitted() = stillCurrent() && slot.accepts(capture,SystemClock.elapsedRealtime(),allowed(context))
         if (newIds.isEmpty() || !admitted()) return
-        val row = store.companionNotificationReviewRows(days, clock, ::admitted)
-            .firstOrNull { it.id in newIds && !it.reviewed && !it.whatsUpRead } ?: return
-        slot.offer(capture,row.id,SystemClock.elapsedRealtime(),admitted(),true,true)
+        val ids = store.companionNotificationReviewRows(days, clock, ::admitted)
+            .asSequence().filter { it.id in newIds && !it.reviewed && !it.whatsUpRead }
+            .map { it.id }.distinct().take(CompanionIncomingSignalPolicy.MAX_CANDIDATES).toList()
+        if (ids.isNotEmpty()) slot.offerAll(capture,ids,SystemClock.elapsedRealtime(),admitted(),true,true)
     }
 
     private suspend fun eligible(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
@@ -112,13 +113,51 @@ internal object CompanionIncomingSignal {
     suspend fun check(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
         visible: () -> Boolean): CompanionIncomingAnalysis {
         fun admitted() = visible() && allowed(context)
-        val candidate = slot.candidate(lease,SystemClock.elapsedRealtime(),admitted()) ?: return CompanionIncomingAnalysis.NONE
-        val status = analysis(context,lease,candidate,::admitted)
-        if (!slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),status != null)) return CompanionIncomingAnalysis.NONE
-        if (!slot.presented(lease,candidate,SystemClock.elapsedRealtime(),admitted())) return CompanionIncomingAnalysis.NONE
-        return if (status == CompanionIncomingAnalysis.PENDING &&
-            slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted())) CompanionIncomingAnalysis.UNAVAILABLE
-        else status ?: CompanionIncomingAnalysis.NONE
+        val activeCard = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted())
+        val candidates = if (activeCard != null) listOf(activeCard)
+            else slot.candidates(lease,SystemClock.elapsedRealtime(),admitted())
+        var fallback: Pair<CompanionIncomingSignalPolicy.Candidate, CompanionIncomingAnalysis>? = null
+        for (candidate in candidates) {
+            val raw = analysis(context,lease,candidate,::admitted)
+            if (!slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),raw != null)) continue
+            val status = if (raw == CompanionIncomingAnalysis.PENDING &&
+                slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted())) CompanionIncomingAnalysis.UNAVAILABLE
+                else raw ?: continue
+            // Ordinary saved lower-concern text stays quiet. A reminder must independently
+            // pass exact source and saved practical-intent checks; failure is not proof of absence.
+            if (status == CompanionIncomingAnalysis.LOWER) {
+                val practical = reminderStatus(context, lease, candidate, ::admitted)
+                if (!slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)) continue
+                // A transient store failure leaves the exact candidate pending; never call it benign.
+                if (practical == null) continue
+                if (practical == false) {
+                    slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
+                    if (activeCard != null) return CompanionIncomingAnalysis.NONE
+                    continue
+                }
+            }
+            // Never bypass a previously actionable card. A pending/unpresented candidate may
+            // wait while an independently verified warning or practical offer is ready.
+            if (activeCard != null || status.warning || status == CompanionIncomingAnalysis.LOWER) {
+                if (!slot.selectUnpresented(lease,candidate,SystemClock.elapsedRealtime(),admitted())) return CompanionIncomingAnalysis.NONE
+                if (status.reviewable && !slot.presented(lease,candidate,SystemClock.elapsedRealtime(),admitted())) return CompanionIncomingAnalysis.NONE
+                return status
+            }
+            if (fallback == null) fallback = candidate to status
+        }
+        val (candidate, status) = fallback ?: return CompanionIncomingAnalysis.NONE
+        if (!slot.selectUnpresented(lease,candidate,SystemClock.elapsedRealtime(),admitted())) return CompanionIncomingAnalysis.NONE
+        if (status.reviewable && !slot.presented(lease,candidate,SystemClock.elapsedRealtime(),admitted())) return CompanionIncomingAnalysis.NONE
+        return status
+    }
+
+    private suspend fun reminderStatus(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        candidate: CompanionIncomingSignalPolicy.Candidate, allowed: () -> Boolean): Boolean? = withContext(Dispatchers.IO) {
+        runCatching {
+            GuardianCaptureStore(context.applicationContext).companionIncomingReminderAvailable(
+                candidate.sourceId(), GuardianCapture.retention(context), guardianInboxClock(context)
+            ) { slot.current(lease) && allowed() }
+        }.getOrNull()
     }
 
     /** Render a generic practical offer only inside an already opened chat.
@@ -127,14 +166,8 @@ internal object CompanionIncomingSignal {
         visible: () -> Boolean): Boolean {
         fun admitted() = visible() && allowed(context)
         val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return false
-        val available = withContext(Dispatchers.IO) {
-            runCatching {
-                GuardianCaptureStore(context.applicationContext).companionIncomingReminderAvailable(
-                    candidate.sourceId(), GuardianCapture.retention(context), guardianInboxClock(context)
-                ) { slot.current(lease) && admitted() }
-            }.getOrDefault(false)
-        }
-        return available && slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+        val available = reminderStatus(context, lease, candidate, ::admitted)
+        return available == true && slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
     }
 
     /** Dismiss the exact volatile signal, without deleting or marking a capture read. */
@@ -170,3 +203,4 @@ internal object CompanionIncomingSignal {
 
     fun discardReview(token: String?) { if (token != null) handoff.discard(token) }
 }
+

@@ -47,7 +47,8 @@ private val companionConversationLease = CompanionConversationLease()
 
 /** Owner-entered dialogue and transient, permission-scoped local results.
  * Explicitly opted-in launcher history is separate from Primary. Local query results
- * never enter memory or cloud context. Every cloud send uses the current provider's existing
+ * never enter memory or cloud context; only a recognised query kind may be
+ * remembered when the owner has opted into encrypted launcher chat memory. Every cloud send uses the current provider's existing
  * manual restriction, exact payload approval and authenticated request budget. */
 internal class CompanionChat(
     private val context: Context,
@@ -78,7 +79,7 @@ internal class CompanionChat(
     private val data = CompanionLocalData(context, ::active)
     private var previousLocalIntent: CompanionLocalIntent? = null
     private var localOperation: Job? = null
-    private var localToken = 0L
+    @Volatile private var localToken = 0L
     private var localEpoch: CompanionLocalData.Epoch? = null
     private var localVisibility: Job? = null
     fun visibleLocalResult(): IntelligenceExchange? = state.value.localResult?.takeIf {
@@ -115,11 +116,20 @@ internal class CompanionChat(
         val epoch = data.epoch()
         localEpoch = epoch
         state.value = state.value.copy(busy = true, localResult = null, localPermissionRevision = revision)
+        val memoryId = state.value.memoryId
         localOperation = scope.launch {
             try {
-                val answer = withContext(Dispatchers.IO) { data.answer(intent) }
+                val (answer, refreshSaved) = withContext(Dispatchers.IO) {
+                    val saved = memoryId == null || runCatching {
+                        check(active() && localToken == token && data.revision() == revision)
+                        memory.saveLocalRefresh(memoryId, intent)
+                    }.isSuccess
+                    data.answer(intent) to saved
+                }
                 if (active() && localToken == token && data.revision() == revision && data.epoch() == epoch)
-                    state.value = state.value.copy(localResult = IntelligenceExchange(question, answer),
+                    state.value = state.value.copy(localResult = IntelligenceExchange(question,
+                        answer + if (refreshSaved) "" else "\nI couldn't remember this query type for restart."),
+
                         localPrimaryIntent = intent.takeIf { data.primaryScopes(it).any(data::enabled) })
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
@@ -214,15 +224,20 @@ internal class CompanionChat(
             state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
         }
         checkConnection(authenticate = false)
-        memoryWork { memory.load() }
+        memoryWork(restoreRefresh = true) { memory.load() }
     }
     fun enableMemory() {
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
-        // Consent starts a new durable thread; previous unsaved text is not silently copied.
+        // Consent starts a new durable thread; previous unsaved text or local
+        // follow-up target is not silently copied.
+        previousLocalIntent = null
+        cancelLocal()
         memoryWork { memory.enable() }
     }
     fun disableMemory() {
         if (!active() || state.value.memorySaving || state.value.busy || state.value.review != null) return
+        previousLocalIntent = null
+        cancelLocal()
         memoryWork(clear = true) { memory.disable(); null }
     }
     fun newChat() {
@@ -233,15 +248,22 @@ internal class CompanionChat(
         if (id == null) state.value = state.value.copy(exchanges = emptyList(), reminder = null)
         else memoryWork(clear = true) { memory.newChat(id) }
     }
-    private fun memoryWork(clear: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
+    private fun memoryWork(clear: Boolean = false, restoreRefresh: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
         state.value = state.value.copy(memorySaving = true, memoryError = false)
         memoryOperation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val result = withContext(Dispatchers.IO) { work() }
-                if (active()) state.value = state.value.copy(
-                    memoryReady = true, memoryId = result?.id,
-                    exchanges = result?.exchanges ?: if (clear) emptyList() else state.value.exchanges,
-                    reminder = if (clear) null else state.value.reminder)
+                val (result, rememberedIntent) = withContext(Dispatchers.IO) {
+                    val transcript = work()
+                    transcript to if (restoreRefresh && transcript != null)
+                        memory.loadLocalRefresh(transcript.id) else null
+                }
+                if (active()) {
+                    if (restoreRefresh) previousLocalIntent = rememberedIntent
+                    state.value = state.value.copy(
+                        memoryReady = true, memoryId = result?.id,
+                        exchanges = result?.exchanges ?: if (clear) emptyList() else state.value.exchanges,
+                        reminder = if (clear) null else state.value.reminder)
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 if (active()) state.value = state.value.copy(memoryReady = true, memoryError = true, memoryId = null)
@@ -281,7 +303,36 @@ internal class CompanionChat(
             state.value = state.value.copy(localResult = IntelligenceExchange(text, "Tell me which local information to check first. No cloud request was sent."))
             return
         }
+        // A non-local question supersedes the refresh target. Retire the exact
+        // remembered marker before entering the ordinary command/review path.
+        val rememberedThread = state.value.memoryId
+        if (previousLocalIntent != null && rememberedThread != null) {
+            state.value = state.value.copy(memorySaving = true)
+            memoryOperation = scope.launch {
+                val retired = try {
+                    withContext(Dispatchers.IO) { memory.saveLocalRefresh(rememberedThread, null) }
+                    true
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+                finally {
+                    if (active()) state.value = state.value.copy(memorySaving = false)
+                }
+                if (active()) {
+                    if (retired) {
+                        previousLocalIntent = null
+                        sendNonLocal(text)
+                    } else state.value = state.value.copy(localResult = IntelligenceExchange(text,
+                        "Could not retire the encrypted local refresh target. Nothing was sent. Try again."))
+                }
+            }
+            return
+        }
         previousLocalIntent = null
+        sendNonLocal(text)
+    }
+
+    private fun sendNonLocal(text: String) {
+        if (!active()) return
         val reminder = CompanionReminderDraft.fromOwnerText(text)
         if (reminder != null) {
             append(IntelligenceExchange(text, "I can remind you to ${reminder.title}. Review the date and time below before confirming."))
@@ -404,6 +455,7 @@ internal class CompanionChat(
     }
     private fun append(exchange: IntelligenceExchange) {
         if (!active()) return
+        previousLocalIntent = null
         state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
         val id = state.value.memoryId ?: return
         memoryWork { memory.append(id, exchange) }

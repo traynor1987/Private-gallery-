@@ -26,10 +26,15 @@ public final class CompanionIncomingSignalPolicyTest {
         var marker=s.candidate(lease,102,true);
         require(marker!=null);
         require(!marker.toString().contains("synthetic"));
-        require(!s.offer(s.capture(103,true),"second",104,true,true,true));
-        require(s.candidate(lease,104,true)==marker);
+        require(s.offer(s.capture(103,true),"second",104,true,true,true));
+        require(s.candidate(lease,104,true)==marker); // Queuing never replaces the first marker.
         require(s.consume(lease,marker,105,true,true));
         require(!s.consume(lease,marker,106,true,true));
+        var second = s.candidate(lease,106,true);
+        require(second != null && second != marker);
+        require(s.displayed(lease,106,true)==null); // A queued candidate is not yet actionable.
+        require(s.presented(lease,second,106,true));
+        require(s.consume(lease,second,106,true,true));
         require(s.candidate(lease,106,true)==null);
         require(!s.offer(capture,"synthetic",107,true,true,true));
     }
@@ -105,6 +110,55 @@ public final class CompanionIncomingSignalPolicyTest {
         require(s.displayed(lease,next,false)==null);
         require(!s.current(lease));
     }
+    @org.junit.Test public void multipleDurableCapturesRemainBoundedAndNeverExtendFreshness() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var capture = s.capture(100,true);
+        var ids = new java.util.ArrayList<String>();
+        for (int i=0;i<40;i++) ids.add("fixture-"+i);
+        ids.add(0,"fixture-0");
+        require(s.offerAll(capture,ids,101,true,true,true));
+        var queued = s.candidates(lease,102,true);
+        require(queued.size()==CompanionIncomingSignalPolicy.MAX_CANDIDATES);
+        require(!s.offer(capture,"reuse",103,true,true,true));
+        require(!s.offer(s.capture(103,true),"fixture-0",104,true,true,true));
+        require(!s.offer(s.capture(103,true),"overflow",104,true,true,true));
+        // None of the queue survives its original receipt deadline, not even items verified later.
+        require(s.candidates(lease,100+CompanionIncomingSignalPolicy.TTL_MS,true).isEmpty());
+    }
+
+    @org.junit.Test public void verifiedLaterConcernCanBypassPendingButNeverAnActionableCard() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        require(s.offerAll(s.capture(1,true),java.util.List.of("pending","warning","benign"),2,true,true,true));
+        var list = s.candidates(lease,3,true);
+        var pending = list.get(0); var warning = list.get(1); var benign = list.get(2);
+        require(s.retireQuiet(lease,benign,4,true));
+        require(s.selectUnpresented(lease,warning,5,true));
+        require(s.displayed(lease,5,true)==null);
+        require(s.presented(lease,warning,6,true));
+        require(!s.selectUnpresented(lease,pending,7,true));
+        require(s.displayed(lease,7,true)==warning);
+        require(!s.consume(lease,pending,8,true,true)); // Stale/different actions fail.
+        require(s.consume(lease,warning,9,true,true));
+        require(s.candidate(lease,10,true)==pending);
+        require(s.displayed(lease,10,true)==null);
+        require(s.candidates(lease,11,false).isEmpty());
+        require(!s.current(lease));
+    }
+    @org.junit.Test public void benignOrExcludedSourceLossDoesNotStrandSecondMarker() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        require(s.offerAll(s.capture(1,true),java.util.List.of("first","second"),2,true,true,true));
+        var first = s.candidate(lease,3,true);
+        require(s.retireQuiet(lease,first,4,true));
+        var second = s.candidate(lease,5,true);
+        require(second != null && second != first);
+        require(s.displayed(lease,5,true)==null);
+        require(!s.verifyQueued(lease,first,6,true,true));
+        require(!s.verifyQueued(lease,second,7,true,false));
+        require(s.candidate(lease,8,true)==null);
+    }
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
@@ -114,5 +168,8 @@ public final class CompanionIncomingSignalPolicyTest {
         t.expirySourceRevocationAndProtectionRetireMarker();
         t.statusMustBeConfirmedBeforeConcernOrPreview();
         t.outageIsExactAndCannotReviveAnOldMarker();
+        t.multipleDurableCapturesRemainBoundedAndNeverExtendFreshness();
+        t.verifiedLaterConcernCanBypassPendingButNeverAnActionableCard();
+        t.benignOrExcludedSourceLossDoesNotStrandSecondMarker();
     }
 }
