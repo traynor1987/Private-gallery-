@@ -299,11 +299,11 @@ class CompanionOutsideService : Service() {
         if(!CompanionIncomingSignal.current(signalLease))
             signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
         val incoming=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
-        // Only an assessed caution/harmful result changes the collapsed bubble.
-        // The expanded panel may show availability and a data-free authenticated action.
+        // Verified caution/harmful results keep their severity ring. A separately
+        // verified practical suggestion can also show a data-free helpful marker.
         if(!signalSurfaceAllowed())return
-        val reminder=chatPanel!=null&&incoming==CompanionIncomingAnalysis.LOWER&&
-            CompanionIncomingSignal.reminderAvailable(this,signalLease,::signalSurfaceAllowed)
+        val reminder=incoming.practicalReady(incoming==CompanionIncomingAnalysis.LOWER&&
+            CompanionIncomingSignal.reminderAvailable(this,signalLease,::signalSurfaceAllowed))
         if(!signalSurfaceAllowed())return
         signalReminderAvailable=reminder
         signalCard?.visibility=if((incoming.visible()&&incoming!=CompanionIncomingAnalysis.LOWER)||reminder) View.VISIBLE else View.GONE
@@ -323,11 +323,11 @@ class CompanionOutsideService : Service() {
             })
         }
         signalSanctuaryButton?.visibility=if(incoming.warning)View.VISIBLE else View.GONE
-        orbDrawable?.attention(incoming)
+        orbDrawable?.attention(incoming,reminder)
         orbButton?.contentDescription=when(incoming){
             CompanionIncomingAnalysis.HARMFUL -> "Nova Companion · Potentially harmful message. Open to review"
             CompanionIncomingAnalysis.CAUTION -> "Nova Companion · Potentially upsetting message. Open to review"
-            else -> "Open or move Nova Companion"
+            else -> if(reminder)"Open or move Nova Companion · Possible reminder" else "Open or move Nova Companion"
         }
     }
 

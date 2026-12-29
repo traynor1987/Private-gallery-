@@ -12,6 +12,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.traynor.privategallery.core.brain.*
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
+import uk.co.traynor.privategallery.core.companion.CompanionWarningReviewPolicy
+import uk.co.traynor.privategallery.core.sanctuary.*
+import uk.co.traynor.privategallery.launcher.ConversationEvidenceKind
+import uk.co.traynor.privategallery.launcher.concern
 
 /** Synthetic encrypted archive and ledger; no configured provider, account or real requests.
  * The private codec is accessed only by instrumentation (no runtime bypass or plaintext fixture).
@@ -154,4 +159,112 @@ class GuardianDurableAnalysis111Test {
             assertEquals(reply.intents, persisted.intents)
             assertEquals(reply.lesson, persisted.lesson)
         }
+
+    /** File-backed Android controller acceptance, not a claim of live Primary authentication.
+     * The disposable archive uses the real encrypted capture/result/receipt codecs. The
+     * isolated SanctuaryStore makes no global DND, listener, credential or provider changes.
+     * The production handoff is explicitly tested to fail closed without its owner grant. */
+    @Test fun verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation() =
+        withIsolatedArchive { ctx, root ->
+            val now = guardianInboxClock(ctx)
+            val archive = GuardianCaptureStore(ctx)
+            val days = GuardianCapture.retention(ctx)
+            assertTrue(archive.append(GuardianCaptureEvent(0L, "shortcut:synthetic-warning",
+                now.wall, listOf(GuardianCaptureEntry(now.wall, "synthetic-untrusted", "Synthetic review case")),
+                captureAccount = "MAIN_WHATSAPP"), days, now.wall, assess = false, clock = now).allDurable)
+            val row = archive.whatsUpRows(days, now).single()
+            val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selected", "connected")
+            val scope = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+                choice.provider, "selected", "connected", setOf("ordinary-conversation"), includeUnflaggedLowContext = true)
+            val receipt = AutomaticMessageReceipt(scope.id, setOf(row.id) + listOfNotNull(row.whatsUpRepost),
+                UUID.randomUUID().toString(), 350L).copy(completed = true)
+            val ledger = AutomaticMessageAnalysisLedger(scope, listOf(receipt))
+            writeLedger(ctx, encode(ledgerStore(ctx), ledger, now.wall))
+            val lesson = CloudLesson("UPSETTING", listOf("INSULT"), "LOW", "Synthetic warning assessment", 0L)
+            @Suppress("UNCHECKED_CAST")
+            val stored = archive.callStore("read") as List<JSONObject>
+            stored.single().put("messageAnalysisV1", JSONObject().put("scopeId", scope.id)
+                .put("requestId", receipt.requestId).put("provider", choice.provider.name)
+                .put("selectionRevision", choice.selectionRevision).put("connectionRevision", choice.connectionRevision)
+                .put("at", now.wall).put("ownerHistoryProtected", false).put("lesson", lesson.json())
+                .put("intents", JSONArray()))
+            val allowed: () -> Boolean = { true }
+            assertEquals(true, archive.callStore("writeAdaptiveGuarded", stored, allowed))
+            val reopened = GuardianCaptureStore(ctx)
+            @Suppress("UNCHECKED_CAST")
+            val persisted = (reopened.callStore("read") as List<JSONObject>).single()
+            val verified = reopened.callStore("verifiedMessageAdvisory", row, persisted, readLedger(ctx).receipts.single(), choice)
+                as ScopedMessageAdvisory
+            assertEquals(lesson, verified.lesson)
+            assertEquals(ConversationEvidenceKind.HARMFUL, verified.concern())
+            assertEquals(emptySet<String>(), verified.intents)
+            assertNull(reopened.callStore("verifiedMessageAdvisory", row, persisted,
+                receipt.copy(requestId = UUID.randomUUID().toString()), choice))
+            assertNull(reopened.callStore("verifiedMessageAdvisory", row, persisted,
+                receipt.copy(completed = false), choice))
+            assertFalse(root.walkTopDown().filter { it.isFile && it.extension == "enc" }.any {
+                it.readBytes().decodeToString().contains("Synthetic warning assessment")
+            })
+
+            val file = File(root, "synthetic-cooldown.json")
+            var time = SanctuaryTime(now.wall, 60_000L, 1)
+            // The production file persistence is private; instrument its real constructor
+            // without widening runtime API or binding a synthetic context to the singleton.
+            fun openCooldown(): SanctuaryStore {
+                val ctor = Class.forName("uk.co.traynor.privategallery.core.sanctuary.FileSanctuaryPersistence")
+                    .getDeclaredConstructor(File::class.java).apply { isAccessible = true }
+                return SanctuaryStore(ctor.newInstance(file) as SanctuaryPersistence) { time }
+            }
+            val cooldown = openCooldown()
+            val preset = cooldown.preset(SanctuaryMode.SELF_CARE).copy(
+                enableDnd = true, enableGuardian = true, offerPinning = true)
+            assertTrue(cooldown.savePreset(SanctuaryMode.SELF_CARE, preset))
+            val shown = cooldown.guardianSanctuaryReview()
+            // The actual entry point must reject revoked authentication without mutating
+            // the global store, even when an exact encrypted assessment exists.
+            assertFalse(reopened.startCompanionReviewedCooldown(row.id, days, shown, 5) { false })
+            assertFalse(reopened.startCompanionReviewedCooldown(row.id, days, shown, 15) { false })
+            var ownerConfirmed = false
+            var feedback: NovaInsightFeedback? = null
+            fun warningStillApproved() = ownerConfirmed && CompanionWarningReviewPolicy.attention(
+                CompanionIncomingAnalysis.HARMFUL, feedback).warning
+            assertFalse(cooldown.startCompanionCooldownReviewed(shown, 5, ::warningStillApproved))
+            ownerConfirmed = true
+            assertFalse(cooldown.startCompanionCooldownReviewed(shown, 60, ::warningStillApproved))
+            feedback = NovaInsightFeedback.FRIENDLY_BANTER
+            assertFalse(cooldown.startCompanionCooldownReviewed(shown, 5, ::warningStillApproved))
+            feedback = NovaInsightFeedback.INCORRECT
+            assertFalse(cooldown.startCompanionCooldownReviewed(shown, 15, ::warningStillApproved))
+            feedback = null
+            assertTrue(cooldown.savePreset(SanctuaryMode.SELF_CARE, preset.copy(minutes = preset.minutes + 1)))
+            assertFalse(cooldown.startCompanionCooldownReviewed(shown, 5, ::warningStillApproved))
+            val updated = cooldown.guardianSanctuaryReview()
+            assertTrue(cooldown.startCompanionCooldownReviewed(updated, 5, ::warningStillApproved))
+            val active = checkNotNull(cooldown.current.value)
+            assertEquals(5 * 60_000L, active.expiresAt - active.startedAt)
+            assertEquals(updated.preset.androidApps, active.androidApps)
+            assertEquals(updated.preset.novaApps, active.novaApps)
+            assertFalse(active.enableDnd)
+            assertFalse(active.enableGuardian)
+            assertFalse(active.offerPinning)
+            assertNull(active.adaptiveReason)
+            assertEquals(active, openCooldown().refresh())
+            assertFalse(cooldown.startCompanionCooldownReviewed(updated, 15, ::warningStillApproved))
+            time = time.copy(wall = time.wall + 5 * 60_000L, elapsed = time.elapsed + 5 * 60_000L)
+            assertNull(cooldown.refresh())
+            assertEquals(SanctuaryOutcome.EXPIRED, cooldown.history().last().outcome)
+            ownerConfirmed = false
+            assertFalse(cooldown.startCompanionCooldownReviewed(updated, 15, ::warningStillApproved))
+            ownerConfirmed = true
+            assertTrue(cooldown.startCompanionCooldownReviewed(updated, 15, ::warningStillApproved))
+            val longer = checkNotNull(cooldown.refresh())
+            assertEquals(15 * 60_000L, longer.expiresAt - longer.startedAt)
+            assertFalse(longer.enableDnd)
+            assertFalse(cooldown.end("wrong", longer.id))
+            assertTrue(cooldown.end(SanctuaryStore.END_PHRASE, longer.id))
+            assertNull(openCooldown().refresh())
+            assertEquals(ledger, readLedger(ctx))
+            assertEquals(lesson, verified.lesson)
+        }
 }
+

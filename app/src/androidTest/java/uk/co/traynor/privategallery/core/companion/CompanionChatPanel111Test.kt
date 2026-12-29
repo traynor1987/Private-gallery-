@@ -95,6 +95,28 @@ class CompanionChatPanel111Test {
             }
         }
     }
+    @Test fun practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity() {
+        val orb = CompanionOverlayOrb().apply { setBounds(0, 0, 100, 100) }
+        fun markerPixel(status: CompanionIncomingAnalysis, exactPractical: Boolean): Int {
+            orb.attention(status, exactPractical)
+            val bitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+            return try {
+                orb.draw(android.graphics.Canvas(bitmap))
+                bitmap.getPixel(84, 16) // Center of the generic practical marker.
+            } finally { bitmap.recycle() }
+        }
+        val helpful = android.graphics.Color.rgb(114, 224, 204)
+        val lower = markerPixel(CompanionIncomingAnalysis.LOWER, false)
+        assertNotEquals(helpful, lower)
+        assertEquals(helpful, markerPixel(CompanionIncomingAnalysis.LOWER, true))
+        assertEquals(lower, markerPixel(CompanionIncomingAnalysis.LOWER, false))
+        assertEquals(markerPixel(CompanionIncomingAnalysis.CAUTION, false),
+            markerPixel(CompanionIncomingAnalysis.CAUTION, true))
+        assertEquals(markerPixel(CompanionIncomingAnalysis.HARMFUL, false),
+            markerPixel(CompanionIncomingAnalysis.HARMFUL, true))
+        assertNotEquals(helpful, markerPixel(CompanionIncomingAnalysis.NONE, false))
+    }
+
     @Test fun compactMenuKeepsDedicatedSectionsAndPinnedComposer() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val base = instrumentation.targetContext

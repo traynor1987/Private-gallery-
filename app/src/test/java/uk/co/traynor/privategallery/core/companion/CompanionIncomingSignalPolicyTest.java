@@ -175,6 +175,30 @@ public final class CompanionIncomingSignalPolicyTest {
         require(warning.claim(denied, 111L, true) == null);
     }
 
+    @org.junit.Test public void practicalMarkerRequiresVerifiedLowerConcernAndDoesNotReplay() {
+        for (var status : CompanionIncomingAnalysis.values()) {
+            // A plain greeting (LOWER but no useful suggestion), pending, excluded,
+            // unavailable and warnings all keep their original attention semantics.
+            require(!status.practicalReady(false));
+            require(status.practicalReady(true) == (status == CompanionIncomingAnalysis.LOWER));
+        }
+        require(!CompanionIncomingAnalysis.LOWER.warning);
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var capture = s.capture(10,true);
+        require(s.offer(capture,"practical-fixture",11,true,true,true));
+        require(!s.offer(s.capture(11,true),"practical-fixture",12,true,true,true));
+        var exact = s.candidate(lease,12,true);
+        require(s.displayed(lease,12,true)==null);
+        require(s.presented(lease,exact,13,true));
+        require(CompanionIncomingAnalysis.LOWER.practicalReady(s.displayed(lease,13,true)==exact));
+        s.revoke();
+        require(!CompanionIncomingAnalysis.LOWER.practicalReady(s.displayed(lease,14,true)==exact));
+        var next=s.open(true);
+        require(!s.offer(capture,"practical-fixture",15,true,true,true));
+        require(s.displayed(next,15,true)==null);
+    }
+
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
@@ -188,5 +212,6 @@ public final class CompanionIncomingSignalPolicyTest {
         t.verifiedLaterConcernCanBypassPendingButNeverAnActionableCard();
         t.benignOrExcludedSourceLossDoesNotStrandSecondMarker();
         t.warningReviewTicketCannotBeUsedAsOrdinaryReviewAndIsOneUse();
+        t.practicalMarkerRequiresVerifiedLowerConcernAndDoesNotReplay();
     }
 }

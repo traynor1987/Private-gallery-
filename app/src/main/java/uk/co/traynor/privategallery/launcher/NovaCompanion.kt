@@ -99,7 +99,8 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
-private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: CompanionIncomingAnalysis = CompanionIncomingAnalysis.NONE) {
+private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: CompanionIncomingAnalysis = CompanionIncomingAnalysis.NONE,
+    practicalReady: Boolean = false) {
     Canvas(modifier.testTag("nova-companion-character")) {
         val r = size.minDimension / 2f
         val dark = Color(0xFF102642)
@@ -121,6 +122,12 @@ private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: Com
             size = Size(r * .50f, r * .26f), style = Stroke(r * .045f, cap = StrokeCap.Round))
         drawCircle(light.copy(alpha = .75f), radius = r * .065f,
             center = Offset(center.x - r * .48f, center.y - r * .57f))
+        // A small teal marker indicates a private practical suggestion, not severity.
+        if (attention.practicalReady(practicalReady)) {
+            val badge = Offset(center.x + r * .69f, center.y - r * .69f)
+            drawCircle(dark, r * .23f, badge)
+            drawCircle(Color(0xFF72E0CC), r * .16f, badge)
+        }
     }
 }
 
@@ -272,9 +279,12 @@ internal fun NovaCompanion(
                     reminderAvailable = false
                 } else {
                     if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
-                    signal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
-                    val nextReminder = expanded && signal == CompanionIncomingAnalysis.LOWER &&
+                    val nextSignal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
+                    val nextReminder = nextSignal == CompanionIncomingAnalysis.LOWER &&
                         CompanionIncomingSignal.reminderAvailable(context, lease, ::visibleSignalSurface)
+                    // Both collapsed and expanded hosts may show the same data-free marker.
+                    // Publish only after the exact practical suggestion has been revalidated.
+                    signal = nextSignal
                     reminderAvailable = nextReminder
                 }
                 delay(500)
@@ -285,7 +295,7 @@ internal fun NovaCompanion(
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
     val signalShown = incoming.visible() && incoming != CompanionIncomingAnalysis.LOWER
-    val showReminder = incoming == CompanionIncomingAnalysis.LOWER && reminderAvailable
+    val showReminder = incoming.practicalReady(reminderAvailable)
     val signalWarning = incoming.warning
     fun reviewSignal(practical: Boolean = false) {
         val expected = lease
@@ -340,7 +350,7 @@ internal fun NovaCompanion(
                 tonalElevation = 4.dp, shadowElevation = 12.dp) {
                 Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(40.dp), attention = incoming)
+                        NovaCompanionCharacter(Modifier.size(40.dp), attention = incoming, practicalReady = showReminder)
                         Spacer(Modifier.size(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
@@ -491,7 +501,7 @@ internal fun NovaCompanion(
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
-                    contentDescription = if (expanded) "Close Nova Companion" else if (incoming == CompanionIncomingAnalysis.HARMFUL) "Open Nova Companion, potentially harmful message" else if (signalWarning) "Open Nova Companion, caution" else "Open Nova Companion"
+                    contentDescription = if (expanded) "Close Nova Companion" else if (incoming == CompanionIncomingAnalysis.HARMFUL) "Open Nova Companion, potentially harmful message" else if (signalWarning) "Open Nova Companion, caution" else if (showReminder) "Open Nova Companion, possible reminder" else "Open Nova Companion"
                     if (onMoveSide != null) customActions = listOf(
                         CustomAccessibilityAction("Move Companion to other side") {
                             val move = latestMoveSide
@@ -504,7 +514,7 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming)
+            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming, practicalReady = showReminder)
         }
     }
 }
