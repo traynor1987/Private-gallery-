@@ -117,7 +117,11 @@ class CompanionChatPanel111Test {
                     mayAct = { true }, closeAfterTransfer = {}, menuActions = listOf("Pause floating" to { pauseCalls++; Unit }))
                 checkNotNull(panel).restore(emptyList())
             }
-            withTimeout(10_000L) { chat.current.first { it.memoryReady && !it.memorySaving } }
+            // Memory restore and the local-only startup connection read finish independently.
+            // Wait for both before asserting the manual connection action is available.
+            withTimeout(10_000L) {
+                chat.current.first { it.memoryReady && !it.memorySaving && !it.checkingConnection }
+            }
             withContext(Dispatchers.Main.immediate) {
                 fun children(view: View): List<View> = listOf(view) +
                     if (view is ViewGroup) (0 until view.childCount).flatMap { children(view.getChildAt(it)) } else emptyList()
@@ -137,6 +141,12 @@ class CompanionChatPanel111Test {
                 clickText("‹  Companion options")
                 clickDescription("AI & memory")
                 assertTrue(textExists("Check connection"))
+                assertTrue(nodes().filterIsInstance<Button>().single {
+                    it.text.toString() == "Check connection"
+                }.isEnabled)
+                // Startup only reads configuration, so do not fire an authenticated network check.
+                assertTrue(textExists(chat.current.value.connectionStatus))
+                assertFalse(chat.current.value.checkingConnection)
                 assertTrue(textExists("Revoke cloud consent"))
                 assertFalse(textExists("Pause floating"))
                 clickText("‹  Companion options")

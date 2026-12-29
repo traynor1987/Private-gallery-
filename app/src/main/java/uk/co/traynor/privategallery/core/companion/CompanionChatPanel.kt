@@ -192,10 +192,11 @@ internal class CompanionChatPanel(
             setPadding(dp(8), dp(5), dp(8), dp(5))
         })
     }
-    private fun button(value: String, into: LinearLayout = output, primary: Boolean = false, act: () -> Unit) {
+    private fun button(value: String, into: LinearLayout = output, primary: Boolean = false,
+                       enabled: Boolean = true, act: () -> Unit) {
         into.addView(control(value, primary = primary) {
-            if (authorised()) act()
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (enabled && authorised()) act()
+        }.apply { isEnabled = enabled }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { setMargins(dp(4), dp(3), dp(4), dp(3)) })
     }
     private fun grouped(): LinearLayout = LinearLayout(context).apply {
@@ -394,8 +395,12 @@ internal class CompanionChatPanel(
             CompanionMenuSection.AI_MEMORY -> {
                 text(chat.providerTitle(), options, bold = true)
                 text(state.connectionStatus, options, muted)
-                if (!state.checkingConnection && !state.busy && state.review == null)
-                    button("Check connection", options) { chat.checkConnection() }
+                // Keep the dedicated connection control in place while the independent
+                // initial configuration read is finishing. It must not start another check.
+                button("Check connection", options,
+                    enabled = !state.checkingConnection && !state.busy && state.review == null) {
+                    chat.checkConnection()
+                }
                 text("Cloud chat consent · separate from automatic and historical message analysis", options, teal, bold = true)
                 text(state.cloudConsentStatus?.label ?: "Consent status unavailable", options, muted)
                 state.cloudConsentNotice?.let { text(it, options, muted) }
