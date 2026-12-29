@@ -79,6 +79,14 @@ def verify_artifact_metadata(api, run, identity, name, digest, size, *, catalog=
     return meta
 
 
+def confirm_job_record(api, row):
+    live = api.get(f"actions/jobs/{row['id']}")
+    require(all(live.get(k) == row.get(k) for k in ("id", "name", "run_id", "run_attempt",
+            "head_sha", "head_branch", "status", "conclusion", "steps")),
+            "Independent job record differs from exact attempt inventory")
+    return live
+
+
 def preparation(api):
     require_complete_pinset()
     run = verified_run(api, PREP_RUN, PREP_WORKFLOW_ID, PREP_WORKFLOW, PREP_SOURCE, PREP_TREE, PREP_BRANCH, "push")
@@ -100,6 +108,12 @@ def preparation(api):
         "Compile baseline ABI instrumentation without production credentials", FIXTURE_UPLOAD,
         "Clean disposable unsigned worktrees"})
     require(app["id"] == APP_JOB and fixture["id"] == FIXTURE_JOB, "Wrong preparation jobs")
+    app, fixture = confirm_job_record(api,app), confirm_job_record(api,fixture)
+    app_catalog = paged_items(api,f"actions/runs/{PREP_RUN}/artifacts","artifacts")
+    fixture_catalog = paged_items(api,f"actions/runs/{FIXTURE_RUN}/artifacts","artifacts")
+    require({(x["id"],x["name"]) for x in app_catalog} == {(APP_ARTIFACT,APP_NAME),(TEXT_ARTIFACT,TEXT_NAME)}
+            and {(x["id"],x["name"]) for x in fixture_catalog} == {(FIXTURE_ARTIFACT,FIXTURE_NAME)},
+            "Unexpected extra or missing preparation artifacts")
     for source, tree in ((PREP_SOURCE, PREP_TREE), (FIXTURE_SOURCE, FIXTURE_TREE)):
         wrapper = api.get(f"git/commits/{source}")
         require(wrapper["sha"] == source and wrapper["tree"]["sha"] == tree
@@ -108,12 +122,22 @@ def preparation(api):
           (run, APP_ARTIFACT, APP_NAME, APP_ARCHIVE, APP_ARCHIVE_SIZE),
           (run, TEXT_ARTIFACT, TEXT_NAME, TEXT_ARCHIVE, TEXT_ARCHIVE_SIZE),
           (fixture_run, FIXTURE_ARTIFACT, FIXTURE_NAME, FIXTURE_ARCHIVE, FIXTURE_ARCHIVE_SIZE)):
-        verify_artifact_metadata(api, evidence_run, identity, name, digest, size)
+        verify_artifact_metadata(api, evidence_run, identity, name, digest, size,
+                                 catalog=app_catalog if evidence_run["id"]==PREP_RUN else fixture_catalog)
     return run, app, fixture_run, fixture
 
 def verify_app_receipt(raw, producer):
     record = parse(same_digest(raw, APP_RECEIPT, "unsigned package receipt"))
-    same_digest(producer, PRODUCER_RECEIPT, "approved producer receipt")
+    pv = parse(same_digest(producer, PRODUCER_RECEIPT, "approved producer receipt"))
+    require(pv == {"artifact_id":18151696824,
+                   "artifact_sha256":"526161c3d1a198dd4014ffa9e6e1c6ca9a7e8ee9f31acc5f6c482e6ee65618e3",
+                   "bundle_sha256":"9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055",
+                   "entries":34, "job_id":162488021103, "metadata_id":18150049514,
+                   "metadata_sha256":"ede32969499b28334f39a69380e0bf4db975e679d2bb012ee2ead99b4250642c",
+                   "run":52520375183, "scope":"REUSED_EXACT_ADMITTED_INPUTS_ONLY",
+                   "source":"cc1560b8ff46787f8f60632f7d9f688c79d1099b",
+                   "wrapper":"5c570b345070c69573f816d20df43357731c2229"},
+            "Approved model/runtime producer identity differs")
     identity = record["identity"]
     require(record["product_commit"] == CANDIDATE and record["derivative_commit"] == DERIVATIVE
             and record["status"] == "unsigned-candidate-verified-retained-runner-local-only" and record["apk_retained"] is True
@@ -268,6 +292,7 @@ def authenticate_mixed_evidence(api):
             "Formal mixed-evidence wrapper is not the exact recovery overlay")
     job = latest_job(api, run, MIXED_JOB_NAME, MIXED_STEPS)
     require(job["id"] == MIXED_JOB and job["run_attempt"] == 1, "Wrong formal evidence job")
+    job = confirm_job_record(api,job)
     catalog = paged_items(api, f"actions/runs/{MIXED_RUN}/artifacts", "artifacts")
     verify_artifact_metadata(api, run, MIXED_ARTIFACT, MIXED_NAME, MIXED_ARCHIVE,
                              MIXED_ARCHIVE_SIZE, catalog=catalog)
@@ -281,6 +306,10 @@ def authenticate_mixed_evidence(api):
     diagnostic = origin_run(api, DIAGNOSTIC_RUN, DIAGNOSTIC_WORKFLOW_ID, DIAGNOSTIC_WORKFLOW, DIAGNOSTIC_SOURCE,
                             DIAGNOSTIC_TREE, DIAGNOSTIC_BRANCH, 1, "success")
     sources = {x["id"]: x for x in (n, recovery, diagnostic)}
+    for commit, tree, parent in ORIGIN_COMMIT_CHAIN:
+        row = api.get(f"git/commits/{commit}")
+        require(row["sha"] == commit and row["tree"]["sha"] == tree
+                and [p["sha"] for p in row["parents"]] == [parent], "Mixed origin Git lineage changed")
     for rid, attempt, conclusion in ((NORMAL_RUN,1,"failure"),(NORMAL_RUN,2,"failure"),
                                       (RECOVERY_RUN,1,"success"),(DIAGNOSTIC_RUN,1,"success")):
         original_attempt(api, sources[rid], attempt, conclusion)
@@ -309,8 +338,26 @@ def authenticate_mixed_evidence(api):
         rid, aid = witness["run_id"], witness["artifact_id"]
         origin = sources[rid]
         name, job_name = names[aid]
-        originjob = origin_job(api,origin,witness["attempt"],witness["job_id"],job_name,"success",
-                             {witness["upload_step"]:"success"})
+        mandatory = {witness["upload_step"]:"success"}
+        if aid == r["normal"]["input_artifact"]["id"]:
+            required = ("Verify the exact Build 112 protected scope","Run host security gates",
+                        "Verify retained exact Build 112 case and fixture inventory")
+        elif aid == r["normal"]["recipient"]["id"]:
+            required = ("Verify shared security inputs","Verify focused recipient execution")
+        elif rid == NORMAL_RUN:
+            required = ("Verify shared security inputs","Run Android security shard",
+                        "Remove disposable security fixtures","Verify shard results")
+        elif rid == DIAGNOSTIC_RUN:
+            required = ("Bind exact development source (not release certification)",
+                        "Require exact synthetic Android test inventory","Clean runner-local package and debug signer")
+        else:
+            required = ("Authenticate original seven, original inputs and exact correction",
+                        "Prepare the exact Android 17 toolchain","Reuse exact approved producer artifact only",
+                        "Compile corrected normal debug test pair and verify exact package payload",
+                        "Run exact recovered Android security shard 8","Remove disposable security fixtures",
+                        "Verify exact recovered shard 8 results","Dispose of runner-local debug signer and private inputs")
+        mandatory.update({x:"success" for x in required})
+        originjob = origin_job(api,origin,witness["attempt"],witness["job_id"],job_name,"success",mandatory)
         verify_artifact_metadata(api,origin,aid,name,witness["archive_sha256"],witness["size_bytes"],catalog=catalogs[rid])
         pin = ArtifactPin(rid,witness["attempt"],witness["job_id"],aid,witness["archive_sha256"])
         log = api.download(f"actions/jobs/{originjob['id']}/logs",limit=64<<20).decode("utf-8")
