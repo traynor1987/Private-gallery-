@@ -1095,10 +1095,11 @@ private fun LauncherVisualPageThumbnail(
                 }
             }
         }
+        val previewWidth = maxWidth
         if (footer > 0.dp) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footer)
             .background(Color.White.copy(alpha = .09f), RoundedCornerShape(6.dp)).padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            val iconSize = minOf(maxWidth / dock.size, footer) * .7f
+            val iconSize = minOf(previewWidth / dock.size, footer) * .7f
             dock.forEach { item -> miniature(item, Modifier.size(iconSize)) }
         }
     }

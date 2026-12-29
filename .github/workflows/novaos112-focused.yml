@@ -1,4 +1,5 @@
 name: NovaOS 112 offline focused Android acceptance
+# Checkpoint 6 compiler receiver-scope correction; retain exact 132-case inventory.
 on:
   push:
     branches: [development/novaos112]

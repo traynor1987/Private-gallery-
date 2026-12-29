@@ -14,3 +14,5 @@ Checkpoint changes:
 - Focused Android inventory grows to 132, retaining all 120 preceding cases. Additional JVM policy coverage. Source not yet verified.
 
 Remaining: physical Fold and actual incoming third-party/automatic analysis behaviour; authenticated warning cooldown full Android handoff; actual native widget; future cloud use of owner feedback needs separate material-scope consent; automatic protected-session extensions remain unavailable under existing gate; independent admission, eight shards and protected upgrade on exact final source. No paid AI, production signing, merge, publishing or deployed changes. Draft retains prior test-only version until freeze.
+
+Compiler run 52493685412 rejected `maxWidth` accessed implicitly inside a nested Row receiver. Capture the parent BoxWithConstraints width before entering Row. Re-run unchanged focused inventory on corrected source.
