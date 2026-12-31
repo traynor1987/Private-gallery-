@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.companion
 
 import android.content.Context
+import android.net.ConnectivityManager
 import java.util.Locale
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -380,7 +381,7 @@ internal class CompanionChat(
             setOf("hello", "hi", "hey", "hey nova", "hello nova", "hi nova", "good morning", "good afternoon", "good evening")
         if (!greeting) when (val command = intelligenceCommand(text, LocalDate.now())) {
             IntelligenceCommand.Help -> {
-                append(IntelligenceExchange(text, "Hi! Ask me a question, paste a message for an explanation, or say “Remind me to call the garage”. I never read the app underneath."))
+                append(IntelligenceExchange(text, "Ask me about your permitted messages, reminders, tasks and calendar, or say “Remind me to call the garage”. I never read the app underneath."))
                 return
             }
             IntelligenceCommand.Clock -> {
@@ -392,7 +393,8 @@ internal class CompanionChat(
                 return
             }
             is IntelligenceCommand.CreateTask -> {
-                append(IntelligenceExchange(text, "To create a task, tell me what to remind you about and when, then confirm the reminder in Primary."))
+                state.value = state.value.copy(reminder = CompanionReminderDraft(command.title, command.due, null))
+                append(IntelligenceExchange(text, "I can turn that task into a scheduled reminder. Choose the date and time, then confirm it in Primary."))
                 return
             }
             is IntelligenceCommand.Ask -> Unit
@@ -402,9 +404,13 @@ internal class CompanionChat(
             }
         }
         val choice = runCatching { providers.choice() }.getOrNull()
-        if (choice == null || choice.provider == AssistantProvider.LOCAL_ONLY) {
-            append(IntelligenceExchange(text, if (greeting) "Hi! I’m Nova. Local commands are available; no cloud connection was used."
-                else "Local-only is active or the provider is unavailable. I can identify simple reminder requests and answer the time without a network connection."))
+        // A known absence of a default network does not create a paid review.
+        // Unknown network state is not treated as proof that a provider is unavailable.
+        val disconnected = runCatching {
+            context.getSystemService(ConnectivityManager::class.java)?.let { it.activeNetwork == null } == true
+        }.getOrDefault(false)
+        if (choice == null || choice.provider == AssistantProvider.LOCAL_ONLY || disconnected) {
+            append(IntelligenceExchange(text, CompanionLocalQuery.offlineHelp(text, disconnected)))
             return
         }
         if (!choice.manualAccess.allowsReview()) {

@@ -29,6 +29,15 @@ class CompanionLocalQueryTest {
             CompanionLocalQuery.intent("refresh", CompanionLocalIntent.LATEST_MESSAGE))
         assertNull(CompanionLocalQuery.intent("Send my latest message to AI", null))
     }
+    @Test fun offlineHelpIsHonestAndGivesUsefulLocalCommands() {
+        val greeting = CompanionLocalQuery.offlineHelp("Hi Nova", true)
+        assertTrue(greeting.contains("offline"))
+        assertTrue(greeting.contains("permitted messages"))
+        val unknown = CompanionLocalQuery.offlineHelp("Explain quantum mechanics", false)
+        assertTrue(unknown.contains("local-only"))
+        assertTrue(unknown.contains("No cloud question was sent"))
+        assertTrue(unknown.contains("can't answer arbitrary AI questions"))
+    }
     @Test fun historyAndGuardianResultsNeverTreatMissingResultsAsSafety() {
         assertTrue(CompanionLocalQuery.history(null, false).contains("unavailable"))
         assertTrue(CompanionLocalQuery.history(4, false).contains("including already-read"))

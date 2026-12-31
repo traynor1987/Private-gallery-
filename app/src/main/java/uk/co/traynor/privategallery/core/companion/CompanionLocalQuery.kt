@@ -44,6 +44,16 @@ internal object CompanionLocalQuery {
         }
     }
 
+    /** A deterministic, honest offline assistant. This is not a local language model. */
+    fun offlineHelp(raw: String, disconnected: Boolean): String {
+        val text = raw.trim().lowercase(Locale.ROOT).trimEnd('?', '.', '!').trim()
+        val state = if (disconnected) "I'm offline right now." else "I'm in local-only mode."
+        val greeting = text in setOf("hi", "hello", "hey", "hey nova", "hello nova", "hi nova",
+            "good morning", "good afternoon", "good evening", "how are you")
+        return if (greeting) "Hey! $state I can still check your permitted messages, tasks and reminders, or help you set a reminder. What do you need?"
+        else "$state No cloud question was sent. Try “What does my latest message say?”, “What have I missed?”, “What's on today?”, or “Remind me to buy bread tomorrow at 10:00”. I can't answer arbitrary AI questions without a connected provider."
+    }
+
     /** Null denotes unavailable, not zero. Only aggregate safe counts leave the source. */
     fun messages(count: Int?, todayOnly: Boolean = false): String {
         val scope = if (todayOnly) " today" else ""

@@ -11,6 +11,9 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -187,6 +190,40 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         messageAnalysisUnlockReceiverRegistered = false
     }
 
+    @Volatile private var messageAnalysisNetworkCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** Edge-triggered recovery of already-deferred work. No historical scan, new
+     * scope, body read, transport or reservation happens in this callback. */
+    private fun registerMessageAnalysisNetworkRecovery() {
+        if (BuildConfig.NOVAOS_TEST_EDITION || messageAnalysisNetworkCallback != null) return
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private var validated: Network? = null
+            @Synchronized override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (messageAnalysisNetworkCallback !== this || connectedListener !== this@GuardianNotificationListener) return
+                if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    if (validated != network) {
+                        validated = network
+                        if (GuardianMessageAnalysisScheduler.mayDefer(applicationContext))
+                            GuardianMessageAnalysisScheduler.resume(applicationContext)
+                    }
+                } else if (validated == network) validated = null
+            }
+            @Synchronized override fun onLost(network: Network) {
+                if (validated == network) validated = null
+            }
+        }
+        messageAnalysisNetworkCallback = callback
+        if (runCatching { manager.registerDefaultNetworkCallback(callback) }.isFailure)
+            messageAnalysisNetworkCallback = null
+    }
+
+    private fun unregisterMessageAnalysisNetworkRecovery() {
+        val callback = messageAnalysisNetworkCallback ?: return
+        messageAnalysisNetworkCallback = null
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
+    }
+
     override fun onListenerConnected() {
         connectedListener = this
         launcherNotificationChanged()
@@ -204,6 +241,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         if (SystemClock.elapsedRealtime() >= deadline && probe != null) stopProbe()
         status.value = status.value.copy(connected = true, filter = currentInterruptionFilter)
         registerMessageAnalysisUnlockReceiver()
+        registerMessageAnalysisNetworkRecovery()
         GuardianMessageAnalysisScheduler.resume(applicationContext)
         if (GuardianCapture.isEnabled(this)) {
             GuardianCapture.refresh(this)
@@ -294,6 +332,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         unregisterMessageAnalysisUnlockReceiver()
+        unregisterMessageAnalysisNetworkRecovery()
         sanctuaryNotices?.cancel()
         runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
@@ -301,6 +340,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         unregisterMessageAnalysisUnlockReceiver()
+        unregisterMessageAnalysisNetworkRecovery()
         sanctuaryNotices?.cancel()
         runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
