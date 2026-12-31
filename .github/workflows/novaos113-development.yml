@@ -60,6 +60,12 @@ jobs:
       - name: Verify local model input inventory regressions (synthetic only)
         working-directory: scripts/photointelligence
         run: python3 -B -m unittest verify_local_model_inputs_test stage_packaged_models_test verify_packaged_models_test
+      - name: Verify original model transport fixtures (synthetic only)
+        working-directory: scripts
+        run: python3 -B -m unittest test_qualification_input_bundle
+      - name: Verify proposed eight-shard coverage continuity guard (synthetic only)
+        working-directory: docs/novaos113/certification-preparation
+        run: python3 -B -m unittest verify_coverage_test
       - name: Compile source and tests without signing
         run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 --no-daemon --console=plain
       - name: Run focused JVM regressions

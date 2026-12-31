@@ -1,5 +1,5 @@
 # Build 113 — Build 112 physical acceptance follow-up (draft)
-Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavior. Source changes are not physical acceptance; no release signing, publication or paid AI. Release candidate version remains to be assigned after development admission. SMS and Friends investigation must preserve verified package UID, exact profile, notification visibility, explicit source/contact admission and OTP filtering; do not broaden capture merely to pass an audit.
+Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavior. Source changes are not physical acceptance; no release signing, publication or paid AI. Working candidate identity 113 / 2.6.10 proposed (not freeze, release admission or publication). SMS and Friends investigation must preserve verified package UID, exact profile, notification visibility, explicit source/contact admission and OTP filtering; do not broaden capture merely to pass an audit.
 
 ## Priority acceptance tracker
 
@@ -68,3 +68,8 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 
 - Exact successful receipts: compiler/JVM 53048350277 and 53048747828; focused Android 53048350289 (19/19 Companion/capture/Intelligence, 7/7 history) and 53048747862 (8/8 popup/Home). These are source-bound synthetic debug diagnostics, not production certification. Preserve all receipts.
 - Local model input inventory verifier added for issue #153: 17 synthetic host tests passed (new verifier and existing staging/package gates). Byte inventory verification alone does not approve a permanent storage origin or distribution. No real model bytes retrieved or uploaded.
+
+- Notification Centre candidate e3af15a compiler/JVM 53052450595 and exact Android 53052450615 (6/6) passed. Combined affected-source focused evidence 40/40 (19+7+8+6), not a full exact final-source certification. Preserve individual receipts; physical visual/device acceptance remains outstanding.
+- Original admitted Build 112 model bundle and metadata verified locally against independently recorded producer and exact canonical model/runtime pins: 34 files, four native libraries, SHA-256 9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055. Permanent storage approval and real durable retrieval still pending; do not claim local photo search fixed.
+
+- Working version identity changes code 112 → 113 / name 2.6.9 → 2.6.10; Discover provisional next roadmap 114 with existing general items only. New source diagnostic checks require 113 / 2.6.10-TEST-ONLY. Keep the exact historical four benchmark workflow receipts at their original 112-version source; no benchmark rerun triggered solely by version metadata.

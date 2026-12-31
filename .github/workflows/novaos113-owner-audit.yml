@@ -20,9 +20,9 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          # Only affected Notification Centre routes, layout and preview privacy.
-          - lane: notification-centre
-            cases: 'uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverDefaultSwipeOpensNotificationsAndDashboardStillOpensControls,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#innerPreviouslySavedWorkspaceSwipeOpensNotifications,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverFooterNotificationActionIsDistinctFromControlCentre,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverContentProjectionExcludesMessagesAndPrivateBodies'
+          # New exact encrypted index authority and restoration regressions.
+          - lane: index-authority
+            cases: 'uk.co.traynor.privategallery.core.guardian.WhatsUpIndexAuthority113Test#scopeAndRestoredCiphertextInvalidateIndexAndReadSession,uk.co.traynor.privategallery.core.guardian.WhatsUpIndexAuthority113Test#notificationListenerGrantAndRevocationInvalidateIndex'
     env:
       EXACT_SOURCE: '${{ github.sha }}'
       ANDROID_CASES: '${{ matrix.cases }}'
@@ -104,8 +104,8 @@ jobs:
           done
           "$analyzer" manifest version-code "$app" > "$out/version-code.txt"
           "$analyzer" manifest version-name "$app" > "$out/version-name.txt"
-          test "$(cat "$out/version-code.txt")" = 112
-          test "$(cat "$out/version-name.txt")" = 2.6.9-TEST-ONLY
+          test "$(cat "$out/version-code.txt")" = 113
+          test "$(cat "$out/version-name.txt")" = 2.6.10-TEST-ONLY
           test "$("$analyzer" manifest application-id "$app")" = uk.co.traynor.privategallery.hiddenprototype
           test "$("$analyzer" manifest application-id "$testapk")" = uk.co.traynor.privategallery.hiddenprototype.test
       - name: Prepare API 37 emulator

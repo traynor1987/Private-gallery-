@@ -1,0 +1,45 @@
+# Build 113 protected eight-shard readiness — inactive draft
+
+**Not certified, not a source freeze, not an owner trigger, and not signing or publishing approval.** This directory contains only a draft coverage comparison and synthetic host tests. Do not reuse Build 112 authorization variables, protected branch, scope pins or staging workflow as Build 113 approval.
+
+## Reviewed evidence and exact scope
+
+- Reviewed integration snapshot `e3af15a795b482ed062e4a7a2703a800eb72dd3a` / tree `7a45075cee5ab7df991ded5a72910f258ecad8b4`. The run jobs for compiler/JVM/host verification 53052450595 and six-case Notification Centre 53052450615 are completed successfully. Retain earlier 34/34 affected Android checks and four performance benchmarks in the owner-audit ledger. These are exact-source debug/development results, not release qualification.
+- Build 112 merged release baseline `b472fab` remains untouched. Source main AndroidManifest.xml and Gradle build configuration matched this baseline at the reviewed integration snapshot (main manifest SHA-256 `b957502b713f970ea696ee81f1c90b3f0d022c11fc40730979eeccb7f5a6ca16`). An actual packaged, decoded effective manifest is still required; source equality is insufficient.
+- Build 112 separately frozen security overlay `75add727673a17ea3704eabe88094828d80b9a87` / tree `b6b56a5447adafb6283f224015bb5e8a58a984a3`, product `6035995aec007c5409b880e6d288274bbe933dfc` / tree `4f5339266b7a8fd6a5b1f39be138b304d2e827ee`. Original run 52556203433 attempt 2, exact original plan SHA-256 `d0142b5589ee1f4c1883ee6ab78efe0acd852021a6c2ec56fedf3dc05dd9b921`; mixed-origin admission 52602402576 passed. Exactly 1,729 Android and 1,346 JVM case identities, including separate 230-case shard-8 recovery. Never replace its original plan with recovery plan or count the same cases twice.
+- Build 112 original plan source and contents remain pinned by the reviewed recovery/mixed-evidence overlay. Preserve the original prepared inputs archive 18160708243 (SHA-256 `f83a756a83ab98347d607c2c115e4911bd91ef97a4ba4a3142218ed9881b97d5`) and its exact `plan.json` after normal GitHub provenance/receipt authentication. This local draft does not retrieve or authenticate the archive. Prior receipt retention is not a new product pass.
+- The earlier shard-8 correction `e47a1f00901f1d2a614adba7b4ea0ed80f534255` changed only a Compose test selector in `RemoteMessageWizard108UiTest#stopDuringInFlightReviewRetainsJournalWhenClearFailsAndAllowsExplicitRetry`; it was not merged as product source. Build 113 has changed the in-window progress behavior and the exact case passed the affected history run 53048350289. Retain that case as a separate disposable batch in the final plan, together with every prior standalone case. No weakening of the behavior assertions or blanket retries.
+
+## Inactive exact coverage guard
+
+The draft source comparison against the merged Build 112 baseline identifies four new Android and sixteen new JVM annotated test identities in the reviewed snapshot plus two planned isolated Android authority-invalidation checks (six Android additions in total). No removed identities were found in the changed test paths. The **expected** compiled final inventory is therefore 1,735 Android + 1,362 JVM (3,097); not a discovery result. The original 134-case Build 112 focused qualification list plus the exact Build 113 focused/benchmark selections plus the two planned authority checks yields a proposed **157 distinct focused Android identities**. All are listed in `expected-coverage.json` without duplicate counting. Reconcile against final source and actual compiled discovery after every product/test change; any additional, missing, moved-fixture or renamed identity must receive an independent review, not be silently relaxed.
+
+The standalone preflight accepts only the exact original Build 112 plan digest, checks explicit candidate wrapper/product SHA, trees and run, retains the entire prior Android fixture map and JVM identity set, and requires all prior designated standalone cases plus six new Android cases as exact single-case disposable batches.
+
+```sh
+python3 -B docs/novaos113/certification-preparation/verify_coverage.py \
+  /authenticated-build112/plan.json /candidate-build113/plan.json \
+  --source FROZEN_WRAPPER_SHA --tree FROZEN_WRAPPER_TREE \
+  --product-source FROZEN_PRODUCT_SHA --product-tree FROZEN_PRODUCT_TREE \
+  --run EXACT_CANDIDATE_RUN_ID
+(cd docs/novaos113/certification-preparation && python3 -B -m unittest verify_coverage_test)
+```
+
+The verifier's output explicitly states draft coverage continuity only. It does not authenticate GitHub artifacts, authorize a product, verify APK sender signatures, grant storage distribution, run Android tests, or admit certification. Only the synthetic unit tests have executed locally (9/9). The prior and final real discovery plans have not been consumed. The exact review record is SHA-pinned; do not generate new pins without review.
+
+## Remaining gates and allowed parallelism
+
+| Gate | State / next action |
+|---|---|
+| Development corrections | Current affected tests green; keep all exact run receipts. Any further changes get affected verification, not gratuitous repetitions. |
+| Real Fold owner acceptance | Build 112 50-item owner audit mapped; Build 113 physical acceptance remains unverified. Document pass/fail/unavailable for exact final source; no synthetic screenshot or source result substitutes. Give a clear answer for each skipped item, and distinguish restricted Test Edition unavailable features. |
+| Version / product freeze | Reviewed snapshot reports code 112 / name 2.6.9; owner release intent 113. Proposed code 113 / name 2.6.10 identity is being prepared in the working branch, not a frozen product. Recheck exact test identity assertions and Discover roadmap references as applicable, then freeze exact source/tree. No version changes from this preparation. Reconcile any new test identities and review full product delta from released baseline. |
+| Durable model-input store #153 | Local byte preflight is not distribution approval or authenticated immutable origin. Obtain separately reviewed storage access, exact model/tokenizer/notices + runtime producer identity, digest/size/ABI verification and private retrieval receipts. Existing Build 112 temporary qualification producer 52520375183 is historical evidence, not a permanent store. Never infer permission to create a public release/provider or change bytes. |
+| Candidate qualification | Source-bound compiler/host verification, model-equipped offline emulator focused qualification using exact final candidate identity and 157-case draft list reconciled against discovery; source-only synthetic 112-version debug runs retained, not promoted. Independently verify complete screenshot inventory (synthetic only), exact app/test APK identities and disposable key cleanup; no actual paid AI. |
+| Unsigned production-equivalent manifest | Exact final product, pinned model/runtime, owner scope admission, verify actual decoded merged manifest, artifact hashes and previous Build 112 live manifest witness. No production key use. Run parallel with focused qualification only after identical exact inputs and product freeze. |
+| Security overlay | Prior Build 112 approved 71-path overlay was **separate** from merged product. Current product's historical 101–104 security workflow is dormant for Build 113. Prepare separate exact-source Build 113 overlay using prior approved harness as reference, not a trigger/string-replace; incorporate required fixture/environment/recipient corrections, preserve model/runtime admission pins, generate new reviewed scope, manifest witness, qualification/coverage records, toolchain, APK and producer bindings. Review every file path and protect product/release control paths from overlay changes. |
+| Full eight-shard admission | Independently authenticate frozen product + overlay, full candidate inventory and fixture map, exact focused/model/unsigned receipts, owner actor and source/tree/scope/security review pins. Prepare fresh **Build 113-specific** owner approval marker/trigger. No dispatch until prerequisites actually pass and owner authorizes it under established controls. |
+| Security execution | Normal eight shards, prior fixtures isolated and exact test inventory; preparer and recipient evidence verified. Reuse previous measured timings for balance where valid, preserve prior successful checks/evidence, but cannot count previous source results as new-source full certification. If a shard fails, correct exact failure and rerun only affected shard subject to source/APK/plan equivalence and independent evidence admission, never mixed unreviewed evidence. |
+| Release | Original-key populated 112→113 upgrade rehearsal requires separate approval after successful admission. Production signing/publishing explicitly excluded. |
+
+No additional workflow, repository variable, signer, owner marker, protection setting or production source was activated by this preparation.
