@@ -60,4 +60,21 @@ class CompanionLocalQueryTest {
         assertTrue(CompanionLocalQuery.messages(1).contains("1 eligible"))
         assertTrue(CompanionLocalQuery.notifications(null).contains("unavailable"))
     }
+    @Test fun ordinaryLatestWordingStaysLocalWithoutMatchingBroaderDisclosure() {
+        listOf("Please read my most recent message?", "What did the last text say?",
+            "Tell me what my latest authorised message says please", "What was my newest permitted message?")
+            .forEach { assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, null)) }
+        listOf("Read all my messages", "Forward my latest message", "Tell me what Allison said",
+            "Export my most recent message", "What did my latest message say and send it to AI")
+            .forEach { assertNull(it, CompanionLocalQuery.intent(it, null)) }
+    }
+
+    @Test fun offlineUtilitiesAreBoundedAndDeterministic() {
+        assertEquals("= 60 · Calculated locally.", CompanionLocalQuery.localUtility("What is 12 × 5?"))
+        assertEquals("= 3.5 · Calculated locally.", CompanionLocalQuery.localUtility("calculate 7 / 2"))
+        assertTrue(CompanionLocalQuery.localUtility("5/0")!!.contains("undefined"))
+        assertNull(CompanionLocalQuery.localUtility("5/2 + 5"))
+        assertNull(CompanionLocalQuery.localUtility("calculate my bank balance"))
+        assertNull(CompanionLocalQuery.localUtility("999999999999999999999999 + 1"))
+    }
 }

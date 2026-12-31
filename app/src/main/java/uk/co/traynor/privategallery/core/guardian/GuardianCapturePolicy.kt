@@ -111,6 +111,29 @@ internal fun guardianConversationId(shortcut: String?, senderKey: String?, sende
     }
 }
 
+/** Exact Android publication identity is suitable only for isolated local retention.
+ * It is not evidence of a person, group, or lasting conversation identity. */
+internal fun guardianTransientConversation(notificationKey: String?): String? =
+    notificationKey?.takeIf { it.isNotBlank() && it.length <= 499 }?.let { "notification:$it" }
+
+internal fun guardianIsTransientConversation(conversation: String): Boolean =
+    conversation.startsWith("notification:")
+
+internal fun guardianSecondaryTransientCapture(account: String?, conversation: String): Boolean =
+    guardianIsTransientConversation(conversation) &&
+        account in setOf("DUAL_MESSENGER", GUARDIAN_PHONE_MESSAGES_ACCOUNT)
+
+/** Missing stable identities cannot inherit contact consent or be admitted when
+ * a same-app/profile exclusion might describe the unidentified sender. */
+internal fun guardianTransientCaptureAllowed(account: String?, conversation: String,
+    includeAccount: Boolean, serviceOptedIn: Boolean, hasExclusions: Boolean): Boolean = when {
+    !guardianIsTransientConversation(conversation) -> true
+    hasExclusions -> false
+    account == "DUAL_MESSENGER" -> includeAccount
+    account == GUARDIAN_PHONE_MESSAGES_ACCOUNT -> serviceOptedIn
+    else -> true // Existing Main capture rules still apply independently.
+}
+
 private val possibleSmsCode = Regex("""(?i)\b(?:otp|passcode|verification|security code|authentication|sign.in code)\b|(?<!\d)\d{4,8}(?!\d)""")
 internal fun guardianMayKeepSms(text: String) = text.isNotBlank() && !possibleSmsCode.containsMatchIn(text)
 

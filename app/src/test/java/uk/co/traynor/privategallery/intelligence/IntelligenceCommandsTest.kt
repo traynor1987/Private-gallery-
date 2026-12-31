@@ -67,4 +67,21 @@ class IntelligenceCommandsTest {
         assertEquals(IntelligenceCommand.Briefing(today), intelligenceCommand("My day", today))
         assertTrue(intelligenceCommand("What is a rainbow?", today) is IntelligenceCommand.Ask)
     }
+    @org.junit.Test fun guardianBriefingPublishesStatusBeforeArchiveAndSuppressesRevokedResults() = kotlinx.coroutines.runBlocking {
+        val summary = IntelligenceGuardian(1, 1, 0, 0, 0, 1, 0, true)
+        val states = mutableListOf<Pair<IntelligenceGuardian?, String>>()
+        var allowed = true
+        loadIntelligenceGuardianBriefing({ allowed }, { "Capture enabled" }, {
+            org.junit.Assert.assertEquals(listOf(null to "Capture enabled · loading activity…"), states)
+            summary
+        }) { activity, status -> states += activity to status }
+        org.junit.Assert.assertEquals(summary to "Capture enabled", states.last())
+        states.clear()
+        loadIntelligenceGuardianBriefing({ allowed }, { "Capture enabled" }, {
+            allowed = false
+            summary
+        }) { activity, status -> states += activity to status }
+        org.junit.Assert.assertEquals(listOf(null to "Capture enabled · loading activity…"), states)
+    }
+
 }

@@ -6,26 +6,26 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 | Audit item | Build 112 owner result | Build 113 action / evidence status |
 |---|---|---|
 | 1 What's Up unlock | Pass | Preserve, rerun affected authentication checks |
-| 2 Conversation load | Fail | Metadata-first, encrypted incremental index, selective reader, cold-start and write performance; synthetic first benchmark passed, latest exact candidate pending |
-| 3 All eligible SMS notifications | Fail | Open: diagnose notification source, dedup and eligibility; physical SMS verification |
+| 2 Conversation load | Fail | Metadata-first, encrypted incremental index, selective reader, cold-start and write performance; all four synthetic Android benchmarks passed through 73724ba; physical Fold validation outstanding |
+| 3 All eligible SMS notifications | Fail | Unified SMS notification admission/parser and conservative source-wide fallback for missing stable conversation identity; focused CI and physical SMS verification outstanding |
 | 4 Main WhatsApp | Pass | Preserve source separation |
-| 5 WhatsApp FE | Fail | Open: diagnose Dual Messenger profile and capture permission; physical dual-profile verification |
+| 5 WhatsApp FE | Fail | Conservative exact enrolled profile/account handling, source consent (explicit enrolled-only Friends settings switch) and isolation for notifications without stable conversation identity; physical dual-profile verification outstanding |
 | 6 Messenger | Pass | Preserve |
 | 7 Background capture | Pass | Preserve; new-message updates need populated physical test |
 | 8 Automatic analysis while closed | Partial | Deferred analysis reconnect and Companion incoming path changed; end-to-end owner test outstanding |
-| 9 History analysis lock | Fail | Open: authenticated history review lifecycle and recovery |
+| 9 History analysis lock | Fail | In-window progress/revoke confirmation avoids focus-induced self-lock; route-only restoration after authentication, paused journal requires explicit Resume; focused CI pending |
 | 10 Saved analysis | Pass | Preserve durable receipts; no duplicate provider sends |
-| 11 Intelligence loads without scrolling | Partial | Open: investigate page activation and progressive data loading on Fold |
+| 11 Intelligence loads without scrolling | Partial | Status-first briefing and lifecycle-checked progressive archive read; focused CI and physical Fold pending |
 | 12 Floating icon on Home | Pass | Preserve |
-| 13 Outside launcher Companion appearance | Partial | Open: physical overlay design parity |
+| 13 Outside launcher Companion appearance | Partial | Shared orb artwork with outside-launcher tint/elevation correction; physical overlay parity pending |
 | 14 Drag and position | Pass | Preserve |
 | 15 Conversational chat | Pass | Preserve |
-| 16 Latest authorised message | Fail | Message awareness source changes compiler passed; physical end-to-end test outstanding |
+| 16 Latest authorised message | Fail | Local latest-authorised query recognition and exact recency tie-break, still respects consent/lock/analysis preview; focused CI pending |
 | 17 Chat memory | Pass | Preserve |
 | 18 Voice | Pass | Preserve |
-| 19 Confirmed reminder | Fail | Local reminder/action draft changes compiler passed; real task creation, scheduling and confirmation still require owner acceptance |
-| 20 Offline response | Fail | Local fallback changes compiler passed; physical disconnected-device test outstanding |
-| 21 Conversation health meter | Partial | Open: sustained empathy/harm evidence, no loss on refresh |
+| 19 Confirmed reminder | Fail | Local draft scheduling followups, explicit creation confirmation and no ambiguous time inference; focused CI and physical scheduled delivery pending |
+| 20 Offline response | Fail | Bounded local utilities and offline query/reminder support; focused CI and physical disconnected-device test outstanding |
+| 21 Conversation health meter | Partial | Independent aggregate reader and bounded availability retry, exact provider/thread scope and revocation; focused CI pending |
 | 22 Message analysis tags | Pass | Preserve |
 | 23 Normal vs potentially harmful | Pass | Preserve; proactive popup variants need physical verification |
 | 24 Trusted shields | Pass | Preserve |
@@ -38,7 +38,7 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 | 31 Folder unread | Pass | Preserve |
 | 32 Library swipe | Pass | Preserve |
 | 33 Dock animation | Pass | Preserve |
-| 34 YouTube Music metadata | Fail | Open: verify selected controller, metadata timing, visible title and artist on physical device |
+| 34 YouTube Music metadata | Fail | Media metadata fallback and reserved song caption space, native controls retained; focused CI and physical media test pending |
 | 35 Widget move/resize | Partial | Open: placement collision and Fold layout checks |
 | 36 Home editing design | Fail | Open: owner visual acceptance and editing usability |
 | 37 Notification Centre | Partial | Open: gesture reliability and design refinement |
@@ -46,7 +46,7 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 | 39 Primary Space | Pass | Preserve |
 | 40 Hidden Space | Pass | Preserve security boundary |
 | 41 Media routing | Pass | Preserve |
-| 42 Local photo search | Fail | Open: diagnose admitted local model runtime and semantic relevance; permanent model-input storage #153 |
+| 42 Local photo search | Fail | Explicit safe diagnostics for missing, corrupt, unreadable and failed-runtime inputs; model-equipped verification and permanent authorised model-input storage #153 remain open |
 | 43 Image editor | Pass | Preserve |
 | 44 Private camera | Pass | Preserve |
 | 45 Private downloads | Pass | Preserve |
@@ -60,6 +60,6 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 - Previous compiler/JVM passes: 53041995504, 53042777546, 53043127060, 53044651763, 53045274011.
 - Initial 2,000-message synthetic Android benchmark 53044651759 passed (1/1). Legacy-shaped reference 714.440 ms, initial metadata 218.531 ms, warm index 15.720 ms. Not an exact Build 112 APK comparison or physical Fold result.
 - Incremental index benchmark 53045274117 passed (1/1). Legacy-shaped reference 548.396 ms, initial metadata 201.940 ms, warm index 30.914 ms; incoming update 167.344 ms, one page rewritten and 14 retained.
-- Selective-reader and cold/write candidates have separate runs. Keep valid receipts; requalify changed paths, not unrelated passing evidence.
+- Selective-reader benchmark 53045985947 passed (full 82.020 ms, partial 12.380 ms, 35 decoded rows). Latest exact source 73724ba compiler 53046765751 and benchmark 53046765747 passed: reference 516.978 ms, full cold preparation 256.834 ms, first metadata 167.464 ms, warm index 34.926 ms, exact full read 59.800 ms vs selective 10.210 ms (27 decoded rows), incremental update 220.701 ms (one page rewritten/14 retained), read receipt 122.203 ms, append 128.703 ms, duplicate 62.075 ms. These are synthetic, not physical-device measurements. Preserve receipts; requalify affected paths.
 - Source-controlled archive format, original encryption, tombstones, recovery snapshots and write verification retained. Full canonical writes/reads remain necessary for mutation and recovery; no claim of a paged disk migration.
 - Outstanding acceptance and source version update must be reconciled before freezing Build 113. No production signing, publishing, or release promotion.

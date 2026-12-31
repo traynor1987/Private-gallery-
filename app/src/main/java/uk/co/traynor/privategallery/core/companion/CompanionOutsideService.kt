@@ -630,7 +630,11 @@ class CompanionOutsideService : Service() {
             drawable=orb
             dragHandle=Button(this).apply {
                 text=""
-                background=orb
+                background=android.graphics.drawable.InsetDrawable(orb,dp(4))
+                backgroundTintList=null
+                stateListAnimator=null
+                elevation=0f
+                translationZ=0f
                 contentDescription="Open or move Nova Companion"
                 minimumHeight=0
                 minimumWidth=0
@@ -638,12 +642,12 @@ class CompanionOutsideService : Service() {
                 setOnClickListener{
                     if(permitted()){hide(keepSignal=true);show(true)}else hide()
                 }
-                layoutParams=LinearLayout.LayoutParams(dp(60),dp(60))
+                layoutParams=LinearLayout.LayoutParams(dp(56),dp(56))
             }
             content.addView(dragHandle)
         }
         val params=WindowManager.LayoutParams(
-            if(open)panelWidth else dp(60),if(open)panelHeight else dp(60),
+            if(open)panelWidth else dp(56),if(open)panelHeight else dp(56),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             (if(open)0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT).apply{
@@ -675,7 +679,7 @@ class CompanionOutsideService : Service() {
                 insets
             }
         }else{
-            position(wm,content,params,dp(60),dp(60),update=false)
+            position(wm,content,params,dp(56),dp(56),update=false)
             content.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
                 val w=right-left;val h=bottom-top
                 if(window===content&&(w!=oldRight-oldLeft||h!=oldBottom-oldTop))
@@ -703,7 +707,7 @@ class CompanionOutsideService : Service() {
         if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
         else minimizedDialogue=emptyList()
         if(!keepSignal){CompanionIncomingSignal.close(signalLease);signalLease=null}
-        signalButton=null;signalSanctuaryButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable=null;orbButton=null
+        signalButton=null;signalSanctuaryButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable?.stopPulse();orbDrawable=null;orbButton=null
         val old=window;window=null
         if(old!=null){
             // Hide immediately even if WindowManager removal errors; Home cannot

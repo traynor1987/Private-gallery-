@@ -100,4 +100,32 @@ class GuardianCapturePolicyTest {
         assertFalse(guardianCaptureAllowed(false, messenger,
             GuardianContact(messenger, "Fictional sender", retain = false), serviceOptedIn = true))
     }
+
+    @Test fun transientSecondaryCaptureRequiresSourceConsentAndNoExclusions() {
+        val transient = checkNotNull(guardianTransientConversation("fixture-notification-key"))
+        assertEquals("notification:fixture-notification-key", transient)
+        assertNull(guardianTransientConversation(" "))
+        assertNull(guardianTransientConversation("x".repeat(500)))
+        assertTrue(guardianSecondaryTransientCapture("DUAL_MESSENGER", transient))
+        assertTrue(guardianSecondaryTransientCapture(GUARDIAN_PHONE_MESSAGES_ACCOUNT, transient))
+        assertFalse(guardianSecondaryTransientCapture("MAIN_WHATSAPP", transient))
+        assertFalse(guardianSecondaryTransientCapture("DUAL_MESSENGER", "shortcut:person"))
+
+        assertFalse(guardianTransientCaptureAllowed("DUAL_MESSENGER", transient, false, false, false))
+        assertFalse(guardianTransientCaptureAllowed("DUAL_MESSENGER", transient, false, true, false))
+        assertTrue(guardianTransientCaptureAllowed("DUAL_MESSENGER", transient, true, false, false))
+        assertFalse(guardianTransientCaptureAllowed("DUAL_MESSENGER", transient, true, false, true))
+
+        assertFalse(guardianTransientCaptureAllowed(GUARDIAN_PHONE_MESSAGES_ACCOUNT, transient, false, false, false))
+        assertFalse(guardianTransientCaptureAllowed(GUARDIAN_PHONE_MESSAGES_ACCOUNT, transient, true, false, false))
+        assertTrue(guardianTransientCaptureAllowed(GUARDIAN_PHONE_MESSAGES_ACCOUNT, transient, false, true, false))
+        assertFalse(guardianTransientCaptureAllowed(GUARDIAN_PHONE_MESSAGES_ACCOUNT, transient, false, true, true))
+
+        // Stable per-contact consent remains governed by the existing rule.
+        val key = GuardianConversationKey(GUARDIAN_WHATSAPP, 12, "shortcut:person")
+        assertTrue(guardianTransientCaptureAllowed("DUAL_MESSENGER", key.conversation, false, false, true))
+        assertTrue(guardianCaptureAllowed(false, key, GuardianContact(key, "Fixture")))
+        assertFalse(guardianCaptureAllowed(true, key, GuardianContact(key, "Fixture", enabled = false)))
+    }
+
 }

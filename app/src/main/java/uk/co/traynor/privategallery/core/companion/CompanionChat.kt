@@ -311,22 +311,34 @@ internal class CompanionChat(
         state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
         // A short follow-up belongs to the displayed draft. Never turn it into a
         // paid question, implicitly approve the task, or reconstruct a retired draft.
-        val followUp = text.lowercase(Locale.ROOT).trimEnd('!', '.').replace(",", "").trim()
-        if (state.value.reminder != null) {
+        val followUp = text.lowercase(Locale.ROOT).trimEnd('!', '.', '?').replace(",", "").trim()
+        val currentDraft = state.value.reminder
+        if (currentDraft != null) {
             when (followUp) {
                 "yes", "yes please", "add it", "add it please", "add reminder", "save it",
                 "save it please", "set it", "set it please", "confirm" -> {
                     append(IntelligenceExchange(text, "Check the reminder below and tap Add reminder to confirm. Nothing has been saved yet."))
                     return
                 }
-                "dismiss", "dismiss it", "no thanks", "cancel reminder", "cancel this reminder" -> {
+                "dismiss", "dismiss it", "no", "no thanks", "cancel", "cancel reminder", "cancel this reminder" -> {
                     clearReminder()
                     append(IntelligenceExchange(text, "Draft dismissed. No reminder was created."))
                     return
                 }
             }
+            val revised = CompanionReminderDraft.withOwnerSchedule(currentDraft, text)
+            if (revised != null) {
+                state.value = state.value.copy(reminder = revised)
+                append(IntelligenceExchange(text, if (revised.date != null && revised.time != null)
+                    "I've updated the date and time. Tap Add reminder to confirm the exact draft; nothing is saved yet."
+                    else "I've updated your draft. Choose the missing date or time, then tap Add reminder."))
+                return
+            }
+            // Non-confirming follow-ups never retire a visible draft or turn into
+            // cloud questions. The owner can dismiss it to start a different task.
+            append(IntelligenceExchange(text, "Your reminder is still waiting for review. Say “tomorrow at 10am”, choose the date and time below, or dismiss the draft. Nothing was saved or sent."))
+            return
         }
-        state.value = state.value.copy(reminder = null)
         CompanionLocalQuery.intent(text, previousLocalIntent)?.let {
             queryLocal(it, text)
             return
@@ -402,6 +414,10 @@ internal class CompanionChat(
                 append(IntelligenceExchange(text, "That action needs the authenticated Nova workspace. Use the appropriate tool in the options menu or authenticated workspace. I haven't accessed any private records."))
                 return
             }
+        }
+        CompanionLocalQuery.localUtility(text)?.let { answer ->
+            append(IntelligenceExchange(text, answer))
+            return
         }
         val choice = runCatching { providers.choice() }.getOrNull()
         // A known absence of a default network does not create a paid review.

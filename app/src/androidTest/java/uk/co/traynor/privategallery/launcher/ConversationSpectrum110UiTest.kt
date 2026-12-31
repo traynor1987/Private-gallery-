@@ -62,4 +62,30 @@ class ConversationSpectrum110UiTest {
         compose.runOnIdle { checked.value = true }
         description("Recent seven-day score: 50 of −500 to +500", .55f, 75L)
     }
+    @Test fun aggregateReaderRetriesTemporaryUnavailabilityAndDiscardsOnRevocation() {
+        val row = GuardianInboxRow("one", System.currentTimeMillis() - 1000L, GuardianInboxSection.READY, 0L)
+        val access = mutableStateOf(true)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent {
+            MaterialTheme {
+                val evidence = rememberConversationMeterEvidence(setOf("one"), "thread", access.value,
+                    allowed = { access.value }, load = { _, stillAllowed ->
+                        check(stillAllowed())
+                        if (calls.incrementAndGet() == 1) null else mapOf(
+                            "one" to ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC),
+                            "different-thread" to concerningMessageEvidence(75),
+                        )
+                    })
+                ConversationConcernMeter(listOf(row), evidence.orEmpty(), evidence != null)
+            }
+        }
+        compose.waitUntil(5_000) { calls.get() >= 2 }
+        compose.onNodeWithTag("whats-up-conversation-spectrum").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Recent seven-day score: -25 of −500 to +500"))
+        compose.onNodeWithTag("whats-up-conversation-points").assertTextEquals("0 concern pts")
+        compose.runOnIdle { access.value = false }
+        compose.onNodeWithTag("whats-up-conversation-spectrum").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "AI evidence unavailable or checking · local evidence only"))
+    }
+
 }

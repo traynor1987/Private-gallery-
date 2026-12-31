@@ -1,6 +1,11 @@
 package uk.co.traynor.privategallery.core.companion
 
 import java.util.Locale
+import java.math.BigDecimal
+import java.math.MathContext
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Narrow local intent vocabulary. Unsupported wording never grants broader record access. */
 internal enum class CompanionLocalIntent {
@@ -10,6 +15,12 @@ internal enum class CompanionLocalIntent {
 internal object CompanionLocalQuery {
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
         val text = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
+            .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
+        // Bounded recogniser for ordinary owner wording. It cannot match a request
+        // to send/export a message, identify a contact, or read a full conversation.
+        val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
+        if (Regex("^(?:(?:what (?:does|did) $latest say)|(?:what (?:is|was) $latest)|(?:read|show|tell me) $latest|tell me what $latest (?:says|said)|$latest)$").matches(text))
+            return CompanionLocalIntent.LATEST_MESSAGE
         return when (text) {
             "now", "and now", "refresh", "check again", "what about now" -> previous
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
@@ -42,6 +53,32 @@ internal object CompanionLocalQuery {
             "my notes", "what notes do i have", "any notes" -> CompanionLocalIntent.NOTES
             else -> null
         }
+    }
+
+    /** Simple, exact local utilities. They never inspect private records, evaluate
+     * arbitrary code, or imply that a local language model is running. */
+    fun localUtility(raw: String, now: ZonedDateTime = ZonedDateTime.now()): String? {
+        if (raw.length > 120 || raw.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) return null
+        val text = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
+        when (text) {
+            "what is today's date", "what is the date today", "what date is it today", "what day is today" ->
+                return now.toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+            "what is tomorrow's date", "what date is tomorrow", "what day is tomorrow" ->
+                return now.toLocalDate().plusDays(1).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+        }
+        val expression = Regex("""^(?:what is |what's |calculate )?(-?[0-9]{1,12}(?:\.[0-9]{1,8})?) *([+\-*/×÷]) *(-?[0-9]{1,12}(?:\.[0-9]{1,8})?)$""")
+            .matchEntire(text) ?: return null
+        val left = BigDecimal(expression.groupValues[1])
+        val right = BigDecimal(expression.groupValues[3])
+        val op = expression.groupValues[2]
+        if (op in setOf("/", "÷") && right.signum() == 0) return "Division by zero is undefined. Calculated locally."
+        val result = when (op) {
+            "+" -> left.add(right)
+            "-" -> left.subtract(right)
+            "*", "×" -> left.multiply(right)
+            else -> left.divide(right, MathContext.DECIMAL64)
+        }
+        return "= ${result.stripTrailingZeros().toPlainString()} · Calculated locally."
     }
 
     /** A deterministic, honest offline assistant. This is not a local language model. */

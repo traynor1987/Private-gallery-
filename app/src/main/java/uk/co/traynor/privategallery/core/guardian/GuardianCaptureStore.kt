@@ -2220,7 +2220,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     ): List<Pair<GuardianInboxRow, JSONObject>> {
         if (!allowed()) return emptyList()
         val rows = retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
-        val metadata = whatsUpRows(days, now)
+        // Reuse the same tombstone-aware capture read for metadata and raw
+        // candidate validation, rather than decrypting the archive twice.
+        val metadata = projectWhatsUpRows(rows, days, now)
         val storedById = rows.associateBy { it.getString("id") }
         val concealed = whatsUpConcealedConversations()
         val threads = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(metadata, false)
@@ -2235,7 +2237,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             if (allowed() && !stored.has("hold") &&
                 (row.companionReminderEligible() || eligibleMessageAdvisoryDisplay(row)) &&
                 GuardianCapture.automaticReminderSourceAllowed(context, row, monitored)) row to stored else null
-        }.sortedByDescending { it.first.arrivedAt }.take(30).takeIf { allowed() &&
+        }.sortedWith { left, right -> guardianCompanionRecencyOrder.compare(left.first, right.first) }
+            .take(30).takeIf { allowed() &&
             GuardianWhatsUpPause.current(context) == pause && whatsUpConcealedConversations() == concealed }.orEmpty()
     }
 
@@ -2669,7 +2672,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         GuardianSensitivity.entries.firstOrNull { it.name == row.optString("sensitivity") } ?: GuardianSensitivity.STANDARD
 
     private fun contextFor(row: JSONObject, rows: Collection<JSONObject>): List<String> {
-        if (!usesConversationContext()) return emptyList()
+        if (guardianSecondaryTransientCapture(row.optString("captureAccount"), row.optString("conversation")) ||
+            !usesConversationContext()) return emptyList()
         val time = row.getLong("messageAt")
         return rows.asSequence().filter {
             !it.optBoolean("deleted") && it.getLong("profile") == row.getLong("profile") &&

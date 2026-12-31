@@ -24,13 +24,25 @@ internal data class LauncherWidgetTrack(val title: String, val artist: String?) 
 }
 internal data class LauncherWidgetSession(val providerPackage: String, val playing: Boolean, val title: String?, val artist: String?)
 
+/** Some controllers publish the primary key as an empty string while supplying
+ * display metadata. Do not let a non-null blank value mask the real title. */
+internal fun firstWidgetMetadata(vararg values: String?): String? = values.firstNotNullOfOrNull { value ->
+    value?.filterNot { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() }
+        ?.trim()?.take(200)?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
+}
+
 internal fun selectLauncherWidgetTrack(provider: String, sessions: List<LauncherWidgetSession>): LauncherWidgetTrack? {
     if (provider != LAUNCHER_YOUTUBE_MUSIC_WIDGET_PACKAGE) return null
     val sameProvider = sessions.filter { it.providerPackage == provider }
     val active = sameProvider.filter { it.playing }
-    val selected = (active.ifEmpty { sameProvider }).singleOrNull() ?: return null
-    fun clean(value: String?) = value?.filterNot { Character.isISOControl(it) }?.trim()?.take(200)?.takeIf { it.isNotBlank() }
-    return LauncherWidgetTrack(clean(selected.title) ?: return null, clean(selected.artist))
+    val selected = active.ifEmpty { sameProvider }
+    if (selected.isEmpty()) return null
+    // Some providers expose local and cast controllers for the same track.
+    // Exact metadata consensus is safe; differing or incomplete reports are not.
+    val tracks = selected.map { session ->
+        LauncherWidgetTrack(firstWidgetMetadata(session.title) ?: return null, firstWidgetMetadata(session.artist))
+    }
+    return tracks.distinct().singleOrNull()
 }
 
 @Composable
@@ -56,10 +68,11 @@ internal fun rememberLauncherWidgetTrack(provider: String): LauncherWidgetTrack?
                             val metadata = controller.metadata
                             LauncherWidgetSession(controller.packageName,
                                 controller.playbackState?.state in setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING),
-                                metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                                    ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
-                                metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                                    ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+                                firstWidgetMetadata(metadata?.getString(MediaMetadata.METADATA_KEY_TITLE),
+                                    metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)),
+                                firstWidgetMetadata(metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                                    metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+                                    metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)))
                         }
                     selectLauncherWidgetTrack(provider, sessions).takeIf { allowed() }
                 }.getOrNull()

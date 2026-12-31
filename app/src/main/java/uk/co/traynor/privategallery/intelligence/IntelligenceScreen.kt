@@ -242,6 +242,10 @@ private fun IntelligenceContent(
                 cloudCall?.cancel()
                 cloudCall = null
                 ownerScope.coroutineContext.cancelChildren()
+                guardian = null
+                guardianState = "Checking Guardian…"
+                if (emailProvider !== disconnectedIntelligenceEmail) email = null
+                goal = null
                 memoryReady = false
                 memoryBusy = false
                 primaryRememberedId = null
@@ -268,16 +272,27 @@ private fun IntelligenceContent(
     }
     LaunchedEffect(lifecycle, archiveRevision, now.toEpochSecond() / 60, guardianVisible, protectedBySanctuary) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val result = if (guardianVisible && !protectedBySanctuary) withContext(Dispatchers.IO) {
-                runCatching { intelligenceGuardian(context, today, now.zone) }
-            } else null
-            guardian = result?.getOrNull()
-            guardianState = when {
-                protectedBySanctuary -> "Briefing paused during Sanctuary"
-                !guardianVisible -> "Guardian briefing hidden in launcher settings"
-                result?.isFailure == true -> "Encrypted archive unavailable"
-                else -> withContext(Dispatchers.IO) {
-                    runCatching { intelligenceGuardianStatus(context) }.getOrDefault("Guardian status unavailable")
+            when {
+                protectedBySanctuary -> { guardian = null; guardianState = "Briefing paused during Sanctuary" }
+                !guardianVisible -> { guardian = null; guardianState = "Guardian briefing hidden in launcher settings" }
+                else -> {
+                    fun allowed() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                        intelligencePrivateAllowed(context)
+                    if (!allowed()) { guardian = null; guardianState = "Guardian briefing unavailable while locked" }
+                    else {
+                        loadIntelligenceGuardianBriefing(
+                            allowed = ::allowed,
+                            readStatus = { withContext(Dispatchers.IO) { intelligenceGuardianStatus(context) } },
+                            readSummary = { withContext(Dispatchers.IO) { intelligenceGuardian(context, today, now.zone) } },
+                            publish = { summary, status ->
+                                // Keep the last admitted summary during a same-session refresh.
+                                // A failed load, hidden briefing or lost authority must clear it.
+                                if (summary != null || status == "Encrypted archive unavailable") guardian = summary
+                                guardianState = status
+                            },
+                        )
+                        if (!allowed()) { guardian = null; guardianState = "Guardian briefing unavailable while locked" }
+                    }
                 }
             }
         }
@@ -699,7 +714,9 @@ private fun IntelligenceContent(
                 Text(if (protectedBySanctuary) "Sanctuary active · private summaries paused" else "Sanctuary protection inactive",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!protectedBySanctuary) {
-                    Text(email ?: "Checking email connection…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (!privateAllowed && emailProvider !== disconnectedIntelligenceEmail)
+                        "Unlock Primary Space for email" else email ?: "Checking email connection…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Primary Space")
                     if (privateAllowed) agenda?.getOrNull()?.let { summary ->
                         summary.events.firstOrNull()?.let { Text("Next event · $it") }
@@ -707,7 +724,9 @@ private fun IntelligenceContent(
                         summary.reminders.firstOrNull()?.let { Text("Reminder · $it") }
                     }
                     if (privateAllowed) {
-                        goal?.fold(
+                        val personalGoal = goal
+                        if (personalGoal == null) Text("Checking personal goal…")
+                        else personalGoal.fold(
                             onSuccess = { Text(it?.let { "Personal goal · $it" } ?: "No personal goal set in Health & Mind") },
                             onFailure = { Text("Personal goal unavailable") },
                         )

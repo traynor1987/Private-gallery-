@@ -67,13 +67,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -116,48 +112,16 @@ private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: Com
             }
         }
     }
+    val orb = remember { uk.co.traynor.privategallery.core.companion.CompanionOverlayOrb(animate = false) }
     Box(modifier) {
-    Canvas(Modifier.fillMaxSize().testTag("nova-companion-character")) {
-        val r = size.minDimension / 2f
-        val dark = Color(0xFF102642)
-        val light = Color(0xFFD4F7FF)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF4BAAD5), dark), center = center, radius = r),
-            radius = r * .91f)
-        val rim = when (attention) {
-            CompanionIncomingAnalysis.HARMFUL -> Color(0xFFFF6868)
-            CompanionIncomingAnalysis.CAUTION -> Color(0xFFFFC85C)
-            else -> Color(0xFF90D9EE)
+        Canvas(Modifier.fillMaxSize().testTag("nova-companion-character")) {
+            orb.attention(attention, practicalReady, hasCard)
+            orb.composePulse(pulse)
+            orb.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+            drawIntoCanvas { canvas -> orb.draw(canvas.nativeCanvas) }
         }
-        drawCircle(rim, radius = r * .84f, style = Stroke(r * if (attention.warning) .085f else .045f))
-        if (pulse) {
-            drawArc(rim, 145f, 70f, false, topLeft = Offset(center.x-r*.96f, center.y-r*.96f),
-                size = Size(r*1.92f,r*1.92f), style = Stroke(r*.045f, cap = StrokeCap.Round))
-            drawArc(rim, -35f, 70f, false, topLeft = Offset(center.x-r*.96f, center.y-r*.96f),
-                size = Size(r*1.92f,r*1.92f), style = Stroke(r*.045f, cap = StrokeCap.Round))
-        }
-        drawRoundRect(dark, topLeft = Offset(center.x - r * .61f, center.y - r * .36f),
-            size = Size(r * 1.22f, r * .77f), cornerRadius = CornerRadius(r * .30f))
-        drawCircle(light, r * .13f, Offset(center.x - r * .25f, center.y - r * .06f))
-        drawCircle(light, r * .13f, Offset(center.x + r * .25f, center.y - r * .06f))
-        drawArc(light, if (attention.warning) 198f else 18f, 144f, false,
-            topLeft = Offset(center.x - r * .25f, center.y + r * .02f),
-            size = Size(r * .50f, r * .26f), style = Stroke(r * .045f, cap = StrokeCap.Round))
-        drawCircle(light.copy(alpha = .75f), radius = r * .065f,
-            center = Offset(center.x - r * .48f, center.y - r * .57f))
-        // A small teal marker indicates a private practical suggestion, not severity.
-        if (attention.practicalReady(practicalReady)) {
-            val badge = Offset(center.x + r * .69f, center.y - r * .69f)
-            drawCircle(dark, r * .23f, badge)
-            drawCircle(Color(0xFF72E0CC), r * .16f, badge)
-        }
-    }
-    if (hasCard) Surface(Modifier.align(Alignment.TopEnd).size(17.dp), shape = RoundedCornerShape(50),
-        color = Color(0xFFE74754), border = BorderStroke(1.dp, Color.White)) {
-        Box(contentAlignment = Alignment.Center) {
-            Text("1", color = Color.White, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.testTag("nova-companion-current-card-badge"))
-        }
-    }
+        if (hasCard) Box(Modifier.align(Alignment.TopEnd).size(14.dp)
+            .testTag("nova-companion-current-card-badge").semantics { contentDescription = "1 current message card" })
     }
 }
 

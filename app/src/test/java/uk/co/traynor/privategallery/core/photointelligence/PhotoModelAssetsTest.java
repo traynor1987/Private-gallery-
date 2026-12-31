@@ -7,6 +7,14 @@ public final class PhotoModelAssetsTest {
   static int passed;
   static void check(boolean b){if(!b)throw new AssertionError();passed++;}
   static void rejects(Runnable r){try{r.run();}catch(IllegalArgumentException|IllegalStateException expected){passed++;return;}throw new AssertionError("Accepted invalid asset");}
+  static void reason(PhotoModelUnavailable.Reason expected,Runnable operation){
+    try{operation.run();}catch(PhotoModelUnavailable failure){
+      check(failure.reason()==expected);
+      check(failure.getCause()==null&&failure.getMessage().endsWith("Originals unchanged."));
+      return;
+    }
+    throw new AssertionError("Expected typed model failure");
+  }
   public static void main(String[] a)throws Exception{
     check(PhotoModelAssets.SEMANTIC_BYTES==24775439);
     check(PhotoModelAssets.SEMANTIC_SHA.equals("6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9"));
@@ -22,6 +30,12 @@ public final class PhotoModelAssetsTest {
     rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(data),3,3,"invalid"));
     rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(new byte[0]),3,-1,hash));
     rejects(()->PhotoModelAssets.readVerified(new InputStream(){public int read()throws IOException{throw new IOException("fixture");}},3,3,hash));
+    reason(PhotoModelUnavailable.Reason.MISSING,()->PhotoModelAssets.readVerified(null,3,3,hash));
+    reason(PhotoModelUnavailable.Reason.INTEGRITY,()->PhotoModelAssets.readVerified(new ByteArrayInputStream(data),4,4,hash));
+    reason(PhotoModelUnavailable.Reason.INTEGRITY,()->PhotoModelAssets.readVerified(new ByteArrayInputStream(new byte[]{1,2,4}),3,3,hash));
+    reason(PhotoModelUnavailable.Reason.UNREADABLE,()->PhotoModelAssets.readVerified(new InputStream(){
+      public int read()throws IOException{throw new IOException("/private/owner/fixture");}
+    },3,3,hash));
     System.out.println(passed+" assertions passed");
   }
 }

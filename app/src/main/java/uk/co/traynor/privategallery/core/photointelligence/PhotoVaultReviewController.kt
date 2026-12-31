@@ -103,10 +103,11 @@ internal class PhotoVaultReviewController(
             while(!gate.retireIfRevoked { mutableState.value=State.Closed })delay(100L)
         }catch(cancelled:CancellationException){
             gate.close{mutableState.value=State.Closed};throw cancelled
-        }catch(_:Exception){
-            if(!gate.publish{mutableState.value=State.Failed(if(indexMode==PhotoIndexMode.SESSION_ONLY)
-                "Vault photo review unavailable. Originals unchanged."
-                else "Encrypted index unavailable. Originals unchanged. Close and choose session-only review or the correct index operation.")})
+        }catch(failure:Exception){
+            val message=if(failure is PhotoModelUnavailable)checkNotNull(failure.message)
+                else if(indexMode==PhotoIndexMode.SESSION_ONLY)"Vault photo review unavailable. Originals unchanged."
+                else "Encrypted index unavailable. Originals unchanged. Close and choose session-only review or the correct index operation."
+            if(!gate.publish{mutableState.value=State.Failed(message)})
                 gate.close{mutableState.value=State.Closed}
         }finally{
             val owned=session;session=null;runCatching{owned?.close()};rows=emptyMap();activeQuery=null

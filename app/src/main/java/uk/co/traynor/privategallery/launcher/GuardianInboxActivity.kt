@@ -125,6 +125,9 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpConcealed by mutableStateOf(emptyMap<String, Set<String>>())
     private var whatsUpConcealmentLoaded by mutableStateOf(false)
     private var whatsUpListLoaded by mutableStateOf(false)
+    // Only a non-sensitive navigation destination survives a reader lock.
+    // The wizard reloads encrypted progress and requires explicit Resume.
+    private var whatsUpHistoryDestination by mutableStateOf<MessageIntelligenceDestination?>(null)
     private var whatsUpIndexRows by mutableStateOf(emptyList<GuardianWhatsUpIndexRow>())
     private val whatsUpConversationMemo = WhatsUpConversationMemo()
     // Worker-side grouping cache contains metadata only, never decrypted message bodies.
@@ -480,6 +483,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUp) {
             clearWhatsUpProof()
             biometrics.cancel()
+            whatsUpReadSession.close()
         }
         nativeRoleObserver?.close()
         clearNativePicker()
@@ -1477,6 +1481,16 @@ class GuardianInboxActivity : ComponentActivity() {
                             canTransfer = ::canTransferNativeMessaging, onClose = { nativeHistory = false })
                     } else if (active && whatsUpConcealmentLoaded && composeTarget != null) {
                         WhatsUpSmsComposer(composeTarget, ::openApprovedSmsDraft) { smsTarget = null }
+                    } else if (active && whatsUpConcealmentLoaded && !whatsUpListLoaded && whatsUpHistoryDestination != null) {
+                        // Restore only after current metadata and concealment have
+                        // been revalidated. No request starts automatically.
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator()
+                                Text(failure ?: "Restoring review after unlock…")
+                                if (failure != null) TextButton(onClick = { whatsUpHistoryDestination = null }) { Text("Back") }
+                            }
+                        }
                     } else if (active && whatsUpConcealmentLoaded && !whatsUpListLoaded &&
                         whatsUpIndexRows.isNotEmpty() && adaptivePause == null) {
                         WhatsUpFastIndexList(whatsUpIndexRows) { id ->
@@ -1656,6 +1670,10 @@ class GuardianInboxActivity : ComponentActivity() {
                                     },
                                     onLockReader = { if (canReview()) lock() },
                                     listLoading = !whatsUpListLoaded,
+                                    restoreHistoryDestination = whatsUpHistoryDestination,
+                                    onHistoryDestinationChanged = { destination ->
+                                        if (canReview()) whatsUpHistoryDestination = destination
+                                    },
                                     nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                         {

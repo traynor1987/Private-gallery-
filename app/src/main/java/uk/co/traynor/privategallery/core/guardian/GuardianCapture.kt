@@ -133,11 +133,15 @@ internal object GuardianCapture {
             it >= 0 && prefs(context).getLong(FRIENDS_CONSENT_PROFILE, -1L) == it
         }
 
-    fun setFriendsCapture(context: Context, enabled: Boolean) {
+    fun hasFriendsCaptureConsent(context: Context): Boolean = friendsConsentProfile(context) != null
+
+    fun setFriendsCapture(context: Context, enabled: Boolean, canChange: () -> Boolean = { true }) {
+        if (!canChange()) return
         val requestedProfile = GuardianNotificationListener.configuredFriendsSerial(context)
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
         manage(context) { app, store ->
+            check(canChange())
             val changed = (friendsConsentProfile(app) != null) != enabled
             if (changed && enabled) revokeScopedAnalysis(store)
             val settings = prefs(app).edit()
@@ -147,6 +151,8 @@ internal object GuardianCapture {
                     requestedProfile == GuardianNotificationListener.configuredFriendsSerial(app))
                 settings.putLong(FRIENDS_CONSENT_PROFILE, requestedProfile)
             } else settings.remove(FRIENDS_CONSENT_PROFILE)
+            check(canChange() && (!enabled || (isEnabled(app) && GuardianNotificationListener.hasAccess(app) &&
+                requestedProfile == GuardianNotificationListener.configuredFriendsSerial(app))))
             check(settings.commit())
             if (changed && !enabled) runCatching { revokeScopedAnalysis(store) }
         }
@@ -201,6 +207,10 @@ internal object GuardianCapture {
         }.getOrNull()?.takeIf { it >= 0L } ?: return false
         val settings = prefs(context)
         val account = row.captureAccount ?: return false
+        // The extra capture lane is deliberately local-only. A transient
+        // secondary-source publication can never supply cloud analysis, an
+        // automatic Companion action, or a verified notification badge.
+        if (guardianSecondaryTransientCapture(account, key.conversation)) return false
         val approvedAccount = when (account) {
             "MAIN_WHATSAPP" -> key.app == GUARDIAN_WHATSAPP && key.profile == personal && includesMain(context)
             "DUAL_MESSENGER" -> key.app == GUARDIAN_WHATSAPP && key.profile != personal && friendsConsentProfile(context) == key.profile
@@ -278,6 +288,7 @@ internal object GuardianCapture {
                     val serial = app.getSystemService(UserManager::class.java)?.getSerialNumberForUser(Process.myUserHandle())
                     serial != null && serial >= 0 && serial == monitored.profile && serial == event.profileSerial
                 }.getOrDefault(false)
+                val secondaryTransient = guardianSecondaryTransientCapture(event.captureAccount, monitored.conversation)
                 val store = GuardianCaptureStore(app)
                 val now = guardianInboxClock(app)
                 var quietCollection = false
@@ -288,14 +299,14 @@ internal object GuardianCapture {
                         it.key.app == monitored.app && it.key.profile == monitored.profile && (!it.enabled || !it.retain)
                     }
                     // A transient notification key cannot prove it is outside a contact's explicit exclusion.
-                    val hasExclusion = isWhatsApp && monitored.conversation.startsWith("notification:") &&
-                        exclusions.isNotEmpty()
+                    val transientAllowed = guardianTransientCaptureAllowed(event.captureAccount, monitored.conversation,
+                        includeAccount, serviceOptedIn, exclusions.isNotEmpty())
                     val aliases = event.captureAliases + event.whatsUpIdentity?.directAliases.orEmpty()
                     val hasAliasExclusion = exclusions.any { it.key.conversation in aliases }
                     // A messaging app can rotate its shortcut or omit Person identity. A
                     // source-wide approval cannot establish that an unlisted thread is unrelated.
                     val allowUnlisted = serviceOptedIn && exclusions.isEmpty()
-                    if (hasExclusion || hasAliasExclusion ||
+                    if (!transientAllowed || hasAliasExclusion ||
                         !guardianCaptureAllowed(includeAccount, monitored, contact, allowUnlisted)) {
                         captureStage(GuardianCaptureStage.CONSENT)
                         return@execute
@@ -307,14 +318,20 @@ internal object GuardianCapture {
                     )
                     store.append(selected, days, now.wall, assess = false, clock = now) {
                         val stillDefault = currentPhonePackage == null || currentPhonePackage == defaultPhonePackage(app)
-                        stillDefault && GuardianNotificationListener.hasAccess(app) && isEnabled(app) && generation.get() == expected
+                        val stillFriends = event.captureAccount != "DUAL_MESSENGER" ||
+                            GuardianNotificationListener.configuredFriendsSerial(app) == monitored.profile
+                        val stillSourceConsent = !secondaryTransient || if (event.captureAccount == "DUAL_MESSENGER")
+                            friendsConsentProfile(app) == monitored.profile else
+                            GuardianNotificationSource.PHONE_MESSAGES in optedInSources(app)
+                        stillDefault && stillFriends && stillSourceConsent && GuardianNotificationListener.hasAccess(app) &&
+                            isEnabled(app) && generation.get() == expected
                     }
                 }
                 val captured = result.getOrNull()
                 if (captured != null && (captured.added > 0 || captured.allDurable)) {
                     // Classification may fail independently. A durable row remains Awaiting Analysis.
                     runCatching { store.assessCaptured(event, days, now, classifyWithoutExamples = true) }
-                    if (captured.allDurable && !captured.partial && captured.added > 0) {
+                    if (captured.allDurable && !captured.partial && captured.added > 0 && !secondaryTransient) {
                         runCatching { store.considerWhatsUpPause(event, captured.addedIds, days) {
                             generation.get() == expected && isEnabled(app) &&
                                 GuardianNotificationListener.hasAccess(app) && includesMain(app)

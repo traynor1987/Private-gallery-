@@ -417,6 +417,24 @@ private fun MessageIntelligenceDashboard(
     }
     LaunchedEffect(remote) { refreshStatus(); refreshBudget() }
     val colors = MaterialTheme.colorScheme
+    if (revokeDialog) {
+        BackHandler { revokeDialog = false }
+        Column(Modifier.fillMaxSize().padding(16.dp).testTag("whats-up-history-revoke-confirmation"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Turn off automatic analysis?", style = MaterialTheme.typography.headlineSmall)
+            Text("This revokes future cloud consent. Saved results and previous reservations stay retained.")
+            Button(enabled = canReview(), onClick = {
+                revokeDialog = false
+                coroutine.launch {
+                    notice = if (permitted() && currentRemote?.revoke?.invoke() == true) "Automatic analysis turned off."
+                        else "Unable to revoke. Check access and retry."
+                    refreshStatus()
+                }
+            }) { Text("Turn off") }
+            TextButton(onClick = { revokeDialog = false }) { Text("Cancel") }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("whats-up-intelligence-dashboard")) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Message Intelligence", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -489,16 +507,7 @@ private fun MessageIntelligenceDashboard(
             notice?.let { item { Text(it, modifier = Modifier.testTag("whats-up-dashboard-notice")) } }
         }
     }
-    if (revokeDialog) AlertDialog(onDismissRequest = { revokeDialog = false },
-        title = { Text("Turn off automatic analysis?") },
-        text = { Text("This revokes future cloud consent. Saved results and previous reservations stay retained.") },
-        confirmButton = { TextButton(onClick = {
-            revokeDialog = false
-            coroutine.launch {
-                notice = if (permitted() && currentRemote?.revoke?.invoke() == true) "Automatic analysis turned off." else "Unable to revoke. Check access and retry."
-                refreshStatus()
-            }
-        }) { Text("Turn off") } }, dismissButton = { TextButton(onClick = { revokeDialog = false }) { Text("Cancel") } })
+
 }
 
 private enum class CloudReviewTab { AUTOMATIC, HISTORY }
@@ -893,45 +902,58 @@ private fun WhatsUpCloudReviewWizard(
             val seconds = activeElapsed / 1000.0 / runChecked * queue.size
             if (seconds < 60) "About ${seconds.toInt()} sec" else "About ${kotlin.math.ceil(seconds / 60).toInt()} min"
         } else if (running) "Calculating…" else if (queue.isEmpty()) "Complete" else "Available when resumed"
-        AlertDialog(onDismissRequest = { pauseHistory(); showProgress = false },
-            title = { Text(if (queue.isEmpty()) "Analysis finished" else "Analysing messages") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()).testTag("whats-up-history-progress-modal"),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(choice?.provider?.title ?: "Provider unavailable", style = MaterialTheme.typography.labelMedium)
-                    Text(if (running && pauseRequested) "Pausing safely…" else if (running) "Running" else if (queue.isEmpty()) "Completed" else "Paused")
-                    Text("$percentage%", style = MaterialTheme.typography.displaySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
-                    LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                    Text("$processed of $total checked · ${queue.size} remaining", Modifier.testTag("whats-up-history-modal-count"))
-                    Row(Modifier.fillMaxWidth()) { Text("Saved · $saved", Modifier.weight(1f)); Text("Skipped · $skipped", Modifier.weight(1f)) }
-                    Row(Modifier.fillMaxWidth()) { Text("Unavailable · $unavailable", Modifier.weight(1f)); Text("Unconfirmed · $unconfirmed", Modifier.weight(1f)) }
-                    if (unavailable > 0 && queue.isNotEmpty()) Text("Unavailable pending item is still in the queue.", style = MaterialTheme.typography.bodySmall)
-                    Text("Estimated time left · $eta")
-                    val status = budget?.status
-                    Text(when {
-                        checkingBudget -> "Checking spending allowance…"
-                        status?.hasBudget == true -> "${budgetMoney(status.monthlyRemaining)} remaining · ${budgetMoney(status.monthlyLimit)} ceiling (last checked)"
-                        else -> "Spending allowance unavailable"
-                    }, style = MaterialTheme.typography.bodySmall)
-                    budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}",
-                        style = MaterialTheme.typography.labelSmall) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Keep screen awake during review", Modifier.weight(1f))
-                        Switch(keepAwake, onCheckedChange = { keepAwake = it })
-                    }
-                    notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Text("No completed or unconfirmed claims are resubmitted. Lock and dismissal pause review.", style = MaterialTheme.typography.bodySmall)
+        // The protected reader deliberately locks whenever its Activity loses
+        // window focus. A platform Dialog steals that focus even inside the
+        // same app, cancelling the foreground lease the instant analysis starts.
+        // Render this page inside the existing authenticated Activity instead.
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag("whats-up-history-progress-modal"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { pauseHistory(); showProgress = false }) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { if (running) pauseHistory() else if (queue.isEmpty()) showProgress = false else startHistory() },
-                    enabled = !stopping && (!pauseRequested || !running) && (running || queue.isEmpty() || !busy && historyConfirmed && canReview())) {
+                Text(if (queue.isEmpty()) "Analysis finished" else "Analysing messages",
+                    style = MaterialTheme.typography.titleLarge)
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(choice?.provider?.title ?: "Provider unavailable", style = MaterialTheme.typography.labelMedium)
+                Text(if (running && pauseRequested) "Pausing safely…" else if (running) "Running" else if (queue.isEmpty()) "Completed" else "Paused")
+                Text("$percentage%", style = MaterialTheme.typography.displaySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+                LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+                Text("$processed of $total checked · ${queue.size} remaining", Modifier.testTag("whats-up-history-modal-count"))
+                Row(Modifier.fillMaxWidth()) { Text("Saved · $saved", Modifier.weight(1f)); Text("Skipped · $skipped", Modifier.weight(1f)) }
+                Row(Modifier.fillMaxWidth()) { Text("Unavailable · $unavailable", Modifier.weight(1f)); Text("Unconfirmed · $unconfirmed", Modifier.weight(1f)) }
+                if (unavailable > 0 && queue.isNotEmpty()) Text("Unavailable pending item is still in the queue.", style = MaterialTheme.typography.bodySmall)
+                Text("Estimated time left · $eta")
+                val status = budget?.status
+                Text(when {
+                    checkingBudget -> "Checking spending allowance…"
+                    status?.hasBudget == true -> "${budgetMoney(status.monthlyRemaining)} remaining · ${budgetMoney(status.monthlyLimit)} ceiling (last checked)"
+                    else -> "Spending allowance unavailable"
+                }, style = MaterialTheme.typography.bodySmall)
+                budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}",
+                    style = MaterialTheme.typography.labelSmall) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Keep screen awake during review", Modifier.weight(1f))
+                    Switch(keepAwake, onCheckedChange = { keepAwake = it })
+                }
+                notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text("No completed or unconfirmed claims are resubmitted. Leaving the reader or its security timeout pauses review.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (queue.isNotEmpty()) OutlinedButton(onClick = ::stopHistory, enabled = !stopping,
+                    modifier = Modifier.weight(1f)) { Text("Stop") }
+                Button(onClick = { if (running) pauseHistory() else if (queue.isEmpty()) showProgress = false else startHistory() },
+                    enabled = !stopping && (!pauseRequested || !running) && (running || queue.isEmpty() || !busy && historyConfirmed && canReview()),
+                    modifier = Modifier.weight(1f)) {
                     Text(if (running) "Pause" else if (queue.isEmpty()) "Done" else "Resume")
                 }
-            },
-            dismissButton = {
-                if (queue.isNotEmpty()) TextButton(onClick = ::stopHistory, enabled = !stopping) { Text("Stop") }
-            })
+            }
+        }
+        return
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("whats-up-cloud-review"),
