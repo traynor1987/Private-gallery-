@@ -7,25 +7,25 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 |---|---|---|
 | 1 What's Up unlock | Pass | Preserve, rerun affected authentication checks |
 | 2 Conversation load | Fail | Metadata-first, encrypted incremental index, selective reader, cold-start and write performance; all four synthetic Android benchmarks passed through 73724ba; physical Fold validation outstanding |
-| 3 All eligible SMS notifications | Fail | Unified SMS notification admission/parser and conservative source-wide fallback for missing stable conversation identity; focused CI and physical SMS verification outstanding |
+| 3 All eligible SMS notifications | Fail | Unified SMS notification admission/parser and conservative source-wide fallback for missing stable conversation identity; focused CI passed; physical SMS verification outstanding |
 | 4 Main WhatsApp | Pass | Preserve source separation |
 | 5 WhatsApp FE | Fail | Conservative exact enrolled profile/account handling, source consent (explicit enrolled-only Friends settings switch) and isolation for notifications without stable conversation identity; physical dual-profile verification outstanding |
 | 6 Messenger | Pass | Preserve |
 | 7 Background capture | Pass | Preserve; new-message updates need populated physical test |
 | 8 Automatic analysis while closed | Partial | Deferred analysis reconnect and Companion incoming path changed; end-to-end owner test outstanding |
-| 9 History analysis lock | Fail | In-window progress/revoke confirmation avoids focus-induced self-lock; route-only restoration after authentication, paused journal requires explicit Resume; focused CI pending |
+| 9 History analysis lock | Fail | In-window progress/revoke confirmation avoids focus-induced self-lock; route-only restoration after authentication, paused journal requires explicit Resume; focused CI passed on integrated or follow-up candidate; physical acceptance pending |
 | 10 Saved analysis | Pass | Preserve durable receipts; no duplicate provider sends |
-| 11 Intelligence loads without scrolling | Partial | Status-first briefing and lifecycle-checked progressive archive read; focused CI and physical Fold pending |
+| 11 Intelligence loads without scrolling | Partial | Status-first briefing and lifecycle-checked progressive archive read; focused CI passed; physical Fold pending |
 | 12 Floating icon on Home | Pass | Preserve |
 | 13 Outside launcher Companion appearance | Partial | Shared orb artwork with outside-launcher tint/elevation correction; physical overlay parity pending |
 | 14 Drag and position | Pass | Preserve |
 | 15 Conversational chat | Pass | Preserve |
-| 16 Latest authorised message | Fail | Local latest-authorised query recognition and exact recency tie-break, still respects consent/lock/analysis preview; focused CI pending |
+| 16 Latest authorised message | Fail | Local latest-authorised query recognition and exact recency tie-break, still respects consent/lock/analysis preview; focused CI passed on integrated or follow-up candidate; physical acceptance pending |
 | 17 Chat memory | Pass | Preserve |
 | 18 Voice | Pass | Preserve |
-| 19 Confirmed reminder | Fail | Local draft scheduling followups, explicit creation confirmation and no ambiguous time inference; focused CI and physical scheduled delivery pending |
-| 20 Offline response | Fail | Bounded local utilities and offline query/reminder support; focused CI and physical disconnected-device test outstanding |
-| 21 Conversation health meter | Partial | Independent aggregate reader and bounded availability retry, exact provider/thread scope and revocation; focused CI pending |
+| 19 Confirmed reminder | Fail | Local draft scheduling followups, explicit creation confirmation and no ambiguous time inference; focused CI passed; physical scheduled delivery pending |
+| 20 Offline response | Fail | Bounded local utilities and offline query/reminder support; focused CI passed; physical disconnected-device test outstanding |
+| 21 Conversation health meter | Partial | Independent aggregate reader and bounded availability retry, exact provider/thread scope and revocation; focused CI passed on integrated or follow-up candidate; physical acceptance pending |
 | 22 Message analysis tags | Pass | Preserve |
 | 23 Normal vs potentially harmful | Pass | Shared Home/outside popup states for exact verified shopping, normal, and caution/harmful results; live authorisation rechecks clear stale text. Requires active authorised outside session, notification access and opt-ins; physical acceptance pending |
 | 24 Trusted shields | Pass | Preserve |
@@ -38,10 +38,10 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 | 31 Folder unread | Pass | Preserve |
 | 32 Library swipe | Pass | Preserve |
 | 33 Dock animation | Pass | Preserve |
-| 34 YouTube Music metadata | Fail | Media metadata fallback and reserved song caption space, native controls retained; focused CI and physical media test pending |
-| 35 Widget move/resize | Partial | Placement preserves neighbouring projected shortcut/widget anchors and rejects collisions; new page selection; focused CI and physical Fold checks pending |
+| 34 YouTube Music metadata | Fail | Media metadata fallback and reserved song caption space, native controls retained; focused CI passed; physical media test pending |
+| 35 Widget move/resize | Partial | Placement preserves neighbouring projected shortcut/widget anchors and rejects collisions; new page selection; focused CI passed; physical Fold checks pending |
 | 36 Home editing design | Fail | Clearer editing controls and explicit page/cell selection; physical visual acceptance and further design refinement remain open |
-| 37 Notification Centre | Partial | Home banner/search/reminder swipe origins and edit/drag/pause gates corrected; focused CI pending, Notification Centre visual redesign remains open |
+| 37 Notification Centre | Partial | Home banner/search/reminder swipe origins and edit/drag/pause gates corrected; focused CI passed on integrated or follow-up candidate; physical acceptance pending, Notification Centre compact grouped layout and All/Messages/Android filter added; targeted verification and physical visual acceptance pending |
 | 38 Fold transition | Pass | Preserve cover/inner transitions |
 | 39 Primary Space | Pass | Preserve |
 | 40 Hidden Space | Pass | Preserve security boundary |
@@ -65,3 +65,6 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 - Outstanding acceptance and source version update must be reconciled before freezing Build 113. No production signing, publishing, or release promotion.
 
 - Integrated owner-audit candidate 7b1142f runs: compiler/JVM 53048350277 and two-lane focused offline Android 53048350289. Follow-up changes only popup presentation and Home gesture/editing; rerun affected checks rather than unrelated prior benchmark lanes.
+
+- Exact successful receipts: compiler/JVM 53048350277 and 53048747828; focused Android 53048350289 (19/19 Companion/capture/Intelligence, 7/7 history) and 53048747862 (8/8 popup/Home). These are source-bound synthetic debug diagnostics, not production certification. Preserve all receipts.
+- Local model input inventory verifier added for issue #153: 17 synthetic host tests passed (new verifier and existing staging/package gates). Byte inventory verification alone does not approve a permanent storage origin or distribution. No real model bytes retrieved or uploaded.

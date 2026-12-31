@@ -20,9 +20,9 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          # Follow-up changing popup presentation and Home gesture/editing only.
-          - lane: popup-and-home
-            cases: 'uk.co.traynor.privategallery.launcher.CompanionIncoming110UiTest#pendingDoesNotPreviewAndSavedLowerConcernIsNeutral,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverHomeVerticalGesturesStillOpenDrawerAndWorkspace,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease,uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity,uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences,uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#coverVisualSearchPlacesOnlyTheExactSelectedWidgetAndFreeCell,uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#innerExpandableProviderNeverPlacesUnsupportedOrNonmatchingWidgets'
+          # Only affected Notification Centre routes, layout and preview privacy.
+          - lane: notification-centre
+            cases: 'uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverDefaultSwipeOpensNotificationsAndDashboardStillOpensControls,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#innerPreviouslySavedWorkspaceSwipeOpensNotifications,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverFooterNotificationActionIsDistinctFromControlCentre,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverContentProjectionExcludesMessagesAndPrivateBodies'
     env:
       EXACT_SOURCE: '${{ github.sha }}'
       ANDROID_CASES: '${{ matrix.cases }}'

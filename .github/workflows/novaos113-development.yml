@@ -57,6 +57,9 @@ jobs:
           printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
           install -m 0400 "$tmp" "$cache"
           printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
+      - name: Verify local model input inventory regressions (synthetic only)
+        working-directory: scripts/photointelligence
+        run: python3 -B -m unittest verify_local_model_inputs_test stage_packaged_models_test verify_packaged_models_test
       - name: Compile source and tests without signing
         run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 --no-daemon --console=plain
       - name: Run focused JVM regressions

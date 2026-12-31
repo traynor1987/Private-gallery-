@@ -88,6 +88,13 @@ class NotificationCentreAndroid17Test {
             assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         }
         captureNovaOwnerView(compose.activity, "notification-centre-$display")
+        compose.onNodeWithTag("notification-centre-filter-messages").assertIsDisplayed().performClick()
+        compose.onNodeWithText("What’s Up").assertIsDisplayed()
+        compose.onNodeWithText("Android notifications").assertDoesNotExist()
+        compose.onNodeWithTag("notification-centre-filter-android").performClick()
+        compose.onNodeWithText("Android notifications").assertIsDisplayed()
+        compose.onNodeWithText("What’s Up").assertDoesNotExist()
+        compose.onNodeWithTag("notification-centre-filter-all").performClick()
         compose.onNodeWithText("Control Centre").performClick()
         awaitControls(display)
         captureNovaOwnerView(compose.activity, "control-centre-$display", secure = false)
@@ -200,6 +207,10 @@ class NotificationCentreAndroid17Test {
             assertTrue(GuardianSafeNotifications.post(context, row))
             showPanels(NovaSystemId.NOTIFICATIONS, wide = false)
             compose.waitUntil(12_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("notification-centre-filter-android").performScrollTo().performClick()
+            compose.onNodeWithText(body).assertDoesNotExist()
+            compose.onNodeWithTag("notification-centre-filter-messages").performScrollTo().performClick()
             compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
             assertFalse(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
             // Dismiss the Android alert without deleting the encrypted Guardian row.
