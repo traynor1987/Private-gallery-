@@ -68,8 +68,9 @@ class WhatsUpPerformance113Test {
             whatsUpConversationEntries(baselineRows, true)
             val baselineMs = ms(baselineStart)
 
+            val storeMemo = WhatsUpConversationMemo()
             val coldStart = clock()
-            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true) { allowed }
+            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
             val coldMs = ms(coldStart)
             assertEquals(baselineRows, rows)
             assertEquals(baselineGroups, entries)
@@ -88,6 +89,16 @@ class WhatsUpPerformance113Test {
             assertTrue(encrypted.isFile)
             assertFalse(encrypted.readBytes().decodeToString().contains(fixtureBody))
             assertFalse(encrypted.readBytes().decodeToString().contains("Fixture 0"))
+            val pages = File(root, "whats-up-index-pages-v2")
+            fun pageFiles() = pages.listFiles().orEmpty().associateBy { it.name }
+            fun pageNames() = pageFiles().keys
+            val initialPages = pageNames()
+            assertTrue(initialPages.size > 1)
+            pageFiles().values.forEach {
+                val ciphertext = it.readBytes().decodeToString()
+                assertFalse(ciphertext.contains(fixtureBody))
+                assertFalse(ciphertext.contains("Fixture 0"))
+            }
             allowed = false
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
             allowed = true
@@ -101,23 +112,45 @@ class WhatsUpPerformance113Test {
 
             assertTrue(store.markWhatsUpRead(setOf(rows.first().id), days, now))
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
-            store.whatsUpInitialSnapshot(days, now, true) { allowed }
+            store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
             assertNotNull(store.readWhatsUpIndex(days, true) { allowed })
+            val afterRead = pageNames()
+            assertEquals("one changed bucket on a read receipt", 1, (afterRead - initialPages).size)
+            assertEquals(1, (initialPages - afterRead).size)
+            // Tamper with a referenced encrypted page: entire fast projection fails closed;
+            // a fresh authoritative snapshot reconstructs only the damaged page.
+            val corrupt = pageFiles().values.first()
+            val damaged = corrupt.readBytes()
+            damaged[damaged.lastIndex] = (damaged.last().toInt() xor 1).toByte()
+            corrupt.writeBytes(damaged)
+            assertNull(store.readWhatsUpIndex(days, true) { allowed })
+            store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
+            assertNotNull(store.readWhatsUpIndex(days, true) { allowed })
+            assertEquals(1, (pageNames() - afterRead).size)
             val first = entries.first()
             store.setWhatsUpConversationConcealed(first.stableId, first.sourceIds, true)
+            assertFalse(pages.exists())
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
-            store.whatsUpInitialSnapshot(days, now, true) { allowed }
+            store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
             assertFalse(store.readWhatsUpIndex(days, true) { allowed }!!.any { it.newestId == first.newestId })
             val (account, app, profile) = accounts.first()
-            val event = GuardianCaptureEvent(profile, "shortcut:$account-0", now.wall,
-                listOf(GuardianCaptureEntry(now.wall, "fixture-sender-0", "Synthetic incoming update", "Fixture 0")),
+            val beforeIncoming = pageNames()
+            val event = GuardianCaptureEvent(profile, "shortcut:$account-4", now.wall,
+                listOf(GuardianCaptureEntry(now.wall, "fixture-sender-4", "Synthetic incoming update", "Fixture 4")),
                 app = app, captureAccount = account)
             assertTrue(store.append(event, days, now.wall, assess = false, clock = now).allDurable)
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
-            assertEquals(2001, store.whatsUpInitialSnapshot(days, now, true) { allowed }.first.size)
+            val incomingStart = clock()
+            assertEquals(2001, store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }.first.size)
+            val incomingMs = ms(incomingStart)
+            assertEquals("only affected bucket rewritten on new capture", 1, (pageNames() - beforeIncoming).size)
+            assertEquals(1, (beforeIncoming - pageNames()).size)
+            assertNotNull(GuardianCaptureStore(ctx).readWhatsUpIndex(days, true) { allowed })
+            Log.i("WhatsUpPerformance113", "incremental_update_ms=$incomingMs; rewritten_pages=1; retained_pages=${pageNames().size - 1}")
             val deleted = store.deleteInboxMessages(setOf(rows.last().id), false, now)
             assertEquals(1, deleted.deleted)
             assertFalse(encrypted.exists())
+            assertFalse(pages.exists())
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
         } finally {
             preferenceNames.forEach { base.deleteSharedPreferences(it) }

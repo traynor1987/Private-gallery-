@@ -127,6 +127,8 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpListLoaded by mutableStateOf(false)
     private var whatsUpIndexRows by mutableStateOf(emptyList<GuardianWhatsUpIndexRow>())
     private val whatsUpConversationMemo = WhatsUpConversationMemo()
+    // Worker-side grouping cache contains metadata only, never decrypted message bodies.
+    private var whatsUpSnapshotMemo = WhatsUpConversationMemo()
     private var whatsUpLoad = 0
     private var whatsUpArchiveGeneration = 0L
     private var whatsUpRevealVersion = 0L
@@ -566,6 +568,7 @@ class GuardianInboxActivity : ComponentActivity() {
             whatsUpListLoaded = false
             whatsUpIndexRows = emptyList()
             whatsUpConversationMemo.clear()
+            whatsUpSnapshotMemo = WhatsUpConversationMemo()
         }
         cloudConversations = emptySet()
         operation?.cancel()
@@ -2078,6 +2081,7 @@ class GuardianInboxActivity : ComponentActivity() {
         fun current() = canReview() && generation == whatsUpArchiveGeneration &&
             revision == GuardianCaptureStore.archiveChanges.value
         val startedAt = SystemClock.elapsedRealtime()
+        val snapshotMemo = whatsUpSnapshotMemo
         if (!whatsUpListLoaded) {
             whatsUpIndexRows = emptyList()
             val index = withContext(Dispatchers.IO) {
@@ -2092,7 +2096,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val now = guardianInboxClock(applicationContext)
-                store.whatsUpInitialSnapshot(days, now, showSenders, ::current)
+                store.whatsUpInitialSnapshot(days, now, showSenders, snapshotMemo, ::current)
             }
         }
         if (!current()) return

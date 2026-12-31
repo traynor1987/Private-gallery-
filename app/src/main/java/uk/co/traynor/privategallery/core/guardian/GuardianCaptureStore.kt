@@ -669,9 +669,12 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             .filterValues { it.isNotEmpty() }
         val updated = if (concealed) remaining + (thread to (sourceIds + current[thread].orEmpty())) else remaining
         require(updated.size <= MAX_RECORDS)
-        if (updated != current) whatsUpConcealArchive().writeArchive(updated.map { (id, ids) ->
-            JSONObject().put("thread", id).put("sources", JSONArray(ids.toList()))
-        })
+        if (updated != current) {
+            if (concealed) GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
+            whatsUpConcealArchive().writeArchive(updated.map { (id, ids) ->
+                JSONObject().put("thread", id).put("sources", JSONArray(ids.toList()))
+            })
+        }
         updated
     }
 
@@ -1034,12 +1037,14 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     /** Build the initial list and encrypted projection from one authoritative read.
      * The index never returns thread authority, analysis text, or a message body. */
     fun whatsUpInitialSnapshot(days: Int, now: GuardianInboxClock, showSenders: Boolean,
+        memo: uk.co.traynor.privategallery.launcher.WhatsUpConversationMemo? = null,
         allowed: () -> Boolean): Pair<List<GuardianInboxRow>, List<WhatsUpConversationEntry>> = synchronized(lock) {
         check(allowed())
         val currentRows = projectWhatsUpRows(retainedRows(days, now.wall), days, now)
         val pause = GuardianWhatsUpPause.current(context)
-        val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
-            currentRows.filterNot { pause?.blocks(it) == true }, showSenders)
+        val visibleRows = currentRows.filterNot { pause?.blocks(it) == true }
+        val entries = memo?.update(visibleRows, showSenders, emptySet(), emptyMap())
+            ?: uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(visibleRows, showSenders)
         val conceal = whatsUpConcealedConversations()
         check(allowed() && pause == GuardianWhatsUpPause.current(context))
         if (pause == null) runCatching {
@@ -1047,7 +1052,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             val index = GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc"))
             val summaries = entries.filterNot { it.isConcealed(conceal) }.map { entry ->
                 GuardianWhatsUpIndexRow(entry.newestId, entry.title, entry.captureAccount ?: "other",
-                    entry.messageAt, entry.unreadCount, entry.count)
+                    entry.messageAt, entry.unreadCount, entry.count, entry.stableId, entry.arrivedAt)
             }
             if (index.read(key(false), stamp, allowed) == null)
                 index.write(key(false), stamp, summaries) {
@@ -2850,7 +2855,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             }
         }
         // Remove the disposable projection before an owner-approved deletion.
-        if (erased.isNotEmpty()) AtomicFile(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
+        if (erased.isNotEmpty()) GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
         // Commit independent encrypted deletion intent before AtomicFile can roll a main write back.
         recordDeletions(rows.filter { it.optBoolean("deleted") })
         write(rows)
@@ -2987,7 +2992,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     fun clear() = synchronized(lock) {
         if (alias == KEY_ALIAS) {
             check(!recoveryDirectory.exists() || recoveryDirectory.deleteRecursively())
-            AtomicFile(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
+            GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
         }
         keyStore().deleteEntry(alias)
         atomic.delete()
