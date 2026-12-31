@@ -164,6 +164,42 @@ internal fun whatsUpConversationEntries(
     }.sortedWith(whatsUpEntryOrder)
 }
 
+/** Session-only immutable projection cache. Alias resolution may merge/split threads
+ * within one app/profile, so that whole identity partition is recomputed on a
+ * change. Other partitions and unchanged conversation objects keep their identity.
+ * No bodies beyond the already admitted list previews; discard on reader lock. */
+internal class WhatsUpConversationMemo {
+    private data class Scope(val app: String?, val profile: Long?)
+    private data class Part(val rows: List<GuardianInboxRow>, val showSenders: Boolean,
+        val readIds: Set<String>, val previews: Map<String, WhatsUpListPreview>,
+        val entries: List<WhatsUpConversationEntry>)
+    private var parts: Map<Scope, Part> = emptyMap()
+
+    fun clear() { parts = emptyMap() }
+
+    fun update(rows: List<GuardianInboxRow>, showSenders: Boolean, readIds: Set<String>,
+        previews: Map<String, WhatsUpListPreview>): List<WhatsUpConversationEntry> {
+        val grouped = rows.distinctBy { it.id }.groupBy { Scope(it.conversation?.app, it.conversation?.profile) }
+        parts = grouped.mapValues { (scope, members) ->
+            val ids = members.mapTo(hashSetOf()) { it.id }
+            val localReadIds = readIds.intersect(ids)
+            val localPreviews = previews.filterKeys(ids::contains)
+            val previous = parts[scope]
+            if (previous != null && previous.rows == members && previous.showSenders == showSenders &&
+                previous.readIds == localReadIds && previous.previews == localPreviews) previous
+            else {
+                val old = previous?.entries.orEmpty().associateBy { it.stableId }
+                val next = whatsUpConversationEntries(members, showSenders,
+                    readIds = localReadIds, listPreviews = localPreviews).map { entry ->
+                    old[entry.stableId]?.takeIf { it == entry } ?: entry
+                }
+                Part(members, showSenders, localReadIds, localPreviews, next)
+            }
+        }
+        return parts.values.flatMap { it.entries }.sortedWith(whatsUpEntryOrder)
+    }
+}
+
 /** A Messenger shortcut alone conveys a conversation, never a trusted caller or account. */
 private fun messengerDirectId(row: GuardianInboxRow): String? {
     val shortcut = row.conversation?.conversation?.takeIf { it.startsWith("shortcut:") } ?: return null

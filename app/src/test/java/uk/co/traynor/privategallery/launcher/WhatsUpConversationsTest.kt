@@ -86,6 +86,23 @@ class WhatsUpConversationsTest {
     private fun row(id: String, time: Long, section: GuardianInboxSection, thread: GuardianConversationKey?) =
         GuardianInboxRow(id, time, section, 0, senderName = "Synthetic sender", conversation = thread)
 
+    @Test fun sessionMemoReusesUnchangedPartitionsAndMatchesFullProjection() {
+        val mainRow = row("main", 5, GuardianInboxSection.READY, main)
+            .copy(captureAccount = "MAIN_WHATSAPP", assessment = GuardianAssessment.LOW_RISK)
+        val dualRow = row("dual", 6, GuardianInboxSection.READY, dual)
+            .copy(captureAccount = "DUAL_MESSENGER", assessment = GuardianAssessment.LOW_RISK)
+        val memo = WhatsUpConversationMemo()
+        val first = memo.update(listOf(mainRow, dualRow), true, emptySet(), emptyMap())
+        val changed = listOf(mainRow, dualRow, mainRow.copy(id = "next", time = 7L))
+        val second = memo.update(changed, true, setOf("main"), emptyMap())
+        assertEquals(whatsUpConversationEntries(changed, true, readIds = setOf("main")), second)
+        assertTrue(first.first { it.captureAccount == "DUAL_MESSENGER" } ===
+            second.first { it.captureAccount == "DUAL_MESSENGER" })
+        memo.clear()
+        assertFalse(second.first { it.captureAccount == "DUAL_MESSENGER" } ===
+            memo.update(changed, true, setOf("main"), emptyMap()).first { it.captureAccount == "DUAL_MESSENGER" })
+    }
+
     @Test fun launcherCapturedBadgeExcludesConcealedPausedReadAndProtectedRows() {
         val safe = row("safe", 1, GuardianInboxSection.READY, main.copy(conversation = "person-key:safe"))
             .copy(captureAccount = "MAIN_WHATSAPP", assessment = GuardianAssessment.LOW_RISK,

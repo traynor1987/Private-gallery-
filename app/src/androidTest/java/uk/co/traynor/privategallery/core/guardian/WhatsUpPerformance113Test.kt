@@ -1,0 +1,127 @@
+package uk.co.traynor.privategallery.core.guardian
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import uk.co.traynor.privategallery.launcher.WhatsUpConversationMemo
+import uk.co.traynor.privategallery.launcher.whatsUpConversationEntries
+import java.io.File
+import java.util.UUID
+
+/** Synthetic-only populated storage benchmark. No provider consent, requests,
+ * user notifications, real contacts or production archive are used. */
+@RunWith(AndroidJUnit4::class)
+class WhatsUpPerformance113Test {
+    @Test fun populatedIndexAuthorityInvalidationAndTimings() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val token = UUID.randomUUID().toString()
+        val root = File(base.cacheDir, "whats-up-113-benchmark-$token")
+        check(root.mkdir())
+        val preferenceNames = mutableSetOf<String>()
+        val ctx = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = root
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val isolated = "whats-up-113-$token-$name"
+                preferenceNames.add(isolated)
+                return base.getSharedPreferences(isolated, mode)
+            }
+        }
+        try {
+            val store = GuardianCaptureStore(ctx)
+            val now = guardianInboxClock(ctx)
+            val days = GuardianCapture.retention(ctx)
+            val accounts = listOf(
+                Triple("MAIN_WHATSAPP", GUARDIAN_WHATSAPP, 1L),
+                Triple("DUAL_MESSENGER", GUARDIAN_WHATSAPP, 2L),
+                Triple(GUARDIAN_MESSENGER_ACCOUNT, GUARDIAN_MESSENGER, 1L),
+                Triple(GUARDIAN_PHONE_MESSAGES_ACCOUNT, "com.google.android.apps.messaging", 1L),
+            )
+            val fixtureBody = "Synthetic benchmark body"
+            for ((account, app, profile) in accounts) repeat(5) { conversation ->
+                val entries = List(100) { i ->
+                    GuardianCaptureEntry(now.wall - (100-i)*60_000L - conversation*1_000L,
+                        "fixture-sender-$conversation", "$fixtureBody $account/$conversation/$i", "Fixture $conversation")
+                }
+                assertTrue(store.append(GuardianCaptureEvent(profile, "shortcut:$account-$conversation",
+                    now.wall, entries, app = app, captureAccount = account), days, now.wall,
+                    assess = false, clock = now).allDurable)
+            }
+            var allowed = true
+            fun clock() = SystemClock.elapsedRealtimeNanos()
+            fun ms(start: Long) = (clock()-start)/1_000_000.0
+            // Legacy-shaped reference: repeat full archive projections and grouping before
+            // exposing the list, as the pre-113 path did. This is not a physical old-APK launch.
+            val baselineStart = clock()
+            val baselineRows = store.whatsUpRows(days, now)
+            assertEquals(2000, baselineRows.size)
+            val baselineGroups = whatsUpConversationEntries(baselineRows, true)
+            store.whatsUpRows(days, now)
+            store.whatsUpListPreviews(baselineGroups, days, now) { allowed }
+            whatsUpConversationEntries(baselineRows, true)
+            val baselineMs = ms(baselineStart)
+
+            val coldStart = clock()
+            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true) { allowed }
+            val coldMs = ms(coldStart)
+            assertEquals(baselineRows, rows)
+            assertEquals(baselineGroups, entries)
+            assertEquals(accounts.map { it.first }.toSet(), entries.mapNotNull { it.captureAccount }.toSet())
+            assertEquals(2000, entries.sumOf { it.count })
+            assertEquals(20, entries.size)
+
+            val warmStart = clock()
+            val index = GuardianCaptureStore(ctx).readWhatsUpIndex(days, true) { allowed }
+            val warmMs = ms(warmStart)
+            assertNotNull(index)
+            assertEquals(entries.map { it.newestId }, index!!.map { it.newestId })
+            assertEquals(entries.sumOf { it.unreadCount }, index.sumOf { it.unreadCount })
+            assertNull(store.readWhatsUpIndex(days, false) { allowed })
+            val encrypted = File(root, "whats-up-list-index-v1.enc")
+            assertTrue(encrypted.isFile)
+            assertFalse(encrypted.readBytes().decodeToString().contains(fixtureBody))
+            assertFalse(encrypted.readBytes().decodeToString().contains("Fixture 0"))
+            allowed = false
+            assertNull(store.readWhatsUpIndex(days, true) { allowed })
+            allowed = true
+
+            val memo = WhatsUpConversationMemo()
+            memo.update(rows, true, emptySet(), emptyMap())
+            val recompositionStart = clock()
+            assertEquals(entries, memo.update(rows, true, emptySet(), emptyMap()))
+            val memoMs = ms(recompositionStart)
+            Log.i("WhatsUpPerformance113", "rows=2000; conversations=20; legacy_shaped_reference_ms=$baselineMs; cold_metadata_ms=$coldMs; warm_index_ms=$warmMs; memo_ms=$memoMs")
+
+            assertTrue(store.markWhatsUpRead(setOf(rows.first().id), days, now))
+            assertNull(store.readWhatsUpIndex(days, true) { allowed })
+            store.whatsUpInitialSnapshot(days, now, true) { allowed }
+            assertNotNull(store.readWhatsUpIndex(days, true) { allowed })
+            val first = entries.first()
+            store.setWhatsUpConversationConcealed(first.stableId, first.sourceIds, true)
+            assertNull(store.readWhatsUpIndex(days, true) { allowed })
+            store.whatsUpInitialSnapshot(days, now, true) { allowed }
+            assertFalse(store.readWhatsUpIndex(days, true) { allowed }!!.any { it.newestId == first.newestId })
+            val (account, app, profile) = accounts.first()
+            val event = GuardianCaptureEvent(profile, "shortcut:$account-0", now.wall,
+                listOf(GuardianCaptureEntry(now.wall, "fixture-sender-0", "Synthetic incoming update", "Fixture 0")),
+                app = app, captureAccount = account)
+            assertTrue(store.append(event, days, now.wall, assess = false, clock = now).allDurable)
+            assertNull(store.readWhatsUpIndex(days, true) { allowed })
+            assertEquals(2001, store.whatsUpInitialSnapshot(days, now, true) { allowed }.first.size)
+            val deleted = store.deleteInboxMessages(setOf(rows.last().id), false, now)
+            assertEquals(1, deleted.deleted)
+            assertFalse(encrypted.exists())
+            assertNull(store.readWhatsUpIndex(days, true) { allowed })
+        } finally {
+            preferenceNames.forEach { base.deleteSharedPreferences(it) }
+            assertTrue(root.deleteRecursively())
+        }
+    }
+}

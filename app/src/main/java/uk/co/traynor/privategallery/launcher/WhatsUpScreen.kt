@@ -6,6 +6,7 @@ import uk.co.traynor.privategallery.ui.NovaCompactRow
 import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import uk.co.traynor.privategallery.ui.NovaCompactStatus
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsAppBrand
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIndexRow
 import uk.co.traynor.privategallery.ui.NovaSegment
 import uk.co.traynor.privategallery.ui.NovaSegments
 import uk.co.traynor.privategallery.ui.novaPanel
@@ -151,6 +152,7 @@ internal fun WhatsUpScreen(
     onShowSendersChanged: ((Boolean) -> Unit)? = null,
     onLockReader: (() -> Unit)? = null,
     scheduleMessageReminder: (suspend (GuardianInboxRow, String, String, CompanionReminderDraft, Boolean, () -> Boolean) -> Boolean)? = null,
+    listLoading: Boolean = false,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -272,6 +274,7 @@ internal fun WhatsUpScreen(
                         showSettings = true
                     },
                     modifier = panel,
+                    loading = listLoading,
                 )
             }
             if (split) VerticalDivider()
@@ -359,6 +362,7 @@ private fun WhatsUpList(
     onManageTrusted: () -> Unit,
     onComposeSms: () -> Unit,
     modifier: Modifier,
+    loading: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val query = navigation.query
@@ -452,7 +456,12 @@ private fun WhatsUpList(
             }
         }
         failure?.let { WhatsUpError(it) }
-        if (showOverview) {
+        if (loading && entries.isEmpty() && failure == null) {
+            Box(Modifier.weight(1f).fillMaxWidth().testTag("whats-up-loading"), contentAlignment = Alignment.Center) {
+                Text("Loading conversations…", color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (showOverview) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 WhatsUpOverview(entries, trusted, onSelect, onManageTrusted)
             }
@@ -463,7 +472,7 @@ private fun WhatsUpList(
                     entry.trustKeys.any { it in trusted }, selectedAccount == ALL_MESSAGES,
                     onClick = { onSelect(entry) })
             }
-            if (shown.isEmpty()) item {
+            if (shown.isEmpty() && !loading && failure == null) item {
                 Text(if (entries.isEmpty()) "No captured conversations" else "No matching conversations",
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
@@ -472,6 +481,51 @@ private fun WhatsUpList(
             if (account != selectedAccount) {
                 onAccount(account)
                 if (!showOverview) scope.launch { state.scrollToItem(0) }
+            }
+        }
+    }
+}
+
+/** Fast authenticated projection while the live archive and its eligibility rules are
+ * revalidated. No previews, message bodies, trust changes or thread actions here. */
+@Composable
+internal fun WhatsUpFastIndexList(rows: List<GuardianWhatsUpIndexRow>, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val firstAccount = remember(rows) { rows.firstOrNull { it.account == MAIN_ACCOUNT }?.account ?: rows.firstOrNull()?.account }
+    val shown = remember(rows, firstAccount) { rows.filter { it.account == firstAccount } }
+    val context = LocalContext.current
+    val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    Column(Modifier.fillMaxSize().background(whatsUpBackground()).testTag("whats-up-index-list")) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            WhatsUpMark(Modifier.size(42.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("What's Up", style = MaterialTheme.typography.titleLarge)
+                Text("Checking message previews…", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 14.dp)) {
+            items(shown, key = { it.newestId }) { entry ->
+                Row(Modifier.fillMaxWidth().clickable { onSelect(entry.newestId) }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.ChatBubbleOutline, null, tint = colors.onSecondaryContainer)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("Preview loading · ${entry.count} captured", style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(timeFormat.format(java.util.Date(entry.messageAt)), style = MaterialTheme.typography.labelSmall)
+                        if (entry.unreadCount > 0) Badge { Text(entry.unreadCount.coerceAtMost(999).toString()) }
+                    }
+                }
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = .5f))
             }
         }
     }
