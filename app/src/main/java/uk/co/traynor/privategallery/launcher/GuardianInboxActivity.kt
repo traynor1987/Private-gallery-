@@ -2086,6 +2086,16 @@ class GuardianInboxActivity : ComponentActivity() {
         val startedAt = SystemClock.elapsedRealtime()
         val snapshotMemo = whatsUpSnapshotMemo
         val readSession = whatsUpReadSession
+        fun publishInitialMetadata(snapshot: List<GuardianInboxRow>) {
+            if (!current() || whatsUpListLoaded) return
+            rows = snapshot
+            whatsUpPreviews = emptyMap()
+            whatsUpListLoaded = true
+            whatsUpIndexRows = emptyList()
+            ++whatsUpLoad
+            if (uk.co.traynor.privategallery.BuildConfig.DEBUG)
+                android.util.Log.d("WhatsUpPerformance", "first_metadata_ms=${SystemClock.elapsedRealtime()-startedAt} rows=${snapshot.size}")
+        }
         if (!whatsUpListLoaded) {
             whatsUpIndexRows = emptyList()
             val index = withContext(Dispatchers.IO) {
@@ -2100,7 +2110,10 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val now = guardianInboxClock(applicationContext)
-                store.whatsUpInitialSnapshot(days, now, showSenders, snapshotMemo, readSession, ::current)
+                store.whatsUpInitialSnapshot(days, now, showSenders, snapshotMemo, readSession,
+                    onMetadataReady = { metadata, _ ->
+                        runOnUiThread { publishInitialMetadata(metadata) }
+                    }, allowed = ::current)
             }
         }
         if (!current()) return
@@ -2113,23 +2126,15 @@ class GuardianInboxActivity : ComponentActivity() {
             failure = "The encrypted Guardian archive could not be read."
             return
         }
-        // First paint uses authenticated metadata only. The slower, verified preview
-        // projection runs independently; no message body is displayed prematurely.
-        // Existing nonempty lists are not reset during refresh.
-        if (!whatsUpListLoaded) {
-            rows = snapshot
-            whatsUpPreviews = emptyMap()
-            whatsUpListLoaded = true
-            whatsUpIndexRows = emptyList()
-            ++whatsUpLoad
-            // A selected indexed row is resolved only now against exact live source IDs.
-            whatsUpLinkedMessageId?.let { id ->
-                whatsUpLinkedMessageId = null
-                intent.removeExtra(WHATS_UP_LINKED_MESSAGE)
-                val linked = entries.firstOrNull { id in it.sourceIds }
-                if (linked != null) openWhatsUpThread(linked)
-                else failure = "The linked message is no longer available."
-            }
+        // A queued main-thread publication may have painted already. The
+        // authoritative result is still required before resolving exact links.
+        publishInitialMetadata(snapshot)
+        whatsUpLinkedMessageId?.let { id ->
+            whatsUpLinkedMessageId = null
+            intent.removeExtra(WHATS_UP_LINKED_MESSAGE)
+            val linked = entries.firstOrNull { id in it.sourceIds }
+            if (linked != null) openWhatsUpThread(linked)
+            else failure = "The linked message is no longer available."
         }
         if (uk.co.traynor.privategallery.BuildConfig.DEBUG)
             android.util.Log.d("WhatsUpPerformance", "metadata_ms=${SystemClock.elapsedRealtime()-startedAt} rows=${snapshot.size}")

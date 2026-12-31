@@ -838,21 +838,29 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val ids = retained.mapTo(HashSet()) { it.getString("id") }
         val addedIds = incoming.keys.filterTo(linkedSetOf()) { it in ids && it !in existing }
         val added = addedIds.size
-        var withinCapacity = retained.size <= MAX_CAPTURE_RECORDS && fits(retained)
-        if (!withinCapacity && added > 0 && retained.size <= MAX_CAPTURE_RECORDS) {
-            // Optional intelligence must not make an otherwise admissible capture fail.
-            addedIds.forEach { incoming[it]?.remove("practicalIntentV1") }
-            withinCapacity = fits(retained)
-        }
-        if (!withinCapacity && event.whatsUpIdentity != null && added > 0 && retained.size <= MAX_CAPTURE_RECORDS) {
-            // Retry without optional metadata before rejecting this batch.
-            addedIds.forEach { incoming[it]?.remove("whatsUpIdentity") }
-            withinCapacity = fits(retained)
-        }
-        if (!withinCapacity || !mayCommit()) {
+        // Duplicate-only notification refreshes are already durable; no new
+        // capacity or ciphertext is needed. New captures serialize exactly once
+        // per admissible candidate, reusing the bounded bytes for encryption.
+        if (added > 0) {
+            var prepared = if (retained.size <= MAX_CAPTURE_RECORDS) prepareBounded(retained) else null
+            if (prepared == null && retained.size <= MAX_CAPTURE_RECORDS) {
+                addedIds.forEach { incoming[it]?.remove("practicalIntentV1") }
+                prepared = prepareBounded(retained)
+            }
+            if (prepared == null && event.whatsUpIdentity != null && retained.size <= MAX_CAPTURE_RECORDS) {
+                addedIds.forEach { incoming[it]?.remove("whatsUpIdentity") }
+                prepared = prepareBounded(retained)
+            }
+            val admitted = prepared ?: return@synchronized GuardianCaptureResult(0, stored.count { !it.optBoolean("deleted") }, true, false)
+            try {
+                if (!mayCommit()) return@synchronized GuardianCaptureResult(0, stored.count { !it.optBoolean("deleted") }, true, false)
+                if (alias == KEY_ALIAS) preserveRecovery()
+                writePreparedArchive(admitted)
+                signalArchiveWrite()
+            } finally { admitted.fill(0) }
+        } else if (!mayCommit()) {
             return@synchronized GuardianCaptureResult(0, stored.count { !it.optBoolean("deleted") }, true, false)
         }
-        if (added > 0) write(retained)
         val readable = retained.filterNot { it.optBoolean("deleted") }.mapTo(HashSet()) { it.getString("id") }
         GuardianCaptureResult(added, readable.size, partial,
             incoming.isNotEmpty() && !partial && incoming.keys.all { it in readable }, addedIds)
@@ -976,7 +984,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     /** Authenticate the exact encrypted inputs, not just modification times. A
      * pending AtomicFile recovery, active pause, or missing source fails closed. */
-    private fun whatsUpIndexStamp(days: Int, showSenders: Boolean): String? = runCatching {
+    private fun whatsUpSourceStamp(days: Int): String? = runCatching {
         if (alias != KEY_ALIAS || !destination.isFile || GuardianWhatsUpPause.current(context) != null)
             return@runCatching null
         val digest = MessageDigest.getInstance("SHA-256")
@@ -985,9 +993,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
             digest.update(bytes)
         }
-        part("whats-up-index-v1")
+        part("whats-up-source-v2")
         part(context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString())
-        part(days.toString()); part(showSenders.toString())
+        part(days.toString())
         part(GuardianNotificationListener.hasAccess(context).toString())
         part(android.provider.Telephony.Sms.getDefaultSmsPackage(context).orEmpty())
         // Bind scope and provider settings without persisting values or credentials.
@@ -1022,6 +1030,12 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         java.util.HexFormat.of().formatHex(digest.digest())
     }.getOrNull()
 
+    private fun whatsUpDisplayStamp(source: String, showSenders: Boolean): String =
+        fingerprint("$source:senders=$showSenders".encodeToByteArray())
+
+    private fun whatsUpIndexStamp(days: Int, showSenders: Boolean): String? =
+        whatsUpSourceStamp(days)?.let { whatsUpDisplayStamp(it, showSenders) }
+
     fun readWhatsUpIndex(days: Int, showSenders: Boolean, allowed: () -> Boolean): List<GuardianWhatsUpIndexRow>? =
         synchronized(lock) {
             if (!allowed()) return@synchronized null
@@ -1039,9 +1053,10 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     fun whatsUpInitialSnapshot(days: Int, now: GuardianInboxClock, showSenders: Boolean,
         memo: uk.co.traynor.privategallery.launcher.WhatsUpConversationMemo? = null,
         readSession: GuardianWhatsUpReadSession? = null,
+        onMetadataReady: ((List<GuardianInboxRow>, List<WhatsUpConversationEntry>) -> Unit)? = null,
         allowed: () -> Boolean): Pair<List<GuardianInboxRow>, List<WhatsUpConversationEntry>> = synchronized(lock) {
         check(allowed())
-        val readerSourceBefore = if (readSession != null) whatsUpIndexStamp(days, false) else null
+        val sourceBefore = whatsUpSourceStamp(days)
         val storedRows = retainedRows(days, now.wall)
         val currentRows = projectWhatsUpRows(storedRows, days, now)
         val pause = GuardianWhatsUpPause.current(context)
@@ -1050,8 +1065,14 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             ?: uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(visibleRows, showSenders)
         val conceal = whatsUpConcealedConversations()
         check(allowed() && pause == GuardianWhatsUpPause.current(context))
-        if (pause == null) runCatching {
-            val stamp = whatsUpIndexStamp(days, showSenders) ?: return@runCatching
+        // The authenticated caller may paint metadata before secondary page
+        // generation. Never publish message bodies or cached authorization.
+        val verifiedSource = if (pause == null && sourceBefore != null)
+            whatsUpSourceStamp(days)?.takeIf { it == sourceBefore } else null
+        check(allowed() && pause == GuardianWhatsUpPause.current(context))
+        onMetadataReady?.invoke(currentRows, entries)
+        if (verifiedSource != null) runCatching {
+            val stamp = whatsUpDisplayStamp(verifiedSource, showSenders)
             val index = GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc"))
             val summaries = entries.filterNot { it.isConcealed(conceal) }.map { entry ->
                 GuardianWhatsUpIndexRow(entry.newestId, entry.title, entry.captureAccount ?: "other",
@@ -1064,11 +1085,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             Unit
         }
         check(allowed() && pause == GuardianWhatsUpPause.current(context))
-        if (readSession != null && pause == null && readerSourceBefore != null) {
-            whatsUpIndexStamp(days, false)?.takeIf { it == readerSourceBefore }?.let { source ->
-                readSession.replace(source, storedRows, entries) {
-                    allowed() && GuardianWhatsUpPause.current(context) == null
-                }
+        if (readSession != null && verifiedSource != null) {
+            readSession.replace(whatsUpDisplayStamp(verifiedSource, false), storedRows, entries) {
+                allowed() && GuardianWhatsUpPause.current(context) == null
             }
         }
         check(allowed() && pause == GuardianWhatsUpPause.current(context))
@@ -2105,8 +2124,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (unread.isNotEmpty()) {
             unread.forEach { it.put("whatsUpRead", true) }
             // The caller retains its in-session read state if this bounded archive is full.
-            if (!fits(rows)) return@synchronized false
-            writeArchive(rows)
+            val prepared = prepareBounded(rows) ?: return@synchronized false
+            try { writePreparedArchive(prepared) } finally { prepared.fill(0) }
             if (alias == KEY_ALIAS) archiveRevision.value += 1
         }
         true
@@ -3094,17 +3113,51 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         try { it.size + 1 + IV_BYTES + TAG_BYTES <= MAX_BYTES } finally { it.fill(0) }
     }
 
+    private fun prepareBounded(rows: List<JSONObject>): ByteArray? {
+        val plain = JSONArray(rows).toString().toByteArray(Charsets.UTF_8)
+        if (plain.size + 1 + IV_BYTES + TAG_BYTES <= MAX_BYTES) return plain
+        plain.fill(0)
+        return null
+    }
+
+    private fun encodePlain(plain: ByteArray, associatedData: ByteArray = aad): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
+        check(cipher.iv.size == IV_BYTES)
+        cipher.updateAAD(associatedData)
+        return byteArrayOf(VERSION) + cipher.iv + cipher.doFinal(plain)
+    }
+
     private fun encode(rows: List<JSONObject>, associatedData: ByteArray = aad): ByteArray {
         val plain = JSONArray(rows).toString().toByteArray(Charsets.UTF_8)
-        return try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
-            check(cipher.iv.size == IV_BYTES)
-            cipher.updateAAD(associatedData)
-            byteArrayOf(VERSION) + cipher.iv + cipher.doFinal(plain)
-        } finally {
-            plain.fill(0)
+        return try { encodePlain(plain, associatedData) } finally { plain.fill(0) }
+    }
+
+    /** Exact post-commit comparison remains mandatory, without allocating a second
+     * archive-sized buffer. AtomicFile recovery behavior is unchanged. */
+    private fun verifyCommittedArchive(expected: ByteArray) {
+        if (alias == KEY_ALIAS) preserveRecovery()
+        val buffer = ByteArray(64 * 1024)
+        atomic.openRead().use { input ->
+            var offset = 0
+            while (offset < expected.size) {
+                val count = input.read(buffer, 0, minOf(buffer.size, expected.size - offset))
+                check(count > 0 && java.util.Arrays.mismatch(buffer, 0, count, expected, offset, offset + count) == -1)
+                offset += count
+            }
+            check(input.read() == -1)
         }
+    }
+
+    private fun writePreparedArchive(plain: ByteArray) {
+        val blob = encodePlain(plain)
+        writeBlob(atomic, blob)
+        verifyCommittedArchive(blob)
+    }
+
+    private fun signalArchiveWrite() {
+        if (alias == KEY_ALIAS) archiveRevision.value += 1
+        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
     }
 
     /** This path alone has an owner approval that can expire while encrypting/writing. */
@@ -3115,23 +3168,21 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val blob = encode(rows)
         require(blob.size <= MAX_BYTES)
         if (!guardianGuardedAtomicWrite(atomic, blob, mayCommit)) return false
-        check(readBlob()?.contentEquals(blob) == true)
-        if (alias == KEY_ALIAS) archiveRevision.value += 1
-        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
+        verifyCommittedArchive(blob)
+        signalArchiveWrite()
         return true
     }
 
     private fun writeArchive(rows: List<JSONObject>) {
         val blob = encode(rows)
         writeBlob(atomic, blob)
-        check(readBlob()?.contentEquals(blob) == true)
+        verifyCommittedArchive(blob)
     }
 
     private fun write(rows: List<JSONObject>) {
         if (alias == KEY_ALIAS) preserveRecovery()
         writeArchive(rows)
-        if (alias == KEY_ALIAS) archiveRevision.value += 1
-        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
+        signalArchiveWrite()
     }
 
     private fun writeBlob(target: AtomicFile, blob: ByteArray) {

@@ -71,8 +71,15 @@ class WhatsUpPerformance113Test {
             val storeMemo = WhatsUpConversationMemo()
             val reader = GuardianWhatsUpReadSession()
             val coldStart = clock()
-            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }
+            var firstMetadataMs = -1.0
+            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader,
+                onMetadataReady = { metadata, conversations ->
+                    assertEquals(2000, metadata.size)
+                    assertEquals(20, conversations.size)
+                    firstMetadataMs = ms(coldStart)
+                }) { allowed }
             val coldMs = ms(coldStart)
+            assertTrue(firstMetadataMs in 0.0..coldMs)
             assertEquals(baselineRows, rows)
             assertEquals(baselineGroups, entries)
             assertEquals(accounts.map { it.first }.toSet(), entries.mapNotNull { it.captureAccount }.toSet())
@@ -126,7 +133,9 @@ class WhatsUpPerformance113Test {
             val memoMs = ms(recompositionStart)
             Log.i("WhatsUpPerformance113", "rows=2000; conversations=20; legacy_shaped_reference_ms=$baselineMs; cold_metadata_ms=$coldMs; warm_index_ms=$warmMs; memo_ms=$memoMs")
 
+            val readWriteStart = clock()
             assertTrue(store.markWhatsUpRead(setOf(rows.first().id), days, now))
+            val readWriteMs = ms(readWriteStart)
             assertEquals(fullBodies, store.whatsUpThreadBodies(targetIds, days, now, targetIds, readSession = reader) { allowed })
             assertNull("changed archive invalidates reader pages", reader.lastSelectionStats())
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
@@ -156,7 +165,24 @@ class WhatsUpPerformance113Test {
             val event = GuardianCaptureEvent(profile, "shortcut:$account-4", now.wall,
                 listOf(GuardianCaptureEntry(now.wall, "fixture-sender-4", "Synthetic incoming update", "Fixture 4")),
                 app = app, captureAccount = account)
+            val appendStart = clock()
             assertTrue(store.append(event, days, now.wall, assess = false, clock = now).allDurable)
+            val appendMs = ms(appendStart)
+            val authority = File(root, GuardianCaptureStore.ARCHIVE_NAME)
+            val capturedBytes = authority.readBytes()
+            val capturedRevision = GuardianCaptureStore.archiveChanges.value
+            val duplicateStart = clock()
+            val duplicate = store.append(event, days, now.wall, assess = false, clock = now)
+            val duplicateMs = ms(duplicateStart)
+            assertTrue(duplicate.allDurable)
+            assertEquals(0, duplicate.added)
+            assertArrayEquals(capturedBytes, authority.readBytes())
+            assertEquals(capturedRevision, GuardianCaptureStore.archiveChanges.value)
+            val denied = event.copy(entries = listOf(GuardianCaptureEntry(now.wall, "fixture-sender-4", "Synthetic denied capture", "Fixture 4")))
+            assertFalse(store.append(denied, days, now.wall, assess = false, clock = now, mayCommit = { false }).allDurable)
+            assertArrayEquals(capturedBytes, authority.readBytes())
+            assertEquals(capturedRevision, GuardianCaptureStore.archiveChanges.value)
+            Log.i("WhatsUpPerformance113", "first_metadata_ms=$firstMetadataMs; total_preparation_ms=$coldMs; read_write_ms=$readWriteMs; append_ms=$appendMs; duplicate_ms=$duplicateMs")
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
             val incomingStart = clock()
             assertEquals(2001, store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }.first.size)
