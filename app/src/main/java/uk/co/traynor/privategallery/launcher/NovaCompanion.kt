@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -524,17 +525,17 @@ internal fun NovaCompanion(
                             Icon(Icons.Default.KeyboardArrowDown, "Dismiss this alert", tint = Color.White)
                         }
                     }
-                    Text(when {
-                        incoming == CompanionIncomingAnalysis.HARMFUL -> "Potentially harmful message. Review when ready."
-                        incoming == CompanionIncomingAnalysis.CAUTION -> "A message may be upsetting. Review when ready."
-                        showReminder -> safePreview ?: "A message may contain a reminder."
-                        incoming == CompanionIncomingAnalysis.LOWER -> safePreview ?: "New message · review privately"
-                        else -> incoming.label
-                    }, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    Text(incoming.popupBody(normalPreviews && CompanionIncomingSignal.normalPreviews(context),showReminder,safePreview),
+                        color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium)
                     if (incoming.reviewable) Button(onClick = { reviewSignal(practical = showReminder) },
+                        colors = ButtonDefaults.buttonColors(containerColor = when(incoming) {
+                            CompanionIncomingAnalysis.HARMFUL -> Color(0xFFAD3731)
+                            CompanionIncomingAnalysis.CAUTION -> Color(0xFF7F4C16)
+                            else -> Color(0xFF0F7492)
+                        }, contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth().testTag("nova-companion-popup-action")) {
-                        Text(if (showReminder) "Set reminder" else if (incoming.warning) "Review safely" else "View")
+                        Text(incoming.popupAction(showReminder))
                     }
                 }
             }

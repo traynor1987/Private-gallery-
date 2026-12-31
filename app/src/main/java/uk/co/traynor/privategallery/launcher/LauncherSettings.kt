@@ -885,7 +885,7 @@ internal fun LauncherLayoutEditor(
                         TextButton(onClick = { selectedShortcut = null }) { Text("Cancel move") }
                     }
                 }
-                if (editable) Text(if (chosen == null) "Select a shortcut to move it, or select a widget to resize it."
+                if (editable) Text(if (chosen == null) "Tap an app to move it. Tap a widget to move or resize it, including on another page."
                     else "Choose an empty cell.", style = MaterialTheme.typography.bodySmall)
                 if (!protectedBySanctuary) LauncherVisualEditGrid(geometry, current, displayWidgets.filter { it.page == page }, byComponent,
                     state.appearance, chosen, editable, actions.widgetSizes != null, ::label, ::widgetLabel,

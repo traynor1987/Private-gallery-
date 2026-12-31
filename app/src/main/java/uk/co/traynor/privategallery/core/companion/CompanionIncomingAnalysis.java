@@ -38,6 +38,23 @@ public enum CompanionIncomingAnalysis {
         return this == LOWER && exactPractical;
     }
 
+    /** Shared presentation for collapsed Home and outside cards. Never accept text or
+     * practical actions for a warning, pending, excluded or unconfirmed result, even
+     * if a caller retains a previously authorised lower-concern preview. */
+    public String popupBody(boolean normalPreviewAllowed, boolean exactPractical, String verifiedLowerPreview) {
+        return switch(this) {
+            case HARMFUL -> "Potentially harmful message. Review when ready.";
+            case CAUTION -> "A message may be upsetting. Review when ready.";
+            case LOWER -> normalPreviewAllowed && verifiedLowerPreview != null && !verifiedLowerPreview.isBlank()
+                    ? verifiedLowerPreview
+                    : practicalReady(exactPractical) ? "A message may contain a reminder." : "New message · review privately";
+            default -> label;
+        };
+    }
+    public String popupAction(boolean exactPractical) {
+        return warning ? "Review safely" : practicalReady(exactPractical) ? "Set reminder" : "View";
+    }
+
     /** A completed receipt is not a saved advisory. A submission still in the
      * exact deferred queue may be pending; an unconfirmed retired claim is not. */
     public static CompanionIncomingAnalysis unsaved(boolean eligible, boolean connectionAvailable,

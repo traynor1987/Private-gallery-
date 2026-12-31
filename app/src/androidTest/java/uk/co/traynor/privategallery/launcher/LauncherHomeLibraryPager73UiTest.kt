@@ -316,7 +316,9 @@ class LauncherHomeLibraryPager73UiTest {
     }
 
     @Test fun coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation() {
-        state = state.copy(workspaceGesture = LauncherGesture.NOTIFICATIONS)
+        state = state.copy(workspaceGesture = LauncherGesture.NOTIFICATIONS,
+            homeOptions = state.homeOptions.copy(showSanctuaryBanner = true),
+            drawer = state.drawer.copy(search = LauncherSearchPlacement.HOME))
         val launched = mutableListOf<String>()
         compose.setContent {
             NovaLauncherScreen(state, apps, emptyList(), emptyMap(), true, false,
@@ -325,6 +327,15 @@ class LauncherHomeLibraryPager73UiTest {
                     foregroundAllowed = { true }, launch = { false }, openCoreApp = { false },
                     openSystemSettings = { false }, openUpdates = { false },
                 ))
+        }
+        // Both surfaces were previously outside the notification gesture detectors.
+        // A downward drag must not click the Sanctuary card or search button.
+        listOf(compose.onNodeWithTag("launcher-sanctuary-status"), compose.onNodeWithTag("launcher-home-search-button")).forEach { node ->
+            node.performTouchInput {
+                swipe(center, Offset(center.x, height + 160f), durationMillis = 260)
+            }
+            compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         }
         compose.onNodeWithTag("launcher-notification-gesture").performTouchInput {
             swipe(Offset(width * .4f, height * .2f), Offset(width * .4f, height + 160f), durationMillis = 260)

@@ -291,43 +291,49 @@ class CompanionOutsideService : Service() {
         return true
     }
 
+    private fun clearIncomingPresentation() {
+        removeCompactSignal()
+        signalButton?.apply {
+            text = ""
+            contentDescription = ""
+            isEnabled = false
+        }
+        signalCard?.visibility = View.GONE
+        signalSanctuaryButton?.visibility = View.GONE
+        signalReminderAvailable = false
+        orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
+        orbButton?.contentDescription = "Open or move Nova Companion"
+    }
     private suspend fun refreshIncomingSignal(){
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
-            removeCompactSignal()
-            signalCard?.visibility=View.GONE
-            signalSanctuaryButton?.visibility=View.GONE
-            signalReminderAvailable=false
-            orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
-            orbButton?.contentDescription="Open or move Nova Companion"
+            clearIncomingPresentation()
             return
         }
         if(!CompanionIncomingSignal.current(signalLease))
             signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
-        val incoming=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
-        // Verified caution/harmful results keep their severity ring. A separately
-        // verified practical suggestion can also show a data-free helpful marker.
-        if(!signalSurfaceAllowed())return
+        val expected = signalLease
+        fun stillAdmitted() = expected != null && signalLease === expected &&
+            CompanionIncomingSignal.current(expected) && signalSurfaceAllowed() && CompanionIncomingSignal.allowed(this)
+        val incoming=CompanionIncomingSignal.check(this,expected,::stillAdmitted)
+        if(!stillAdmitted()) { clearIncomingPresentation(); return }
         val reminder=incoming.practicalReady(incoming==CompanionIncomingAnalysis.LOWER&&
-            CompanionIncomingSignal.reminderAvailable(this,signalLease,::signalSurfaceAllowed))
-        if(!signalSurfaceAllowed())return
+            CompanionIncomingSignal.reminderAvailable(this,expected,::stillAdmitted))
+        if(!stillAdmitted()) { clearIncomingPresentation(); return }
+        val preview = if (incoming == CompanionIncomingAnalysis.LOWER && CompanionIncomingSignal.normalPreviews(this))
+            CompanionIncomingSignal.preview(this,expected,::stillAdmitted) else null
+        if(!stillAdmitted()) { clearIncomingPresentation(); return }
+        // Recheck live preview consent after the last suspended verification; a
+        // previous preference snapshot cannot authorise rendering ongoing text.
         val previewEnabled = CompanionIncomingSignal.normalPreviews(this)
-        val preview = if (incoming == CompanionIncomingAnalysis.LOWER && previewEnabled)
-            CompanionIncomingSignal.preview(this,signalLease,::signalSurfaceAllowed) else null
-        if (!signalSurfaceAllowed()) { removeCompactSignal(); return }
         signalReminderAvailable=reminder
         val cardVisible = incoming.reviewable && incoming.popupVisible(previewEnabled,reminder)
         signalCard?.visibility=if(incoming.popupVisible(previewEnabled,reminder)) View.VISIBLE else View.GONE
-        if (chatPanel == null && cardVisible) showCompactSignal(incoming,reminder,preview)
+        if (chatPanel == null && cardVisible) showCompactSignal(incoming,reminder,preview.takeIf { previewEnabled })
         else removeCompactSignal()
         signalButton?.apply {
-            text=when {
-                reminder -> preview?.let { "$it\nSet reminder" } ?: "A message may contain a reminder · Review privately"
-                incoming==CompanionIncomingAnalysis.LOWER -> preview?.let { "$it\nView" } ?: "New message · View privately"
-                incoming==CompanionIncomingAnalysis.HARMFUL -> "Potentially harmful message · Review privately"
-                incoming==CompanionIncomingAnalysis.CAUTION -> "A new message may be upsetting · Review privately"
-                else -> incoming.label+(if(incoming.reviewable) " · Unlock to review" else "")
-            }
+            text=if (incoming.reviewable) incoming.popupBody(previewEnabled,reminder,preview)+"\n"+incoming.popupAction(reminder)
+                else incoming.label
             contentDescription=text
             isEnabled=incoming.reviewable||reminder
             setTextColor(when(incoming){
@@ -409,14 +415,16 @@ class CompanionOutsideService : Service() {
             CompanionIncomingAnalysis.CAUTION -> Color.rgb(255,200,92)
             else -> Color.rgb(114,224,204)
         })
-        compactBody?.text = when {
-            status == CompanionIncomingAnalysis.HARMFUL -> "Potentially harmful message. Review when ready."
-            status == CompanionIncomingAnalysis.CAUTION -> "A message may be upsetting. Review when ready."
-            practical -> preview ?: "A message may contain a reminder."
-            status == CompanionIncomingAnalysis.LOWER -> preview ?: "New message · review privately"
-            else -> status.label
+        compactBody?.text = status.popupBody(CompanionIncomingSignal.normalPreviews(this),practical,preview)
+        compactAction?.apply {
+            text = status.popupAction(practical)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(when(status) {
+                CompanionIncomingAnalysis.HARMFUL -> Color.rgb(173,55,49)
+                CompanionIncomingAnalysis.CAUTION -> Color.rgb(127,76,22)
+                else -> Color.rgb(15,116,146)
+            })
+            setTextColor(Color.WHITE)
         }
-        compactAction?.text = if (practical) "Set reminder" else if (status.warning) "Review safely" else "View"
     }
     private fun removeCompactSignal() {
         val card = compactSignal ?: return
@@ -702,7 +710,7 @@ class CompanionOutsideService : Service() {
         return runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.isSuccess
     }
     private fun hide(keepSignal:Boolean=false){
-        removeCompactSignal()
+        clearIncomingPresentation()
         val snapshot=chatPanel?.retire();chatPanel=null
         if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
         else minimizedDialogue=emptyList()

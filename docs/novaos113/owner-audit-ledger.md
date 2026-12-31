@@ -27,7 +27,7 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 | 20 Offline response | Fail | Bounded local utilities and offline query/reminder support; focused CI and physical disconnected-device test outstanding |
 | 21 Conversation health meter | Partial | Independent aggregate reader and bounded availability retry, exact provider/thread scope and revocation; focused CI pending |
 | 22 Message analysis tags | Pass | Preserve |
-| 23 Normal vs potentially harmful | Pass | Preserve; proactive popup variants need physical verification |
+| 23 Normal vs potentially harmful | Pass | Shared Home/outside popup states for exact verified shopping, normal, and caution/harmful results; live authorisation rechecks clear stale text. Requires active authorised outside session, notification access and opt-ins; physical acceptance pending |
 | 24 Trusted shields | Pass | Preserve |
 | 25 Sanctuary block | Pass | Preserve |
 | 26 FE available during Sanctuary | Pass | Preserve |
@@ -39,9 +39,9 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 | 32 Library swipe | Pass | Preserve |
 | 33 Dock animation | Pass | Preserve |
 | 34 YouTube Music metadata | Fail | Media metadata fallback and reserved song caption space, native controls retained; focused CI and physical media test pending |
-| 35 Widget move/resize | Partial | Open: placement collision and Fold layout checks |
-| 36 Home editing design | Fail | Open: owner visual acceptance and editing usability |
-| 37 Notification Centre | Partial | Open: gesture reliability and design refinement |
+| 35 Widget move/resize | Partial | Placement preserves neighbouring projected shortcut/widget anchors and rejects collisions; new page selection; focused CI and physical Fold checks pending |
+| 36 Home editing design | Fail | Clearer editing controls and explicit page/cell selection; physical visual acceptance and further design refinement remain open |
+| 37 Notification Centre | Partial | Home banner/search/reminder swipe origins and edit/drag/pause gates corrected; focused CI pending, Notification Centre visual redesign remains open |
 | 38 Fold transition | Pass | Preserve cover/inner transitions |
 | 39 Primary Space | Pass | Preserve |
 | 40 Hidden Space | Pass | Preserve security boundary |
@@ -63,3 +63,5 @@ Owner audit of 50 questions, 31 December 2026. Preserve Build 112 passing behavi
 - Selective-reader benchmark 53045985947 passed (full 82.020 ms, partial 12.380 ms, 35 decoded rows). Latest exact source 73724ba compiler 53046765751 and benchmark 53046765747 passed: reference 516.978 ms, full cold preparation 256.834 ms, first metadata 167.464 ms, warm index 34.926 ms, exact full read 59.800 ms vs selective 10.210 ms (27 decoded rows), incremental update 220.701 ms (one page rewritten/14 retained), read receipt 122.203 ms, append 128.703 ms, duplicate 62.075 ms. These are synthetic, not physical-device measurements. Preserve receipts; requalify affected paths.
 - Source-controlled archive format, original encryption, tombstones, recovery snapshots and write verification retained. Full canonical writes/reads remain necessary for mutation and recovery; no claim of a paged disk migration.
 - Outstanding acceptance and source version update must be reconciled before freezing Build 113. No production signing, publishing, or release promotion.
+
+- Integrated owner-audit candidate 7b1142f runs: compiler/JVM 53048350277 and two-lane focused offline Android 53048350289. Follow-up changes only popup presentation and Home gesture/editing; rerun affected checks rather than unrelated prior benchmark lanes.

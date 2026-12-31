@@ -1419,6 +1419,8 @@ internal fun LauncherHome(
                     val index = page - firstHome
                     val activePage = pager.settledPage == page
                     var homeMenu by remember(index) { mutableStateOf(false) }
+                    val notificationSwipeAllowed = activePage && !normalControlsPaused && !homeMenu &&
+                        gestures.drag == null && gestures.menu == null
                     val canEditHome = !state.homeOptions.layoutLocked && !protectedBySanctuary
                     val canAddWidget = canEditHome
                     val openBackgroundEditor by rememberUpdatedState<() -> Unit>({
@@ -1439,7 +1441,7 @@ internal fun LauncherHome(
                             if (state.homeOptions.showHeader) {
                                 LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings,
                                     onEdit.takeIf { canEditHome }, onControlCentre, widgetsForPage.takeIf { canAddWidget },
-                                    notificationGestureEnabled = activePage && gestures.drag == null && gestures.menu == null)
+                                    notificationGestureEnabled = notificationSwipeAllowed)
                             }
                             DropdownMenu(expanded = homeMenu, onDismissRequest = { homeMenu = false }) {
                                 if (canEditHome) DropdownMenuItem(text = { Text("Edit Home") }, onClick = {
@@ -1456,33 +1458,41 @@ internal fun LauncherHome(
                                 })
                             }
                         }
-                        if (state.homeOptions.showSanctuaryBanner) {
-                            LauncherSanctuaryStatusCard(sanctuaryStatus, expanded = wide && !compact,
-                                onOpen = actions.openSanctuary)
-                        }
-                        if (state.drawer.search != LauncherSearchPlacement.DRAWER) {
-                            OutlinedButton(
-                                onClick = { onDrawer(true) },
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = .5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            ) {
-                                Icon(Icons.Default.Search, null, Modifier.size(17.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Search apps")
-                            }
-                        }
                         fun reminderWidgetPageAllowed() = index == layout.startPage &&
                             pager.currentPage == page && pager.settledPage == page && !pager.isScrollInProgress &&
                             !protectedBySanctuary && !normalControlsPaused && !homeMenu
-                        if (reminderWidgetVisible && reminderWidgetPageAllowed()) {
-                            LauncherReminderHomeWidget(
-                                allowed = { reminderWidgetPageAllowed() && reminderWidgetAllowed() },
-                                open = reminderWidgetOpen,
-                            )
+                        // These Home surfaces used to be gaps between the header and grid
+                        // detectors. Keep their taps, but let a deliberate downward drag
+                        // open Nova notifications just like the rest of the Home page.
+                        Column(Modifier.fillMaxWidth().novaNotificationSwipe(
+                            enabled = notificationSwipeAllowed, atTop = { !pager.isScrollInProgress },
+                        )) {
+                            if (state.homeOptions.showSanctuaryBanner) {
+                                LauncherSanctuaryStatusCard(sanctuaryStatus, expanded = wide && !compact,
+                                    onOpen = actions.openSanctuary)
+                            }
+                            if (state.drawer.search != LauncherSearchPlacement.DRAWER) {
+                                OutlinedButton(
+                                    onClick = { onDrawer(true) },
+                                    modifier = Modifier.testTag("launcher-home-search-button"),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = .5f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                ) {
+                                    Icon(Icons.Default.Search, null, Modifier.size(17.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Search apps")
+                                }
+                            }
+                            if (reminderWidgetVisible && reminderWidgetPageAllowed()) {
+                                LauncherReminderHomeWidget(
+                                    allowed = { reminderWidgetPageAllowed() && reminderWidgetAllowed() },
+                                    open = reminderWidgetOpen,
+                                )
+                            }
                         }
                         val widgetTouch = remember { WidgetTouchOrigin() }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().novaNotificationSwipe(
-                            enabled = activePage && gestures.drag == null && gestures.menu == null,
+                            enabled = notificationSwipeAllowed,
                             atTop = { !pager.isScrollInProgress },
                             widgetTouch = widgetTouch,
                         )) {
@@ -1610,7 +1620,9 @@ internal fun LauncherHome(
                 footerContent = {
                 Column(
                     Modifier.fillMaxWidth().clipToBounds().novaNotificationSwipe(
-                        enabled = !atGuardian && !atIntelligence && !atLibrary && gestures.drag == null && gestures.menu == null,
+                        enabled = !atGuardian && !atIntelligence && !atLibrary && !normalControlsPaused &&
+                            gestures.drag == null && gestures.menu == null,
+                        atTop = { !pager.isScrollInProgress },
                     ).then(
                         // The shared footer must still be measurable for offscreen Home
                         // pages, but a settled special page must never expose its controls.
