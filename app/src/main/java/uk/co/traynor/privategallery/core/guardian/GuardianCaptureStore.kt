@@ -2077,6 +2077,24 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             GuardianWhatsUpPause.current(context) == pause && whatsUpConcealedConversations() == concealed }.orEmpty()
     }
 
+    /** An explicitly requested, transient preview from the newest eligible capture.
+     * Use the same source/account, concealment and pause admission as Companion review.
+     * Do not bypass a pending analysis, hold or ordinary What's Up preview rule. */
+    fun companionLatestSafeMessage(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): String? =
+        synchronized(lock) {
+            if (!allowed()) return@synchronized null
+            val (row, stored) = companionNotificationCandidates(days, now, allowed).firstOrNull()
+                ?: return@synchronized null
+            if (!row.mayShowWhatsUpBody() || row.partialCapture != false ||
+                companionIncomingAnalysis(row.id, days, now, allowed = allowed) != CompanionIncomingAnalysis.LOWER)
+                return@synchronized null
+            if (!allowed()) return@synchronized null
+            val body = stored.getString("text").take(512).trimEnd(Char::isHighSurrogate)
+                .filterNot { it.isISOControl() && it != '\n' || Character.getType(it) == Character.FORMAT.toInt() }
+            if (body.isBlank() || !allowed()) return@synchronized null
+            "Latest eligible captured message (preview):\n$body"
+        }
+
     fun companionNotificationReviewRows(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): List<GuardianInboxRow> =
         synchronized(lock) { companionNotificationCandidates(days, now, allowed).map { it.first } }
 

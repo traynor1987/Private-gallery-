@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Narrow local intent vocabulary. Unsupported wording never grants broader record access. */
 internal enum class CompanionLocalIntent {
-    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY
+    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY, LATEST_MESSAGE
 }
 
 internal object CompanionLocalQuery {
@@ -14,6 +14,13 @@ internal object CompanionLocalQuery {
             "now", "and now", "refresh", "check again", "what about now" -> previous
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
             "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES
+            "latest message", "last message", "latest messages", "read my latest message",
+            "read my last message", "what does my latest message say", "what does my last message say",
+            "what did my latest message say", "what did my last message say", "what does my newest message say",
+            "what was my last message", "what was my latest message", "show my latest message",
+            "tell me my latest message", "tell me what my latest message says",
+            "what does my latest authorised message say", "what does my latest authorized message say",
+            "what did my latest whatsapp message say" -> CompanionLocalIntent.LATEST_MESSAGE
             "notifications", "safe notifications", "any notifications", "what notifications do i have" -> CompanionLocalIntent.NOTIFICATIONS
             "what have i missed", "anything new" -> CompanionLocalIntent.MISSED
             "what have i missed today", "anything new today" -> CompanionLocalIntent.MISSED_TODAY

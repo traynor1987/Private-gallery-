@@ -20,6 +20,15 @@ class CompanionLocalQueryTest {
         assertEquals(CompanionLocalIntent.GUARDIAN, CompanionLocalQuery.intent("Any concerning messages?", null))
         assertEquals(CompanionLocalIntent.GUARDIAN, CompanionLocalQuery.intent("Now?", CompanionLocalIntent.GUARDIAN))
     }
+    @Test fun latestMessageQuestionsStayLocalAndDoNotGrantAccess() {
+        listOf("What does my latest message say?", "Read my last message", "Tell me what my latest message says",
+            "What did my latest WhatsApp message say?", "What does my latest authorised message say?").forEach {
+            assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, null))
+        }
+        assertEquals(CompanionLocalIntent.LATEST_MESSAGE,
+            CompanionLocalQuery.intent("refresh", CompanionLocalIntent.LATEST_MESSAGE))
+        assertNull(CompanionLocalQuery.intent("Send my latest message to AI", null))
+    }
     @Test fun historyAndGuardianResultsNeverTreatMissingResultsAsSafety() {
         assertTrue(CompanionLocalQuery.history(null, false).contains("unavailable"))
         assertTrue(CompanionLocalQuery.history(4, false).contains("including already-read"))

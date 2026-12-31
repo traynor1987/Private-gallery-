@@ -17,6 +17,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
         REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
         HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
+        LATEST_MESSAGE("Read latest permitted message locally (not sent to AI)"),
     }
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
@@ -37,13 +38,14 @@ internal class CompanionLocalData(private val context: Context, private val acti
     /** Count replies are ephemeral and invalidated when the underlying protection/data revision changes. */
     data class Epoch(val permission: Long, val archive: Long, val notifications: Long,
                      val generation: Int, val paused: Any?, val retainedDays: Int, val localDay: LocalDate,
-                     val guardianAllowed: Boolean, val providerRevisions: Map<String, *>?)
+                     val guardianAllowed: Boolean, val latestMessageAllowed: Boolean, val providerRevisions: Map<String, *>?)
     fun epoch() = Epoch(revision(), GuardianCaptureStore.archiveChanges.value,
         GuardianNotificationListener.launcherNotificationChanges.value,
         GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value,
         GuardianCapture.retention(app), LocalDate.now(),
         enabled(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app),
-        if (enabled(Access.GUARDIAN)) providerRevisions.all.toMap() else null)
+        enabled(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) && GuardianNotificationListener.hasConnectedAccess(app),
+        if (enabled(Access.GUARDIAN) || enabled(Access.LATEST_MESSAGE)) providerRevisions.all.toMap() else null)
 
     private fun captureCount(access: Access, todayOnly: Boolean = false): Int? = runCatching {
         fun allowed() = permitted(access) && GuardianCapture.isEnabled(app)
@@ -90,6 +92,20 @@ internal class CompanionLocalData(private val context: Context, private val acti
         statuses.takeIf { allowed() && snapshot == epoch() && days == GuardianCapture.retention(app) }
     }.getOrNull()
 
+    private fun latestMessage(): String = runCatching {
+        fun allowed() = permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
+            GuardianNotificationListener.hasConnectedAccess(app)
+        if (!allowed()) return@runCatching "Latest message unavailable. Check capture and notification access."
+        val snapshot = epoch()
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        val store = GuardianCaptureStore(app)
+        // Never include this result in durable chat history or a provider payload.
+        val result = store.companionLatestSafeMessage(days, now) { allowed() && snapshot == epoch() }
+        if (!allowed() || snapshot != epoch()) "Latest message access changed. Ask again."
+        else result ?: "No eligible latest message can be displayed yet. Protected, paused, concealed and unverified messages stay private."
+    }.getOrDefault("Latest message unavailable. No cloud request was sent.")
+
     private fun notifications(): Int? = runCatching {
         fun allowed() = permitted(Access.NOTIFICATIONS) && GuardianNotificationListener.hasConnectedAccess(app)
         if (!allowed()) return@runCatching null
@@ -105,7 +121,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
         CompanionLocalIntent.NOTES -> listOf(Access.NOTES)
         else -> emptyList()
     }
-    /** Never returns message content, notification metadata or cloud-ready context. */
+    /** Only an explicit, separate latest-message grant can return a transient safe preview. Never cloud-ready context. */
     fun answer(intent: CompanionLocalIntent): String {
         check(active())
         return when (intent) {
@@ -114,6 +130,8 @@ internal class CompanionLocalData(private val context: Context, private val acti
                 val todayOnly = intent == CompanionLocalIntent.MESSAGES_TODAY
                 CompanionLocalQuery.messages(captureCount(Access.MESSAGES, todayOnly), todayOnly)
             }
+            CompanionLocalIntent.LATEST_MESSAGE -> if (!enabled(Access.LATEST_MESSAGE))
+                "Latest message access is off. Grant it in Companion options to read permitted messages locally." else latestMessage()
             CompanionLocalIntent.NOTIFICATIONS -> if (!enabled(Access.NOTIFICATIONS))
                 "Notification count access is off. You can grant it in Companion options." else CompanionLocalQuery.notifications(notifications())
             CompanionLocalIntent.MISSED -> answer(CompanionLocalIntent.MESSAGES) + "\n" + answer(CompanionLocalIntent.NOTIFICATIONS)

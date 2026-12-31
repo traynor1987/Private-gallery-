@@ -55,6 +55,8 @@ class CompanionLocalUnread112Test {
             assertTrue(broker.answer(CompanionLocalIntent.HISTORY).contains("access is off"))
             assertTrue(broker.answer(CompanionLocalIntent.GUARDIAN).contains("access is off"))
             broker.set(CompanionLocalData.Access.HISTORY, true)
+            assertFalse(broker.enabled(CompanionLocalData.Access.LATEST_MESSAGE))
+            assertTrue(broker.answer(CompanionLocalIntent.LATEST_MESSAGE).contains("access is off"))
             val store = GuardianCaptureStore(ctx)
             val now = guardianInboxClock(ctx)
             val days = GuardianCapture.retention(ctx)
@@ -75,6 +77,12 @@ class CompanionLocalUnread112Test {
                 assertFalse(reply.contains("synthetic-0"))
             }
             checkAnswer(2)
+            assertNull(store.companionLatestSafeMessage(days, now) { false })
+            broker.set(CompanionLocalData.Access.LATEST_MESSAGE, true)
+            val latest = broker.answer(CompanionLocalIntent.LATEST_MESSAGE)
+            uniqueTexts.forEach { assertFalse(latest.contains(it)) }
+            broker.set(CompanionLocalData.Access.LATEST_MESSAGE, false)
+            assertTrue(broker.answer(CompanionLocalIntent.LATEST_MESSAGE).contains("access is off"))
             assertTrue(broker.answer(CompanionLocalIntent.HISTORY).contains("2 eligible captured"))
             assertTrue(store.markWhatsUpRead(setOf(rows.first().id), days, now))
             checkAnswer(1)
