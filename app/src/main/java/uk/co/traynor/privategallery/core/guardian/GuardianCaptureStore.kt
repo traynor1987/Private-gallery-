@@ -1038,9 +1038,12 @@ internal class GuardianCaptureStore private constructor(private val context: Con
      * The index never returns thread authority, analysis text, or a message body. */
     fun whatsUpInitialSnapshot(days: Int, now: GuardianInboxClock, showSenders: Boolean,
         memo: uk.co.traynor.privategallery.launcher.WhatsUpConversationMemo? = null,
+        readSession: GuardianWhatsUpReadSession? = null,
         allowed: () -> Boolean): Pair<List<GuardianInboxRow>, List<WhatsUpConversationEntry>> = synchronized(lock) {
         check(allowed())
-        val currentRows = projectWhatsUpRows(retainedRows(days, now.wall), days, now)
+        val readerSourceBefore = if (readSession != null) whatsUpIndexStamp(days, false) else null
+        val storedRows = retainedRows(days, now.wall)
+        val currentRows = projectWhatsUpRows(storedRows, days, now)
         val pause = GuardianWhatsUpPause.current(context)
         val visibleRows = currentRows.filterNot { pause?.blocks(it) == true }
         val entries = memo?.update(visibleRows, showSenders, emptySet(), emptyMap())
@@ -1061,7 +1064,23 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             Unit
         }
         check(allowed() && pause == GuardianWhatsUpPause.current(context))
+        if (readSession != null && pause == null && readerSourceBefore != null) {
+            whatsUpIndexStamp(days, false)?.takeIf { it == readerSourceBefore }?.let { source ->
+                readSession.replace(source, storedRows, entries) {
+                    allowed() && GuardianWhatsUpPause.current(context) == null
+                }
+            }
+        }
+        check(allowed() && pause == GuardianWhatsUpPause.current(context))
         currentRows to entries
+    }
+
+    private fun whatsUpSessionSelection(session: GuardianWhatsUpReadSession?, ids: Set<String>,
+        days: Int, allowed: () -> Boolean): GuardianWhatsUpReadSession.Selection? {
+        if (session == null || !allowed()) return null
+        val source = whatsUpIndexStamp(days, false) ?: return null
+        val result = session.select(source, ids, allowed) ?: return null
+        return result.takeIf { allowed() && source == whatsUpIndexStamp(days, false) }
     }
 
     private fun projectWhatsUpRows(storedRows: List<JSONObject>, days: Int, now: GuardianInboxClock): List<GuardianInboxRow> =
@@ -1969,15 +1988,28 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     /** Authenticated list only. Do not reuse this projection for notifications,
      * badges, Companion, training or AI input. Read bodies and evidence under one archive lock. */
     fun whatsUpListPreviews(entries: List<WhatsUpConversationEntry>, days: Int, now: GuardianInboxClock,
+        readSession: GuardianWhatsUpReadSession? = null,
         allowed: () -> Boolean): Map<String, WhatsUpListPreview> = synchronized(lock) {
         if (!allowed()) return@synchronized emptyMap()
         val concealment = whatsUpConcealedConversations()
         val pause = GuardianWhatsUpPause.current(context)
-        // One capture decrypt (including tombstone checks) for grouping, bodies and evidence.
-        // The analysis ledger still performs its independent current receipt validation.
-        val storedRows = retainedRows(days, now.wall)
-        val currentEntries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
-            projectWhatsUpRows(storedRows, days, now), false)
+        // Select exact records from a verified reader session, or regroup one full
+        // authoritative decrypt on a miss. The ledger still validates receipts independently.
+        val selected = whatsUpSessionSelection(readSession, entries.mapTo(hashSetOf()) { it.newestId }, days, allowed)
+        if (!allowed()) return@synchronized emptyMap()
+        val storedRows = selected?.rows ?: retainedRows(days, now.wall)
+        val projected = projectWhatsUpRows(storedRows, days, now)
+        // Group membership came from the authenticated store snapshot, not UI
+        // input. Recompute time-dependent safety fields on the exact selected
+        // records; no stale cooldown / retention / cloud state is reused.
+        val currentEntries = if (selected == null) {
+            uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(projected, false)
+        } else {
+            val fresh = projected.associateBy { it.id }
+            selected.entries.filter { it.newestId in fresh }.map { entry ->
+                entry.copy(messages = entry.messages.map { fresh[it.id] ?: it })
+            }
+        }
         val requested = entries.associateBy { it.stableId }
         val eligible = currentEntries.filter { entry ->
             requested[entry.stableId]?.newestId == entry.newestId &&
@@ -2045,11 +2077,16 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     fun whatsUpThreadBodies(
         ids: Set<String>, days: Int, now: GuardianInboxClock, opened: Set<String>, maxLength: Int = 2048,
+        readSession: GuardianWhatsUpReadSession? = null, allowed: () -> Boolean = { true },
     ): Map<String, String> = synchronized(lock) {
             require(maxLength in 1..2048)
-            if (ids.isEmpty()) return@synchronized emptyMap()
+            if (ids.isEmpty() || !allowed()) return@synchronized emptyMap()
+            val selected = whatsUpSessionSelection(readSession, ids, days, allowed)
+            if (!allowed()) return@synchronized emptyMap()
+            val records = selected?.rows ?: retainedRows(days, now.wall)
             buildMap {
-                for (stored in retainedRows(days, now.wall)) {
+                for (stored in records) {
+                    if (!allowed()) break
                     val id = stored.getString("id")
                     if (id !in ids || stored.optBoolean("deleted") || stored.has("hold")) continue
                     val current = inboxRow(stored, now, days)
@@ -2057,7 +2094,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                         put(id, stored.getString("text").take(maxLength).trimEnd(Char::isHighSurrogate))
                     }
                 }
-            }
+            }.takeIf { allowed() }.orEmpty()
         }
 
     /** Read markers are private to What's Up and do not acknowledge Guardian or source notifications. */
@@ -2477,7 +2514,10 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                     if (savedForTraining(row)) row.put("review", "archived") else tombstone(row)
                 }
             }
-            if (action == GuardianInboxAction.DELETE && row.optBoolean("deleted")) recordDeletions(listOf(row))
+            if (action == GuardianInboxAction.DELETE && row.optBoolean("deleted")) {
+                GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
+                recordDeletions(listOf(row))
+            }
             write(rows)
             if (action == GuardianInboxAction.DELETE && row.optBoolean("deleted")) {
                 scrubRecovery(setOf(id))

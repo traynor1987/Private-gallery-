@@ -69,14 +69,30 @@ class WhatsUpPerformance113Test {
             val baselineMs = ms(baselineStart)
 
             val storeMemo = WhatsUpConversationMemo()
+            val reader = GuardianWhatsUpReadSession()
             val coldStart = clock()
-            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
+            val (rows, entries) = store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }
             val coldMs = ms(coldStart)
             assertEquals(baselineRows, rows)
             assertEquals(baselineGroups, entries)
             assertEquals(accounts.map { it.first }.toSet(), entries.mapNotNull { it.captureAccount }.toSet())
             assertEquals(2000, entries.sumOf { it.count })
             assertEquals(20, entries.size)
+            val targetIds = setOf(rows.first().id)
+            val fullBodyStart = clock()
+            val fullBodies = store.whatsUpThreadBodies(targetIds, days, now, targetIds)
+            val fullBodyMs = ms(fullBodyStart)
+            val partialStart = clock()
+            assertEquals(fullBodies, store.whatsUpThreadBodies(targetIds, days, now, targetIds, readSession = reader) { allowed })
+            val partialMs = ms(partialStart)
+            val stats = checkNotNull(reader.lastSelectionStats())
+            assertEquals(1, stats.first)
+            assertTrue("exact lookup decodes less than entire history", stats.second in 1 until 2000)
+            assertEquals(store.whatsUpListPreviews(entries, days, now) { allowed },
+                store.whatsUpListPreviews(entries, days, now, reader) { allowed })
+            assertTrue(checkNotNull(reader.lastSelectionStats()).second < 2000)
+            Log.i("WhatsUpPerformance113", "exact_full_ms=$fullBodyMs; exact_paged_ms=$partialMs; pages=${stats.first}; decoded_rows=${stats.second}")
+            assertTrue(store.whatsUpThreadBodies(targetIds, days, now, targetIds, readSession = reader) { false }.isEmpty())
 
             val warmStart = clock()
             val index = GuardianCaptureStore(ctx).readWhatsUpIndex(days, true) { allowed }
@@ -111,8 +127,10 @@ class WhatsUpPerformance113Test {
             Log.i("WhatsUpPerformance113", "rows=2000; conversations=20; legacy_shaped_reference_ms=$baselineMs; cold_metadata_ms=$coldMs; warm_index_ms=$warmMs; memo_ms=$memoMs")
 
             assertTrue(store.markWhatsUpRead(setOf(rows.first().id), days, now))
+            assertEquals(fullBodies, store.whatsUpThreadBodies(targetIds, days, now, targetIds, readSession = reader) { allowed })
+            assertNull("changed archive invalidates reader pages", reader.lastSelectionStats())
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
-            store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
+            store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }
             assertNotNull(store.readWhatsUpIndex(days, true) { allowed })
             val afterRead = pageNames()
             assertEquals("one changed bucket on a read receipt", 1, (afterRead - initialPages).size)
@@ -124,14 +142,14 @@ class WhatsUpPerformance113Test {
             damaged[damaged.lastIndex] = (damaged.last().toInt() xor 1).toByte()
             corrupt.writeBytes(damaged)
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
-            store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
+            store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }
             assertNotNull(store.readWhatsUpIndex(days, true) { allowed })
             assertEquals(1, (pageNames() - afterRead).size)
             val first = entries.first()
             store.setWhatsUpConversationConcealed(first.stableId, first.sourceIds, true)
             assertFalse(pages.exists())
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
-            store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }
+            store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }
             assertFalse(store.readWhatsUpIndex(days, true) { allowed }!!.any { it.newestId == first.newestId })
             val (account, app, profile) = accounts.first()
             val beforeIncoming = pageNames()
@@ -141,7 +159,7 @@ class WhatsUpPerformance113Test {
             assertTrue(store.append(event, days, now.wall, assess = false, clock = now).allDurable)
             assertNull(store.readWhatsUpIndex(days, true) { allowed })
             val incomingStart = clock()
-            assertEquals(2001, store.whatsUpInitialSnapshot(days, now, true, storeMemo) { allowed }.first.size)
+            assertEquals(2001, store.whatsUpInitialSnapshot(days, now, true, storeMemo, reader) { allowed }.first.size)
             val incomingMs = ms(incomingStart)
             assertEquals("only affected bucket rewritten on new capture", 1, (pageNames() - beforeIncoming).size)
             assertEquals(1, (beforeIncoming - pageNames()).size)
@@ -149,6 +167,11 @@ class WhatsUpPerformance113Test {
             Log.i("WhatsUpPerformance113", "incremental_update_ms=$incomingMs; rewritten_pages=1; retained_pages=${pageNames().size - 1}")
             val deleted = store.deleteInboxMessages(setOf(rows.last().id), false, now)
             assertEquals(1, deleted.deleted)
+            assertTrue(store.whatsUpThreadBodies(setOf(rows.last().id), days, now, setOf(rows.last().id),
+                readSession = reader) { allowed }.isEmpty())
+            assertNull(reader.lastSelectionStats())
+            reader.close()
+            assertNull(reader.lastSelectionStats())
             assertFalse(encrypted.exists())
             assertFalse(pages.exists())
             assertNull(store.readWhatsUpIndex(days, true) { allowed })

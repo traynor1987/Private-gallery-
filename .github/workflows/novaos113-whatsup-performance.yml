@@ -147,6 +147,7 @@ jobs:
           adb logcat -d -s WhatsUpPerformance113:I | grep -E 'rows=2000; conversations=20; legacy_shaped_reference_ms=[0-9.]+; cold_metadata_ms=[0-9.]+; warm_index_ms=[0-9.]+; memo_ms=[0-9.]+' > "$out/timings.txt" || true
           test -s "$out/timings.txt" || exit 1
           adb logcat -d -s WhatsUpPerformance113:I | grep -E 'incremental_update_ms=[0-9.]+; rewritten_pages=1; retained_pages=[0-9]+' >> "$out/timings.txt"
+          adb logcat -d -s WhatsUpPerformance113:I | grep -E 'exact_full_ms=[0-9.]+; exact_paged_ms=[0-9.]+; pages=1; decoded_rows=[0-9]+' >> "$out/timings.txt"
           cat "$out/timings.txt"
           sha256sum -c "$out/debug-apk-sha256.txt"
           exit "$device_result"

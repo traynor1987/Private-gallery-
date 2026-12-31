@@ -129,6 +129,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private val whatsUpConversationMemo = WhatsUpConversationMemo()
     // Worker-side grouping cache contains metadata only, never decrypted message bodies.
     private var whatsUpSnapshotMemo = WhatsUpConversationMemo()
+    private var whatsUpReadSession = GuardianWhatsUpReadSession()
     private var whatsUpLoad = 0
     private var whatsUpArchiveGeneration = 0L
     private var whatsUpRevealVersion = 0L
@@ -569,6 +570,8 @@ class GuardianInboxActivity : ComponentActivity() {
             whatsUpIndexRows = emptyList()
             whatsUpConversationMemo.clear()
             whatsUpSnapshotMemo = WhatsUpConversationMemo()
+            whatsUpReadSession.close()
+            whatsUpReadSession = GuardianWhatsUpReadSession()
         }
         cloudConversations = emptySet()
         operation?.cancel()
@@ -2082,6 +2085,7 @@ class GuardianInboxActivity : ComponentActivity() {
             revision == GuardianCaptureStore.archiveChanges.value
         val startedAt = SystemClock.elapsedRealtime()
         val snapshotMemo = whatsUpSnapshotMemo
+        val readSession = whatsUpReadSession
         if (!whatsUpListLoaded) {
             whatsUpIndexRows = emptyList()
             val index = withContext(Dispatchers.IO) {
@@ -2096,7 +2100,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val now = guardianInboxClock(applicationContext)
-                store.whatsUpInitialSnapshot(days, now, showSenders, snapshotMemo, ::current)
+                store.whatsUpInitialSnapshot(days, now, showSenders, snapshotMemo, readSession, ::current)
             }
         }
         if (!current()) return
@@ -2134,7 +2138,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val job = kotlinx.coroutines.currentCoroutineContext()[Job]
-                store.whatsUpListPreviews(entries, days, guardianInboxClock(applicationContext)) {
+                store.whatsUpListPreviews(entries, days, guardianInboxClock(applicationContext), readSession) {
                     job?.isActive == true && current()
                 }
             }
@@ -2165,6 +2169,8 @@ class GuardianInboxActivity : ComponentActivity() {
     private suspend fun loadWhatsUpBodies(ids: Set<String>, thread: WhatsUpConversationEntry, opened: Set<String>) {
         if (!canReview() || adaptivePauseBlocks(thread)) return
         val generation = whatsUpArchiveGeneration
+        val readSession = whatsUpReadSession
+        val revision = GuardianCaptureStore.archiveChanges.value
         val unload = ids - whatsUpBodies.keys
         if (unload.isEmpty()) return
         val unread = thread.messages.asSequence().filterNot { it.whatsUpRead || it.id in whatsUpReadIds }
@@ -2174,11 +2180,14 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val clock = guardianInboxClock(applicationContext)
-                store.whatsUpThreadBodies(unload, days, clock, opened)
+                store.whatsUpThreadBodies(unload, days, clock, opened, readSession = readSession) {
+                    canReview() && generation == whatsUpArchiveGeneration &&
+                        revision == GuardianCaptureStore.archiveChanges.value
+                }
             }
         }
-        if (!canReview() || generation != whatsUpArchiveGeneration || whatsUpAnchor !in thread.sourceIds ||
-            whatsUpThreadConcealed(thread) || adaptivePauseBlocks(thread)) return
+        if (!canReview() || generation != whatsUpArchiveGeneration || revision != GuardianCaptureStore.archiveChanges.value ||
+            whatsUpAnchor !in thread.sourceIds || whatsUpThreadConcealed(thread) || adaptivePauseBlocks(thread)) return
         result.onSuccess { bodies ->
             whatsUpBodies = whatsUpBodies + bodies
             val readIds = bodies.keys.intersect(unread)
