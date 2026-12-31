@@ -78,6 +78,8 @@ class CompanionLocalUnread112Test {
             }
             checkAnswer(2)
             assertNull(store.companionLatestSafeMessage(days, now) { false })
+            assertNull(store.companionIncomingSafePreview(rows.first().id, days, now) { false })
+            assertNull(store.companionIncomingSafePreview("missing-synthetic-id", days, now) { true })
             broker.set(CompanionLocalData.Access.LATEST_MESSAGE, true)
             val latest = broker.answer(CompanionLocalIntent.LATEST_MESSAGE)
             uniqueTexts.forEach { assertFalse(latest.contains(it)) }

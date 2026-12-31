@@ -26,6 +26,11 @@ public enum CompanionIncomingAnalysis {
 
     public boolean visible() { return this != NONE; }
 
+    /** One verified presentation marker, not the total unread message count. */
+    public boolean popupVisible(boolean normalPreviews, boolean exactPractical) {
+        return this != NONE && (this != LOWER || normalPreviews || practicalReady(exactPractical));
+    }
+
     /** A saved lower-concern classification is not enough to signal a reminder.
      * The exact current visible-lease practical-intent check must also have passed.
      * This is a separate helpful affordance, not a Guardian warning. */

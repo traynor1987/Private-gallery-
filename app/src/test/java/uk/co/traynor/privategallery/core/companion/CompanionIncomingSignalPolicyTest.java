@@ -58,6 +58,18 @@ public final class CompanionIncomingSignalPolicyTest {
         s.revoke();
         require(!s.verify(next,third,203,true,true));
     }
+    @org.junit.Test public void popupRequiresAnActualMarkerAndNormalPreviewOptIn() {
+        require(!CompanionIncomingAnalysis.NONE.popupVisible(true,true));
+        require(!CompanionIncomingAnalysis.LOWER.popupVisible(false,false));
+        require(CompanionIncomingAnalysis.LOWER.popupVisible(true,false));
+        require(CompanionIncomingAnalysis.LOWER.popupVisible(false,true));
+        for (var status : java.util.List.of(CompanionIncomingAnalysis.CAUTION, CompanionIncomingAnalysis.HARMFUL,
+                CompanionIncomingAnalysis.PENDING, CompanionIncomingAnalysis.UNAVAILABLE)) {
+            require(status.popupVisible(false,false));
+            require(!status.practicalReady(true));
+        }
+    }
+
     @org.junit.Test public void statusMustBeConfirmedBeforeConcernOrPreview() {
         var a=CompanionIncomingAnalysis.class;
         for(var status:a.getEnumConstants()) {

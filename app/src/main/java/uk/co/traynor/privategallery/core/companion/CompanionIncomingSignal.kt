@@ -17,9 +17,14 @@ import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.working.WorkingState
 
-/** Process-only generic existence signal. The renderer never receives source metadata or IDs. */
+/** Process-only exact incoming signal. The renderer receives no source IDs; a separately opted-in safe preview is transient. */
 internal object CompanionIncomingSignal {
     const val PREF = "incoming-signal"
+    const val PREVIEW_PREF = "incoming-normal-preview"
+
+    fun normalPreviews(context: Context): Boolean = runCatching {
+        context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE).getBoolean(PREVIEW_PREF, false)
+    }.getOrDefault(false)
     private val slot = CompanionIncomingSignalPolicy()
     private val handoff = CompanionReviewHandoff()
     private val sanctuaryHandoff = CompanionReviewHandoff()
@@ -130,14 +135,14 @@ internal object CompanionIncomingSignal {
                 if (activeCard != null) return CompanionIncomingAnalysis.NONE
                 continue
             }
-            // Ordinary saved lower-concern text stays quiet. A reminder must independently
+            // Ordinary saved lower-concern text stays quiet unless the owner opted in. A reminder must independently
             // pass exact source and saved practical-intent checks; failure is not proof of absence.
             if (status == CompanionIncomingAnalysis.LOWER) {
                 val practical = reminderStatus(context, lease, candidate, ::admitted)
                 if (!slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)) continue
                 // A transient store failure leaves the exact candidate pending; never call it benign.
                 if (practical == null) continue
-                if (practical == false) {
+                if (practical == false && !normalPreviews(context)) {
                     slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
                     if (activeCard != null) return CompanionIncomingAnalysis.NONE
                     continue
@@ -175,6 +180,23 @@ internal object CompanionIncomingSignal {
         val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return false
         val available = reminderStatus(context, lease, candidate, ::admitted)
         return available == true && slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+    }
+
+    /** Only an explicitly enabled lower-concern popup can receive an exact short preview.
+     * No text in the queue, remembered dialogue, network request or warning card. */
+    suspend fun preview(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): String? {
+        fun admitted() = visible() && allowed(context) && normalPreviews(context)
+        if (!admitted()) return null
+        val candidate = slot.displayed(lease, SystemClock.elapsedRealtime(), admitted()) ?: return null
+        val body = withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionIncomingSafePreview(
+                    candidate.sourceId(), GuardianCapture.retention(context), guardianInboxClock(context)
+                ) { slot.current(lease) && admitted() }
+            }.getOrNull()
+        }
+        return body?.takeIf { slot.verify(lease, candidate, SystemClock.elapsedRealtime(), admitted(), true) }
     }
 
     /** Dismiss the exact volatile signal, without deleting or marking a capture read. */

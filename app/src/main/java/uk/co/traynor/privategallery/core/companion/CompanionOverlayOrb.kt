@@ -16,12 +16,14 @@ internal class CompanionOverlayOrb : Drawable() {
     private var opacity = 255
     private var attention = CompanionIncomingAnalysis.NONE
     private var practicalReady = false
+    private var hasCard = false
 
-    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false) {
+    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false, card: Boolean = false) {
         val practical = status.practicalReady(exactPractical)
-        if (attention == status && practicalReady == practical) return
+        if (attention == status && practicalReady == practical && hasCard == card) return
         attention = status
         practicalReady = practical
+        hasCard = card
         invalidateSelf()
     }
 
@@ -57,7 +59,7 @@ internal class CompanionOverlayOrb : Drawable() {
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = r * .045f
-        canvas.drawArc(RectF(x-r*.25f,y+r*.02f,x+r*.25f,y+r*.28f),18f,144f,false,paint)
+        canvas.drawArc(RectF(x-r*.25f,y+r*.02f,x+r*.25f,y+r*.28f),if (attention.warning) 198f else 18f,144f,false,paint)
         paint.style = Paint.Style.FILL
         if (practicalReady) {
             val bx = x + r * .69f
@@ -68,6 +70,18 @@ internal class CompanionOverlayOrb : Drawable() {
             paint.color = Color.rgb(114,224,204)
             paint.alpha = opacity
             canvas.drawCircle(bx, by, r * .16f, paint)
+        }
+        if (hasCard) {
+            val bx = x + r * .67f
+            val by = y - r * .67f
+            paint.color = Color.rgb(231,71,84)
+            paint.alpha = opacity
+            canvas.drawCircle(bx,by,r*.27f,paint)
+            paint.color = Color.WHITE
+            paint.alpha = opacity
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = r*.34f
+            canvas.drawText("1",bx,by-(paint.ascent()+paint.descent())*.5f,paint)
         }
     }
 
