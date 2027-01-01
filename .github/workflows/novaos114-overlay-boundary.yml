@@ -1,0 +1,53 @@
+name: NovaOS 114 inherited certification overlay inventory
+on:
+  push:
+    branches: [diagnostic/novaos114-overlay-boundary-v2]
+    paths: ['.github/workflows/novaos114-overlay-boundary.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Record exact inherited modes and overlap, no execution or authorization
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1bc8af6488ab8e867715de33c0d8501969922a1d
+          test "$(git rev-parse HEAD^^{tree})" = edc03a40b182d2265e87fd67f1b861004414c3bf
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/novaos114-overlay-boundary.yml
+          export OUT="$RUNNER_TEMP/nova114-overlay"
+          mkdir -m 700 "$OUT"
+          python3 - <<'PY'
+          import os,json,hashlib,subprocess
+          from pathlib import Path
+          base="13d4b78edb06244cdb654b8061a9ac16323f5fd9"
+          previous="2fac5669a9305df7e4ba24b8013846f89bfd0aa2"
+          product="1bc8af6488ab8e867715de33c0d8501969922a1d"
+          git=lambda *a: subprocess.check_output(["git",*a])
+          assert git("rev-parse",previous+"^{tree}").decode().strip()=="c8e123a038ac121eb8648e210f4657fdf9e69b4d"
+          raw=git("diff","--raw","--no-abbrev","--no-renames","-z",base,previous)
+          rows=raw[:-1].decode().split(chr(0))
+          assert len(rows)==166
+          changes={}
+          for meta,path in zip(rows[::2],rows[1::2]):
+              oldmode,newmode,oldblob,newblob,status=meta.removeprefix(":").split()
+              assert status in ("A","M") and newmode in ("100644","100755")
+              obs=git("ls-tree",product,"--",path).decode().strip()
+              current=obs.split()[2] if obs else None
+              changes[path]={"old_mode":oldmode,"prior_mode":newmode,"old_blob":None if status=="A" else oldblob,"prior_blob":newblob,"product_blob":current,"product_overlap":current!=(None if status=="A" else oldblob)}
+          overlaps=[p for p,v in changes.items() if v["product_overlap"]]
+          assert overlaps==["scripts/check_home2_host.sh"],overlaps
+          result={"scope":"READ_ONLY_INHERITED_OVERLAY_INVENTORY_NOT_CERTIFICATION","baseline":base,"prior_wrapper":previous,"product":product,"raw_prior_overlay_sha256":hashlib.sha256(raw).hexdigest(),"entries":changes,"product_overlap":overlaps,"run":int(os.environ["GITHUB_RUN_ID"]),"attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"wrapper":os.environ["GITHUB_SHA"]}
+          Path(os.environ["OUT"],"overlay.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-inherited-overlay-metadata
+          path: ${{ runner.temp }}/nova114-overlay/overlay.json
+          retention-days: 7
+          if-no-files-found: error
