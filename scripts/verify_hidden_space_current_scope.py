@@ -127,6 +127,10 @@ EXACT_SURFACE_PINS = {
         '00d51c67b2459cc36d2cb453a5c0707ec4fde432', "f50d200fbd220d86ea5094039283e7c7f28b7e2b",
         "136455346889915141ea2d9279f66892b4e0bdf6ee115be8e3f15d226cc85873",
     ),
+    "app/src/main/res/raw/discover_roadmap.json": (
+        'ca3e3cf488f3902306d824661efa5c3a54502a77', "29d4877bf5c881992be1f40169346ece61874356",
+        "36df1226630a2a26df15e21296caadd20947a716113191413ee3b57bef793f6c",
+    ),
 }
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")

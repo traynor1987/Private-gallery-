@@ -69,12 +69,17 @@ class NovaCompanion111UiTest {
         compose.onNodeWithText("Remember future chats").assertDoesNotExist()
         compose.onNodeWithText("Notifications").assertDoesNotExist()
         compose.onNodeWithTag("companion-menu-permissions").performScrollTo().performClick()
-        compose.onNodeWithText("Local data access · never sent to AI").performScrollTo().assertIsDisplayed()
+        // Local read grants are not approval for cloud disclosure.
+        compose.onNodeWithText("Local data access · independent of message AI sharing consent").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Local data access · never sent to AI").assertDoesNotExist()
         compose.onNodeWithTag("companion-menu-back").performScrollTo().performClick()
         compose.onNodeWithTag("companion-menu-ai_memory").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Remember future chats").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText("Message AI · captured context sharing").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Automatic notification analysis has its own consent.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Revoke message AI permission").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("companion-menu-back").performScrollTo().performClick()
         compose.onNodeWithTag("companion-menu-tools").performScrollTo().performClick()
         compose.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
