@@ -302,9 +302,12 @@ internal object GuardianCapture {
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
         manage(context, contextPolicyChange = true) { app, store ->
-            commitContextPolicy(app, prefs(app).edit())
+            val grantRetired = commitContextPolicy(app, prefs(app).edit())
             store.clearInboxPreservingTraining(guardianInboxClock(app))
             uk.co.traynor.privategallery.launcher.GuardianSafeNotifications.cancel(app)
+            // Clearing the archive must still happen, but never report complete success
+            // if persistent context sharing authority could not be retired.
+            check(grantRetired)
         }
     }
 
