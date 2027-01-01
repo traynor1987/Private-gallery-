@@ -80,8 +80,8 @@ DRAFT_SOURCE_PINS = {
         "5a4a8c9a21259bcecbb77de0acb68b6d4b012d6f2f4df78123d887bd0471b969",
     ),
     "companion/CompanionOutsideService.kt": (
-        '23932d72365a14b7c0cdd03deee4c40297c84d4c', "7ab56a9ed6c73d1dffb3ff799cb5e0ea6d69ac25",
-        "c95039f11374da208f4c80c3dd7459f71835cbd0a3d5626b20575cffb28b8736",
+        '23932d72365a14b7c0cdd03deee4c40297c84d4c', "bdf841d12c62cb002eade760a6b9bf372a7d91e3",
+        "9c91a5fe6b9fb1819b38112450241d341c6e421e1b2ce4e918d9459436e779ac",
     ),
     "companion/CompanionOverlayOrb.kt": (
         'a5c1fb0fdd7f8504f2f73607b706303d135112e7', "59d83c92ef3c7dfa1c5d88c8d9ae4dc7bc5b91ea",

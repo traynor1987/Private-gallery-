@@ -146,12 +146,18 @@ jobs:
           sha256sum -c "$out/debug-apk-sha256.txt"
           device_result=0
           adb logcat -c
-          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" || device_result=$?
+          additional=app/build/outputs/connected_android_test_additional_output
+          rm -rf "$additional"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" -Pandroid.enableAdditionalTestOutput=true "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/uk.co.traynor.privategallery.hiddenprototype/additional_test_output" || device_result=$?
           sha256sum -c "$out/debug-apk-sha256.txt"
           if [[ "$device_result" = 0 ]]; then
-            screenshot_dir=/sdcard/Android/data/uk.co.traynor.privategallery.hiddenprototype/files/nova114-synthetic-comparison
+            # AGP retrieves explicitly owned synthetic outputs during the test task.
+            # Do not rely on post-task device installation or look in private app data.
+            test -d "$additional"
             for filename in home-companion-synthetic.png outside-companion-synthetic.png; do
-              adb pull "$screenshot_dir/$filename" "$out/$filename"
+              mapfile -t matches < <(find "$additional" -type f -name "$filename")
+              [[ "${#matches[@]}" == 1 ]] || { echo "Expected one fresh synthetic capture: $filename" >&2; exit 1; }
+              cp -- "${matches[0]}" "$out/$filename"
               test -s "$out/$filename"
               python3 -c 'import sys; assert open(sys.argv[1],"rb").read(8)==b"\x89PNG\r\n\x1a\n"' "$out/$filename"
             done

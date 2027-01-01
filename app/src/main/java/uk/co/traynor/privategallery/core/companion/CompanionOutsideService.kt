@@ -172,7 +172,7 @@ class CompanionOutsideService : Service() {
                     }
                     if(CompanionOutsidePolicy.canShow(after,grant.apps,app)&&CompanionSurfaceOwnership.canShowOutside()){
                         if(changed){
-                            val retain=priorAdmitted && CompanionIncomingSignal.retainUnpresented(this,signalLease)
+                            val retain=priorAdmitted && CompanionIncomingSignal.retainUnpresented(this@CompanionOutsideService,signalLease)
                             // Never carry chat or previously actioned/presented popup
                             // across a foreground app change. Only still-unpresented
                             // exact markers retain their original deadline.
@@ -185,7 +185,7 @@ class CompanionOutsideService : Service() {
                         // view reconstruction. Rendering and actions still require
                         // the actual attached secure window.
                         if(!CompanionIncomingSignal.current(signalLease))
-                            signalLease=CompanionIncomingSignal.arm(this,::signalAdmissionAllowed)
+                            signalLease=CompanionIncomingSignal.arm(this@CompanionOutsideService,::signalAdmissionAllowed)
                         if(window==null){loadPosition();show(false)}
                         if(window==null){
                             CompanionIncomingSignal.close(signalLease);signalLease=null
