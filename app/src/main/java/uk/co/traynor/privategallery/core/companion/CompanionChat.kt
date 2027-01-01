@@ -413,7 +413,7 @@ internal class CompanionChat(
             return
         }
         CompanionLocalQuery.intent(text, previousLocalIntent)?.let {
-            if (it != CompanionLocalIntent.LATEST_MESSAGE || !queryLatestContext(text)) queryLocal(it, text)
+            if (it != CompanionLocalIntent.LATEST_MESSAGE || !CompanionLocalQuery.latestMessageAiIntent(text) || !queryLatestContext(text)) queryLocal(it, text)
             return
         }
         if (followUp.trimEnd('?') in setOf("now", "and now", "refresh", "check again", "what about now")) {

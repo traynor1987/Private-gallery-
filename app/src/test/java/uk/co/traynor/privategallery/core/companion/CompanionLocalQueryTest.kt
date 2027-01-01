@@ -29,6 +29,22 @@ class CompanionLocalQueryTest {
             CompanionLocalQuery.intent("refresh", CompanionLocalIntent.LATEST_MESSAGE))
         assertNull(CompanionLocalQuery.intent("Send my latest message to AI", null))
     }
+    @Test fun exactLatestMessageInterpretationAndLocalReadAreSeparate() {
+        listOf("What does my latest message mean?", "Analyse my latest message", "Explain my newest permitted text",
+            "What does my latest authorised message say?").forEach {
+            assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, null))
+            assertTrue(it, CompanionLocalQuery.latestMessageAiIntent(it))
+        }
+        listOf("Read my last message", "Show my latest message locally", "Refresh").forEach {
+            assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, CompanionLocalIntent.LATEST_MESSAGE))
+            assertFalse(it, CompanionLocalQuery.latestMessageAiIntent(it))
+        }
+        listOf("Forward my latest message", "Read all my messages", "Explain my latest message to someone else",
+            "Send my latest message to AI").forEach {
+            assertFalse(it, CompanionLocalQuery.latestMessageAiIntent(it))
+        }
+    }
+
     @Test fun offlineHelpIsHonestAndGivesUsefulLocalCommands() {
         val greeting = CompanionLocalQuery.offlineHelp("Hi Nova", true)
         assertTrue(greeting.contains("offline"))

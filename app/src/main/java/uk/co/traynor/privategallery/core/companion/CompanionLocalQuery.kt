@@ -13,12 +13,23 @@ internal enum class CompanionLocalIntent {
 }
 
 internal object CompanionLocalQuery {
+    private fun normalised(raw: String) = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
+        .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
+
+    private val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
+
+    /** Plain read/show and refresh remain local; interpretation is a distinct exact-review path.
+     * An ordinary recurring cloud-chat grant cannot send captured message text. */
+    fun latestMessageAiIntent(raw: String): Boolean = Regex(
+        "^(?:what (?:does|did) $latest (?:say|mean)|tell me what $latest (?:says|said|means|meant)|(?:analyse|analyze|explain|summari[sz]e|interpret) $latest)$"
+    ).matches(normalised(raw))
+
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
-        val text = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
-            .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
-        // Bounded recogniser for ordinary owner wording. It cannot match a request
-        // to send/export a message, identify a contact, or read a full conversation.
-        val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
+        val text = normalised(raw)
+        if (latestMessageAiIntent(raw)) return CompanionLocalIntent.LATEST_MESSAGE
+        // Bounded local recogniser; explicitly local wording never triggers cloud review.
+        if (Regex("^(?:(?:read|show|tell me) $latest|what (?:does|did) $latest (?:say|mean)) (?:locally|offline|without ai)$").matches(text))
+            return CompanionLocalIntent.LATEST_MESSAGE
         if (Regex("^(?:(?:what (?:does|did) $latest say)|(?:what (?:is|was) $latest)|(?:read|show|tell me) $latest|tell me what $latest (?:says|said)|$latest)$").matches(text))
             return CompanionLocalIntent.LATEST_MESSAGE
         return when (text) {
