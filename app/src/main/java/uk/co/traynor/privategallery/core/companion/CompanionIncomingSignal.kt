@@ -206,6 +206,48 @@ internal object CompanionIncomingSignal {
         return body?.takeIf { slot.verify(lease, candidate, SystemClock.elapsedRealtime(), admitted(), true) }
     }
 
+    /** Fixed, source-free warning explanation or separately opted-in preview;
+     * do not retain details across a marker or consent change. */
+    suspend fun popupDetails(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        expected: CompanionIncomingAnalysis, visible: () -> Boolean): CompanionPopupDetails {
+        fun admitted() = visible() && allowed(context) &&
+            ((expected != CompanionIncomingAnalysis.LOWER && expected != CompanionIncomingAnalysis.EXCLUDED) ||
+                normalPreviews(context))
+        if (!admitted()) return CompanionPopupDetails.EMPTY
+        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted())
+            ?: return CompanionPopupDetails.EMPTY
+        val details = withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionIncomingPopupDetails(
+                    candidate.sourceId(), expected, GuardianCapture.retention(context), guardianInboxClock(context),
+                    { normalPreviews(context) }) { slot.current(lease) && admitted() }
+            }.getOrNull()
+        }
+        return details?.takeIf { slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true) }
+            ?: CompanionPopupDetails.EMPTY
+    }
+
+    /** Count only recent, exact unread candidates admitted to this visible lease.
+     * This is not the historical What's Up unread total. */
+    suspend fun unreadAlerts(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): Int {
+        fun admitted() = visible() && allowed(context)
+        val candidates = slot.candidates(lease,SystemClock.elapsedRealtime(),admitted())
+        if (candidates.isEmpty()) return 0
+        val unread = withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionNotificationReviewRows(
+                    GuardianCapture.retention(context), guardianInboxClock(context)
+                ) { slot.current(lease) && admitted() }
+                    .filter { !it.reviewed && !it.whatsUpRead }.mapTo(hashSetOf()) { it.id }
+            }.getOrNull()
+        } ?: return 0
+        return candidates.count { candidate ->
+            candidate.sourceId() in unread &&
+                slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+        }.takeIf { admitted() && slot.current(lease) } ?: 0
+    }
+
     /** Dismiss the exact volatile signal, without deleting or marking a capture read. */
     suspend fun dismiss(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
         visible: () -> Boolean): Boolean {
@@ -260,4 +302,5 @@ internal object CompanionIncomingSignal {
 
     fun discardReview(token: String?) { if (token != null) handoff.discard(token) }
 }
+
 

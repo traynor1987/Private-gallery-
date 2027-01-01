@@ -60,6 +60,22 @@ class CompanionCloudConsentPolicy112Test {
         assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, null))
     }
 
+    @Test fun oldCapturedScopeDecodesButRequiresFreshExplicitBroaderConsent() {
+        val scope = CompanionConsentScope.CAPTURED_CONTEXT
+        val authority = "3:31aa0d42-7b4a-4c98-8a22-f09f4e93e120:" + "a".repeat(64)
+        val oldMaterial = listOf(scope.id + "|" + authority, choice.provider.name,
+            choice.selectionRevision, choice.connectionRevision, choice.manualAccess.decision()!!.name,
+            choice.manualAccess.revision() ?: "-").joinToString("|")
+        val oldBinding = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(oldMaterial.toByteArray(Charsets.US_ASCII)).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val renewed = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, scope, authority)!!
+        val old = renewed.copy(binding = oldBinding)
+        val decoded = p.decode(p.encode(old, scope), old.revision, scope)
+        assertEquals(Snapshot(old), decoded)
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(decoded, choice, 100L, 7, scope, authority))
+        assertEquals(Status.ALWAYS_ALLOW, p.status(Snapshot(renewed), choice, 100L, 7, scope, authority))
+    }
+
     @Test fun revokedAndMissingOrMismatchedRecordsFailClosed() {
         val record = p.newRecord(Mode.REVOKED, null, 0L, -1)!!
         val bytes = p.encode(record)

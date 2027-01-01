@@ -88,6 +88,28 @@ class CurrentScopeTests(unittest.TestCase):
             self.write(scope.GRADLE, scope.version_bytes(GRADLE_BYTES))
         self.commit()
 
+    def test_explicit_surface_pin_accepts_only_exact_named_bytes(self):
+        path = next(iter(scope.EXACT_SURFACE_PINS))
+        value = (None, scope.git_blob(b"surface"), scope.sha256(b"surface"))
+        self.pins[path] = value
+        self.candidate()
+        self.write(path, b"surface")
+        self.commit()
+        self.assertEqual(scope.verify(self.repo), ("114", BASE_COUNT + 2))
+        self.write(path, b"altered surface")
+        self.commit()
+        with self.assertRaises(scope.ScopeError):
+            scope.verify(self.repo)
+
+    def test_unlisted_noncore_surface_pin_is_rejected(self):
+        path = scope.SOURCE_DIR + "/java/unlisted.kt"
+        self.pins[path] = (None, scope.git_blob(b"new"), scope.sha256(b"new"))
+        self.candidate()
+        self.write(path, b"new")
+        self.commit()
+        with self.assertRaises(scope.ScopeError):
+            scope.verify(self.repo)
+
     def test_certified_113_exact_scope(self):
         self.assertEqual(scope.verify(self.repo), ("113", BASE_COUNT))
         # External reports and test/harness changes cannot be mistaken for product scope.

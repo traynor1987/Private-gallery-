@@ -12,6 +12,7 @@ import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.CloudFailure
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
+import uk.co.traynor.privategallery.core.companion.CompanionMessageTarget
 
 class IntelligenceCloudTest {
     private val configuration = NovaBrainConfiguration("https://brain.example", "fixture-owner-token-".repeat(2))
@@ -320,13 +321,24 @@ class IntelligenceCloudTest {
     }
 
     @Test fun syntheticFriendsContextReachesGatewayWithoutMainAccountTextOrReceiptIdentifiers() {
-        val question = IntelligenceQuestion("Explain my latest conversation")
+        val question = IntelligenceQuestion("What did Leo ask me to buy on Friends WhatsApp?")
         val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
         val request = IntelligenceRequest(question, choice.provider, choice)
+        // This is synthetic target selection + exact live request serialization, not
+        // a notification listener, encrypted archive or paid-provider acceptance test.
+        data class SyntheticThread(val source: String, val title: String, val bodies: List<String>)
+        val older = SyntheticThread("DUAL_MESSENGER", "Leo",
+            listOf("Could you buy milk? nonce-FRIENDS-A", "Thanks! nonce-FRIENDS-B"))
+        val newer = SyntheticThread("DUAL_MESSENGER", "Bob", listOf("Unrelated newest nonce-BOB"))
+        val wrongAccount = SyntheticThread("MAIN_WHATSAPP", "Leo", listOf("Other account nonce-MAIN"))
+        val threads = listOf(newer, wrongAccount, older)
+        val ambiguous = checkNotNull(CompanionMessageTarget.parse("What did Leo ask me to buy?"))
+        assertTrue(ambiguous.shortlist(threads, { it.source }, { it.title }).isEmpty())
+        val selected = checkNotNull(CompanionMessageTarget.parse(question.text))
+            .shortlist(threads, { it.source }, { it.title }).single()
+        assertEquals(older, selected)
         val payload = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
-            .buildConversation(question.text, "DUAL_MESSENGER",
-                listOf("Fictional Friends earlier nonce-FRIENDS-A", "Fictional Friends latest nonce-FRIENDS-B"),
-                true, ASSISTANT_CONTEXT_LIMIT))
+            .buildConversation(question.text, selected.source, selected.bodies, true, ASSISTANT_CONTEXT_LIMIT))
         fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
             .put("cloud_teacher", JSONObject().put("manual_only", true)
                 .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
@@ -341,7 +353,9 @@ class IntelligenceCloudTest {
                 assertEquals(payload, sent)
                 assertTrue(sent.contains("DUAL_MESSENGER"))
                 assertTrue(sent.contains("nonce-FRIENDS-A") && sent.contains("nonce-FRIENDS-B"))
-                assertFalse(sent.contains("MAIN_WHATSAPP") || sent.contains("conversation_id") || sent.contains("receipt"))
+                assertTrue(sent.contains("Could you buy milk?"))
+                assertFalse(sent.contains("nonce-BOB") || sent.contains("nonce-MAIN") ||
+                    sent.contains("MAIN_WHATSAPP") || sent.contains("conversation_id") || sent.contains("receipt"))
                 wrote++
                 ready().put("source", "assistant_prediction").put("request_id", question.id)
                     .put("provider_billing_verified", false).put("answer", "Synthetic Friends response").http()

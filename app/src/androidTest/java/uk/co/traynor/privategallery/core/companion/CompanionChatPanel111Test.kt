@@ -46,7 +46,7 @@ class CompanionChatPanel111Test {
                 val views = children(content)
                 assertTrue(views.filterIsInstance<TextView>().any { it.text.toString() == "Hi — what can I help with?" })
                 val editor = views.filterIsInstance<EditText>().single()
-                val send = views.filterIsInstance<Button>().single { it.text.toString() == "Ask Nova" }
+                val send = views.filterIsInstance<Button>().single { it.contentDescription == "Send to Nova" }
                 val menu = views.filterIsInstance<Button>().single { it.contentDescription == "Companion options" }
                 val composer = editor.parent as LinearLayout
                 assertSame(composer, send.parent)

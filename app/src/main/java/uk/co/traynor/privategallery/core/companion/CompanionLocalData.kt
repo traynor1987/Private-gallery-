@@ -126,13 +126,18 @@ internal class CompanionLocalData(private val context: Context, private val acti
             GuardianNotificationListener.hasConnectedAccess(app) && epoch() == snapshot
     }.getOrDefault(false)
 
-    fun latestContext(snapshot: Epoch, includeConversation: Boolean = false, reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
+    fun latestContext(snapshot: Epoch, includeConversation: Boolean = false, reviewAllowed: () -> Boolean): CompanionCapturedMessage? =
+        latestContext(snapshot, includeConversation, null, reviewAllowed)
+
+    fun latestContext(snapshot: Epoch, includeConversation: Boolean, target: CompanionMessageTarget?,
+        reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
         fun stillAllowed() = reviewAllowed() && latestContextAllowed(snapshot)
         if (!stillAllowed()) return@runCatching null
         val store = GuardianCaptureStore(app)
         val days = GuardianCapture.retention(app)
         val now = guardianInboxClock(app)
-        (if (includeConversation) store.companionLatestConversationContext(days, now, ::stillAllowed)
+        (if (includeConversation || target != null) store.companionLatestConversationContext(days, now,
+            ::stillAllowed, target, includeConversation)
         else store.companionLatestMessageContext(days, now, ::stillAllowed))?.takeIf { stillAllowed() }
     }.getOrNull()
 

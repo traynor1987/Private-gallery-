@@ -11,6 +11,7 @@ import java.time.format.FormatStyle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
@@ -70,7 +71,8 @@ internal class CompanionChat(
         val capturedConsentStatus: CompanionCloudConsentPolicy.Status? = null,
         val includeConversation: Boolean = false, val contextReceipts: List<String> = emptyList(),
         val conversationId: String? = null, val previousQuestion: String? = null, val previousAnswer: String? = null,
-        val capturedAuthority: String? = null, val capturedSources: List<String> = emptyList()) {
+        val capturedAuthority: String? = null, val capturedSources: List<String> = emptyList(),
+        val messageTarget: CompanionMessageTarget? = null) {
         override fun toString() = "CompanionReview(redacted)"
     }
     data class State(
@@ -159,7 +161,8 @@ internal class CompanionChat(
     private var contextResultDeadline = 0L
     private class LiveContext(val receipt: String, val epoch: CompanionLocalData.Epoch, val deadline: Long,
         val question: String, val answer: String, val choice: AssistantProviderChoice,
-        val includeConversation: Boolean, val contextReceipts: List<String>, val conversationId: String?) {
+        val includeConversation: Boolean, val contextReceipts: List<String>, val conversationId: String?,
+        val messageTarget: CompanionMessageTarget?) {
         override fun toString() = "LiveContext(redacted)"
     }
     private var liveContext: LiveContext? = null
@@ -255,7 +258,8 @@ internal class CompanionChat(
     /** Explicit owner message/conversation request; one-shot review or newly scoped recurring permission.
      * Captured content and AI replies are never appended to ordinary durable chat history. */
     private fun queryLatestContext(question: String, includeConversation: Boolean = false,
-                                   continuation: LiveContext? = null): Boolean {
+                                   continuation: LiveContext? = null,
+                                   messageTarget: CompanionMessageTarget? = continuation?.messageTarget): Boolean {
         if (!data.enabled(CompanionLocalData.Access.LATEST_MESSAGE)) return false
         val choice = runCatching { providers.choice() }.getOrNull() ?: return false
         if (choice.provider == AssistantProvider.LOCAL_ONLY || !choice.manualAccess.allowsReview()) return false
@@ -279,7 +283,7 @@ internal class CompanionChat(
                 it.epoch != snapshot || it.choice != choice || SystemClock.elapsedRealtime() >= it.deadline
             } == true) return false
         val deadline = SystemClock.elapsedRealtime() + 120_000L
-        previousLocalIntent = CompanionLocalIntent.LATEST_MESSAGE
+        previousLocalIntent = if (messageTarget == null) CompanionLocalIntent.LATEST_MESSAGE else null
         val token = ++localToken
         localEpoch = snapshot
         state.value = state.value.copy(busy = true, localPermissionRevision = data.revision(),
@@ -295,9 +299,11 @@ internal class CompanionChat(
                 val review = withContext(Dispatchers.IO) {
                     if (!current() || NovaBrainConnectionStore(context, choice.provider).read() == null)
                         return@withContext null
-                    val message = data.latestContext(snapshot, includeConversation, ::current) ?: return@withContext null
+                    val message = data.latestContext(snapshot, includeConversation, messageTarget, ::current) ?: return@withContext null
                     if (message.source !in sources || continuation != null &&
-                        (continuation.receipt != message.receipt || continuation.includeConversation &&
+                        (continuation.receipt != message.receipt ||
+                            continuation.messageTarget != null && continuation.conversationId != message.conversationId ||
+                            continuation.includeConversation &&
                             (continuation.contextReceipts != message.contextReceipts ||
                                 continuation.conversationId != message.conversationId))) return@withContext null
                     val previousQuestion = continuation?.question?.take(300)?.trimEnd(Char::isHighSurrogate)
@@ -311,7 +317,8 @@ internal class CompanionChat(
                         message.receipt, deadline, capturedConsent = captured, capturedConsentStatus = capturedStatus,
                         includeConversation = includeConversation, contextReceipts = message.contextReceipts,
                         conversationId = message.conversationId, previousQuestion = previousQuestion,
-                        previousAnswer = previousAnswer, capturedAuthority = authority, capturedSources = sources).takeIf { current() }
+                        previousAnswer = previousAnswer, capturedAuthority = authority, capturedSources = sources,
+                        messageTarget = messageTarget).takeIf { current() }
                 }
                 if (current()) {
                     if (review != null) {
@@ -338,6 +345,7 @@ internal class CompanionChat(
     }
 
     private var memoryOperation: Job? = null
+    private var minimizeOperation: Job? = null
     private var connectionOperation: Job? = null
     private var incomingConnectionOperation: Job? = null
     val current = state.asStateFlow()
@@ -520,7 +528,7 @@ internal class CompanionChat(
         if (id == null) state.value = state.value.copy(exchanges = emptyList(), reminder = null)
         else memoryWork(clear = true) { memory.newChat(id) }
     }
-    private fun memoryWork(clear: Boolean = false, restoreRefresh: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
+    private fun memoryWork(clear: Boolean = false, restoreRefresh: Boolean = false, retainThreadOnFailure: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
         state.value = state.value.copy(memorySaving = true, memoryError = false)
         memoryOperation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -537,8 +545,17 @@ internal class CompanionChat(
                         reminder = if (clear) null else state.value.reminder)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                if (active()) state.value = state.value.copy(memoryReady = true, memoryError = true, memoryId = null)
+            catch (_: StaleConversationThreadException) {
+                // A deleted or replaced thread is not still authorised for display.
+                if (active()) {
+                    previousLocalIntent = null
+                    cancelLocal()
+                    state.value = state.value.copy(memoryReady = true, memoryError = true,
+                        memoryId = null, exchanges = emptyList(), reminder = null)
+                }
+            } catch (_: Exception) {
+                if (active()) state.value = state.value.copy(memoryReady = true, memoryError = true,
+                    memoryId = state.value.memoryId.takeIf { retainThreadOnFailure })
             } finally {
                 if (active()) state.value = state.value.copy(memorySaving = false)
             }
@@ -583,6 +600,8 @@ internal class CompanionChat(
             append(IntelligenceExchange(text, "Your reminder is still waiting for review. Say “tomorrow at 10am”, choose the date and time below, or dismiss the draft. Nothing was saved or sent."))
             return
         }
+        // Existing exact generic local grammar stays first; explicit named/source-specific
+        // grammar never falls back to a global latest message or ordinary cloud question.
         CompanionLocalQuery.intent(text, previousLocalIntent)?.let {
             if (it != CompanionLocalIntent.LATEST_MESSAGE || !CompanionLocalQuery.latestMessageAiIntent(text) ||
                 !queryLatestContext(text, CompanionLocalQuery.includeConversation(text))) queryLocal(it, text)
@@ -597,6 +616,13 @@ internal class CompanionChat(
             if (continuation == null || !queryLatestContext(text, includeConversation = true, continuation = continuation))
                 state.value = state.value.copy(localResult = IntelligenceExchange(text,
                     "Ask me to analyse your latest conversation first, or reconnect your permitted AI provider. No message context was sent."))
+            return
+        }
+        CompanionMessageTarget.parse(text)?.let { target ->
+            previousLocalIntent = null
+            if (!target.isValid() || !queryLatestContext(text, target.includeConversation(), messageTarget = target))
+                state.value = state.value.copy(localResult = IntelligenceExchange(text,
+                    "No targeted message context was sent. Try ‘What did Leo ask me to buy on Friends WhatsApp?’ or ‘Analyse latest SMS conversation’. Use the exact conversation name and Main WhatsApp, Friends WhatsApp, Messenger or SMS. Protected and offline requests stay private."))
             return
         }
         if (followUp.trimEnd('?') in setOf("now", "and now", "refresh", "check again", "what about now")) {
@@ -720,14 +746,16 @@ internal class CompanionChat(
         }
         if (runCatching { providers.choice() }.getOrNull() != review.choice) {
             state.value = state.value.copy(review = null)
-            append(IntelligenceExchange(review.question.text, "The provider or access setting changed. Review again."))
+            val failure = IntelligenceExchange(review.question.text, "The provider or access setting changed. Review again.")
+            if (review.messageEpoch != null) state.value = state.value.copy(localResult = failure) else append(failure)
             return
         }
         val existing = cloudConsent.read()
         val status = cloudConsent.status(existing, review.choice)
         if (existing != review.consent || status != review.consentStatus || !CompanionCloudConsentPolicy.canReview(status)) {
             state.value = state.value.copy(review = null, cloudConsentStatus = status)
-            append(IntelligenceExchange(review.question.text, "Cloud consent changed or expired. Review again; nothing was sent."))
+            val failure = IntelligenceExchange(review.question.text, "Cloud consent changed or expired. Review again; nothing was sent.")
+            if (review.messageEpoch != null) state.value = state.value.copy(localResult = failure) else append(failure)
             return
         }
         val expected = if (grant == null || review.messageEpoch != null) existing else {
@@ -784,7 +812,7 @@ internal class CompanionChat(
         // not just a possibly stale epoch or a newer message with identical wording.
         fun currentCapturedMessage(): Boolean {
             val snapshot = review.messageEpoch ?: return true
-            val current = data.latestContext(snapshot, review.includeConversation) { active() && currentConsent() &&
+            val current = data.latestContext(snapshot, review.includeConversation, review.messageTarget) { active() && currentConsent() &&
                 providers.choice() == review.choice } ?: return false
             val payload = if (review.includeConversation)
                 CompanionMessageContextPayload.buildConversation(review.question.text, current.source, current.contextBodies,
@@ -819,7 +847,7 @@ internal class CompanionChat(
                         if (reply.cloud && review.messageReceipt != null)
                             liveContext = LiveContext(review.messageReceipt, review.messageEpoch,
                                 review.messageReviewDeadline, review.question.text, reply.answer, review.choice,
-                                review.includeConversation, review.contextReceipts, review.conversationId)
+                                review.includeConversation, review.contextReceipts, review.conversationId, review.messageTarget)
                         state.value = state.value.copy(localResult = reply,
                             localPermissionRevision = data.revision())
                     }
@@ -867,8 +895,20 @@ internal class CompanionChat(
             state.value = state.value.copy(reminder = CompanionReminderDraft("", null, null))
     }
     fun clearReminder() { state.value = state.value.copy(reminder = null) }
+    /** Explicit minimize waits for an authorised encrypted write; forced loss of
+     * authority still retires immediately. No background lease or plaintext cache. */
+    fun minimizeWhenSettled(onReady: () -> Unit) {
+        if (!active() || !state.value.memorySaving) { onReady(); return }
+        if (minimizeOperation?.isActive == true) return
+        minimizeOperation = scope.launch {
+            current.first { !it.memorySaving }
+            if (active()) onReady()
+        }
+    }
     fun retire() {
         attached = false
+        minimizeOperation?.cancel()
+        minimizeOperation = null
         localVisibility?.cancel()
         localVisibility = null
         previousLocalIntent = null
@@ -885,9 +925,14 @@ internal class CompanionChat(
     private fun append(exchange: IntelligenceExchange) {
         if (!active()) return
         previousLocalIntent = null
-        state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
-        val id = state.value.memoryId ?: return
-        memoryWork { memory.append(id, exchange) }
+        val id = state.value.memoryId
+        if (id == null) {
+            state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
+        } else {
+            // Never present a durable turn before its authenticated commit completes.
+            // While writing, the previous verified history remains visible.
+            memoryWork(retainThreadOnFailure = true) { memory.append(id, exchange) }
+        }
     }
 }
 

@@ -50,6 +50,7 @@ class CompanionOutsideService : Service() {
     private var compactSignal: LinearLayout? = null
     private var compactBody: TextView? = null
     private var compactAction: Button? = null
+    private var compactSanctuary: Button? = null
     private var compactTitle: TextView? = null
     private var orbDrawable:CompanionOverlayOrb?=null
     private var orbButton:Button?=null
@@ -320,8 +321,10 @@ class CompanionOutsideService : Service() {
         val reminder=incoming.practicalReady(incoming==CompanionIncomingAnalysis.LOWER&&
             CompanionIncomingSignal.reminderAvailable(this,expected,::stillAdmitted))
         if(!stillAdmitted()) { clearIncomingPresentation(); return }
-        val preview = if (incoming == CompanionIncomingAnalysis.LOWER && CompanionIncomingSignal.normalPreviews(this))
-            CompanionIncomingSignal.preview(this,expected,::stillAdmitted) else null
+        val alertCount = if (incoming.reviewable)
+            CompanionIncomingSignal.unreadAlerts(this,expected,::stillAdmitted) else 0
+        val details = if (incoming.warning || ((incoming == CompanionIncomingAnalysis.LOWER || incoming == CompanionIncomingAnalysis.EXCLUDED) && CompanionIncomingSignal.normalPreviews(this)))
+            CompanionIncomingSignal.popupDetails(this,expected,incoming,::stillAdmitted) else CompanionPopupDetails.EMPTY
         if(!stillAdmitted()) { clearIncomingPresentation(); return }
         // Recheck live preview consent after the last suspended verification; a
         // previous preference snapshot cannot authorise rendering ongoing text.
@@ -329,10 +332,10 @@ class CompanionOutsideService : Service() {
         signalReminderAvailable=reminder
         val cardVisible = incoming.reviewable && incoming.popupVisible(previewEnabled,reminder)
         signalCard?.visibility=if(incoming.popupVisible(previewEnabled,reminder)) View.VISIBLE else View.GONE
-        if (chatPanel == null && cardVisible) showCompactSignal(incoming,reminder,preview.takeIf { previewEnabled })
+        if (chatPanel == null && cardVisible) showCompactSignal(incoming,reminder,details)
         else removeCompactSignal()
         signalButton?.apply {
-            text=if (incoming.reviewable) incoming.popupBody(previewEnabled,reminder,preview)+"\n"+incoming.popupAction(reminder)
+            text=if (incoming.reviewable) details.body(incoming,previewEnabled,reminder)+"\n"+details.action(incoming,previewEnabled,reminder)
                 else incoming.label
             contentDescription=text
             isEnabled=incoming.reviewable||reminder
@@ -343,17 +346,17 @@ class CompanionOutsideService : Service() {
             })
         }
         signalSanctuaryButton?.visibility=if(incoming.warning)View.VISIBLE else View.GONE
-        orbDrawable?.attention(incoming,reminder,cardVisible)
+        orbDrawable?.attention(incoming,reminder,cardVisible,alertCount)
         orbButton?.contentDescription=when(incoming){
             CompanionIncomingAnalysis.HARMFUL -> "Nova Companion · Potentially harmful message. Open to review"
             CompanionIncomingAnalysis.CAUTION -> "Nova Companion · Potentially upsetting message. Open to review"
             else -> if(reminder)"Open or move Nova Companion · Possible reminder" else if(cardVisible) "Open Nova Companion · New message" else "Open or move Nova Companion"
-        }
+        } + if (cardVisible && alertCount > 1) " · $alertCount current unread message alerts" else ""
     }
 
     /** Separate, secure, non-focusable card: preserve the saved draggable orb bounds.
      * The card never steals the foreground app or opens a chat on its own. */
-    private fun showCompactSignal(status: CompanionIncomingAnalysis, practical: Boolean, preview: String?) {
+    private fun showCompactSignal(status: CompanionIncomingAnalysis, practical: Boolean, details: CompanionPopupDetails) {
         if (!signalSurfaceAllowed() || !CompanionIncomingSignal.allowed(this)) { removeCompactSignal(); return }
         val wm = getSystemService(WindowManager::class.java) ?: return
         val (width,height) = usableArea(wm)
@@ -399,7 +402,24 @@ class CompanionOutsideService : Service() {
                     }
                 }
             }
-            card.addView(title); card.addView(body); card.addView(action); card.addView(dismiss)
+            val sanctuary = Button(this).apply {
+                text = "Review Sanctuary"; isAllCaps = false
+                visibility = View.GONE
+                setOnClickListener {
+                    val expected = signalLease
+                    scope.launch {
+                        val token = CompanionIncomingSignal.sanctuaryReviewToken(
+                            this@CompanionOutsideService, expected, ::signalSurfaceAllowed)
+                        if (token != null && signalSurfaceAllowed()) {
+                            val opened = uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(
+                                this@CompanionOutsideService, token, ::signalSurfaceAllowed)
+                            if (opened) hide() else CompanionIncomingSignal.discardSanctuaryReview(token)
+                        } else CompanionIncomingSignal.discardSanctuaryReview(token)
+                        removeCompactSignal()
+                    }
+                }
+            }
+            card.addView(title); card.addView(body); card.addView(action); card.addView(sanctuary); card.addView(dismiss)
             val params = WindowManager.LayoutParams(minOf(width-dp(24),dp(360)),WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -408,16 +428,18 @@ class CompanionOutsideService : Service() {
                 setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             }
             if (runCatching { wm.addView(card,params) }.isFailure) return
-            compactSignal = card; compactTitle = title; compactBody = body; compactAction = action
+            compactSignal = card; compactTitle = title; compactBody = body; compactAction = action; compactSanctuary = sanctuary
         }
         compactTitle?.setTextColor(when(status) {
             CompanionIncomingAnalysis.HARMFUL -> Color.rgb(255,104,104)
             CompanionIncomingAnalysis.CAUTION -> Color.rgb(255,200,92)
             else -> Color.rgb(114,224,204)
         })
-        compactBody?.text = status.popupBody(CompanionIncomingSignal.normalPreviews(this),practical,preview)
+        val previewsAllowed = CompanionIncomingSignal.normalPreviews(this)
+        compactBody?.text = details.body(status,previewsAllowed,practical)
+        compactSanctuary?.visibility = if (details.offerSanctuary(status)) View.VISIBLE else View.GONE
         compactAction?.apply {
-            text = status.popupAction(practical)
+            text = details.action(status,previewsAllowed,practical)
             backgroundTintList = android.content.res.ColorStateList.valueOf(when(status) {
                 CompanionIncomingAnalysis.HARMFUL -> Color.rgb(173,55,49)
                 CompanionIncomingAnalysis.CAUTION -> Color.rgb(127,76,22)
@@ -429,7 +451,7 @@ class CompanionOutsideService : Service() {
     private fun removeCompactSignal() {
         val card = compactSignal ?: return
         compactBody?.text = ""; card.visibility = View.GONE
-        compactSignal = null; compactBody = null; compactAction = null; compactTitle = null
+        compactSignal = null; compactBody = null; compactAction = null; compactTitle = null; compactSanctuary = null
         runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(card) }
     }
 
@@ -526,17 +548,18 @@ class CompanionOutsideService : Service() {
         val wm=getSystemService(WindowManager::class.java)?:return
         val (availableWidth,availableHeight)=usableArea(wm)
         if(availableWidth<dp(76)||availableHeight<dp(76))return
-        val panelWidth=CompanionOverlayPosition.panelWidth(availableWidth,dp(12),dp(760))
+        val panelWidth=CompanionOverlayPosition.panelWidth(availableWidth,dp(12),dp(CompanionPresentation.maxPanelWidth))
         val panelHeight=CompanionOverlayPosition.panelHeight(availableHeight,dp(8),dp(660))
         if(open&&(panelWidth<dp(240)||panelHeight<dp(180)))return
         val content=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
             isFocusableInTouchMode=open
-            background=if(open)GradientDrawable().apply {
-                setColor(Color.rgb(14,30,48));cornerRadius=dp(22).toFloat()
-                setStroke(dp(1),Color.rgb(92,151,190))
-            }else null
-            if(open)clipToOutline=true
+            background=if(open)CompanionPresentation.panelBackground(resources.displayMetrics.density) else null
+            if(open){
+                val inset=dp(CompanionPresentation.panelPadding)
+                setPadding(inset,inset,inset,inset)
+                clipToOutline=true
+            }
         }
         var dragHandle:Button?=null
         var drawable:CompanionOverlayOrb?=null

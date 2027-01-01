@@ -44,13 +44,25 @@ class CompanionContinuity111Test {
             assertNull(settled(home).memoryId)
             withContext(Dispatchers.Main.immediate) { home.enableMemory() }
             val thread = checkNotNull(settled(home).memoryId)
-            withContext(Dispatchers.Main.immediate) { home.send(question) }
+            withContext(Dispatchers.Main.immediate) {
+                home.send(question)
+                assertTrue(home.current.value.memorySaving)
+                assertTrue("Uncommitted exchange must not be displayed", home.current.value.exchanges.isEmpty())
+            }
             val sent = settled(home)
             assertEquals(question, sent.exchanges.single().question)
             assertFalse(sent.exchanges.single().cloud)
             assertNotNull(sent.reminder)
-            withContext(Dispatchers.Main.immediate) { home.send("Add it, please!") }
-            val confirmed = settled(home)
+            val minimizeReady = CompletableDeferred<CompanionChat.State>()
+            withContext(Dispatchers.Main.immediate) {
+                home.send("Add it, please!")
+                assertTrue(home.current.value.memorySaving)
+                home.minimizeWhenSettled { minimizeReady.complete(home.current.value) }
+                assertFalse("Explicit minimize must wait for encrypted commit", minimizeReady.isCompleted)
+            }
+            val confirmed = withTimeout(15000L) { minimizeReady.await() }
+            assertFalse(confirmed.memorySaving)
+            assertFalse(confirmed.memoryError)
             assertSame(sent.reminder, confirmed.reminder)
             assertEquals(2, confirmed.exchanges.size)
             assertFalse(confirmed.exchanges.last().cloud)

@@ -18,7 +18,9 @@ public enum CompanionConsentScope {
         if (this == CHAT) return id;
         // Local grant revision, durable capture-policy revision and hashed current source identity.
         if (authority == null || !authority.matches("[0-9]{1,19}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{64}")) return null;
-        return id + "|" + authority;
+        // The record ID stays decodable, but old latest-only bindings can no longer
+        // authorize named/source-selected context. A new exact review grants the new scope.
+        return id + "|named-and-source-selected-v2|" + authority;
     }
 
     public boolean allowsAutomatic(String status, boolean explicitOwnerRequest) {

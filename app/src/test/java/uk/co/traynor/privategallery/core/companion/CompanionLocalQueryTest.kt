@@ -22,9 +22,13 @@ class CompanionLocalQueryTest {
     }
     @Test fun latestMessageQuestionsStayLocalAndDoNotGrantAccess() {
         listOf("What does my latest message say?", "Read my last message", "Tell me what my latest message says",
-            "What did my latest WhatsApp message say?", "What does my latest authorised message say?").forEach {
+            "What does my latest authorised message say?").forEach {
             assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, null))
         }
+        // Bare WhatsApp is not a global latest-read alias: Main and Friends are separately scoped.
+        val ambiguous = "What did my latest WhatsApp message say?"
+        assertNull(CompanionLocalQuery.intent(ambiguous, null))
+        assertFalse(CompanionMessageTarget.parse(ambiguous)!!.isValid())
         assertEquals(CompanionLocalIntent.LATEST_MESSAGE,
             CompanionLocalQuery.intent("refresh", CompanionLocalIntent.LATEST_MESSAGE))
         assertNull(CompanionLocalQuery.intent("Send my latest message to AI", null))
@@ -57,6 +61,11 @@ class CompanionLocalQueryTest {
         assertTrue(CompanionLocalQuery.includeConversation("What does my latest message mean?"))
         assertFalse(CompanionLocalQuery.includeConversation("What does my latest message say?"))
         assertTrue(CompanionLocalQuery.capturedFollowUp("What should I reply?"))
+        assertTrue(CompanionLocalQuery.capturedFollowUp("What did they ask me to buy?"))
+        assertTrue(CompanionLocalQuery.capturedFollowUp("What did he say earlier?"))
+        assertFalse(CompanionLocalQuery.capturedFollowUp("What did they ask me to buy offline?"))
+        assertFalse(CompanionLocalQuery.capturedFollowUp("What did Leo ask me to buy?"))
+        assertTrue(CompanionMessageTarget.parse("What did Leo ask me to buy?")!!.isValid())
         assertFalse(CompanionLocalQuery.capturedFollowUp("What should I reply offline?"))
         assertFalse(CompanionLocalQuery.capturedFollowUp("Tell me a story"))
     }

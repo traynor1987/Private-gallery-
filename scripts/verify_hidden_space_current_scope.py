@@ -28,12 +28,12 @@ BUILD113_GRADLE_BLOB = "07f45fa0abc85af039adb862d44fce90addc7aeb"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
     "companion/CompanionChat.kt": (
-        "891717ef5afffe69a8eaabcb239eff094c84a9e5", "000afbef5475b299636fff4f16a8ae57bc6a4fa5",
-        "9203607845471abcfbf383643c7e6ac37b163f0e57e461ed86dc70c2fd9981b4",
+        '891717ef5afffe69a8eaabcb239eff094c84a9e5', "2bf522a415b0272ae86bee7b2fc944ed9eebd339",
+        "9babe61c0721b836241e2275457101169c7b752b19aec9be544c4fc8030daaf6",
     ),
     "companion/CompanionChatPanel.kt": (
-        "ea888c2bcb93c4cfea35411aa7113b374e653023", "530b29cd31d43ba60d41b81ad6af2d89652790d1",
-        "16bd016b76e5320c57eaccca31a1f24200d61f3da41d3176e793d6a806f0132d",
+        'ea888c2bcb93c4cfea35411aa7113b374e653023', "bd4dc34432f92b8ffa020edf5ad13e1d6df62740",
+        "d51cfe69bb49dfb11659761d455a0eb57dca2e258f747165b079238fdd4284ec",
     ),
     "companion/CompanionCloudConsentPolicy.kt": (
         "24a5349211d7aa85d74033e47e594b30ef93f695", "46d7756f983eedca83dd384956b877c4ae08f2e9",
@@ -44,24 +44,24 @@ DRAFT_SOURCE_PINS = {
         "6a6289e5ed15e428180229ecf39d4dd2b8ef18b6bdda8639de291847cb3fbf05",
     ),
     "companion/CompanionConsentScope.java": (
-        None, "b62b5e30a89cde0989eeb222b1d77c87a9d95d81",
-        "0ccc2b785c37deb34f9c289ac97ef5ce20e855062cbefa2f9e08f0488e5ed2ca",
+        None, "19f9cb58c403ec08e0a2451c2521d336f8cc3874",
+        "a9521c978c35b40415137151d0ff3ce47b34907715e1326a2953b1c28b1a38b2",
     ),
     "companion/CompanionIncomingSignal.kt": (
-        "a4bd0b7b8b21807b3e13a528c065f6b19c108c65", "da3cd268b27a9617abd959f76e9b42b0f295c3e6",
-        "5b3f7c02dca7926579d56681130a9cb3a0e0daa8161756d9f98c7a6b531f2f9c",
+        'a4bd0b7b8b21807b3e13a528c065f6b19c108c65', "b1b361796eeab4b7159fffcda2f239f85737914d",
+        "0a7efd8ca7036eaadf7e5d0d52ed692e3827b641c5122a3308af0676b9545d77",
     ),
     "companion/CompanionIncomingSignalPolicy.java": (
         "a023e2f50f980dc3235145775f7a193544435027", "36e1414800094f3bdd41a23b072febff22ab9552",
         "c2e1cef40f68509514c2de79b8dd2be0ef18c1c3b264e6a2f976c088c7d3be77",
     ),
     "companion/CompanionLocalData.kt": (
-        "36c49df44e86e0feb7f05c5de62ecfa751414836", "9929677f1f724271d0c235cd9088e9d13c0162c5",
-        "4c5369c18893e6ed6d1f5152b1995231a0c858efcea9d3c337768d165af59cd4",
+        '36c49df44e86e0feb7f05c5de62ecfa751414836', "352cec7fc5b33304257cff49abc430209869fb54",
+        "ed780e78ce91c2611e76cedcdb19562dd38bf6aacb75290e4d4a75c575fd3e89",
     ),
     "companion/CompanionLocalQuery.kt": (
-        "ea64fb2e48df9831f3868f0c9a39995ecd44408e", "28edc4182b615cf1d80e13c213c29d6289332608",
-        "c9f53c7e2a0df1008f87c30e28718dedee0b9065898d05f0fa83c025e34265dd",
+        'ea64fb2e48df9831f3868f0c9a39995ecd44408e', "8ace213f928ac6bb0591b7d9df92b76417c7aef9",
+        "af8c6dab2284f4c9192c23027c8f584d09ee1927576510e2cef8f97aec4f5fea",
     ),
     "companion/CompanionMessageContextPayload.java": (
         None, "c7f543fc256fd2e20bb1fe4faf041dee882b50c5",
@@ -72,8 +72,40 @@ DRAFT_SOURCE_PINS = {
         "cf58b5db2c546febc2b649b8587b9b213b06703f16c998d3c3d046fa72708454",
     ),
     "guardian/GuardianCaptureStore.kt": (
-        "67ed5d123dddfb831a1b94a1d0cf3fa81c65297c", "a0f8ec7a9c56767f987ea6faf357cbafbe5a38a1",
-        "e88c6d7712da7d85936e1a33604c53906563da4ac9ec8801f2ca8af822bc0122",
+        '67ed5d123dddfb831a1b94a1d0cf3fa81c65297c', "74bf9d916c4d412159d43be37e1d9b9bf197be20",
+        "23ce989d609d1293a61f9a4aa80cefe4715c8e4bbad4e8198eb79d7b44f99629",
+    ),
+    "companion/CompanionMessageTarget.java": (
+        None, "55da27f85818f4d7b9c2552ad489550d3c15132b",
+        "5a4a8c9a21259bcecbb77de0acb68b6d4b012d6f2f4df78123d887bd0471b969",
+    ),
+    "companion/CompanionOutsideService.kt": (
+        '23932d72365a14b7c0cdd03deee4c40297c84d4c', "c8c7bfee0aaa12dd270cebce31ba68311e61f6ec",
+        "40923d6de17bd47194775ccabc60f2370fee5d4def80c437b64fcdda40eb4cf7",
+    ),
+    "companion/CompanionOverlayOrb.kt": (
+        'a5c1fb0fdd7f8504f2f73607b706303d135112e7', "59d83c92ef3c7dfa1c5d88c8d9ae4dc7bc5b91ea",
+        "fe1c95455fbeec6469cd6debef02caddbf548d44282be22cb074c298cb477e1f",
+    ),
+    "companion/CompanionPopupDetails.java": (
+        None, "163d31426521a461071dd27b4df88529f52ed1eb",
+        "2ecfb6de8120c753d0337f44694cc38e94c8d90d53ad169efb3c0893621724a8",
+    ),
+    "companion/CompanionPresentation.kt": (
+        None, "4e0721c9c95bc6432d1a87e5ed2adf1259097cd6",
+        "bc9734fedc0a5a16826f778f8dd873dbd44bc505c9e3e93dce75f7ecdfc36be7",
+    ),
+}
+
+# Narrow reviewed presentation/memory changes; exact before and after bytes only.
+EXACT_SURFACE_PINS = {
+    "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt": (
+        '7a02830301d9deeb9f8c0da5ece6ae6813db0245', "71766229bf8c0fcc50ca9bc9722b22f715252e1d",
+        "743aa540f220b1eed5f5a6f499c77e7e1b178bce08b37bde4229e90d3a36a8be",
+    ),
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": (
+        '01065821df6c706bb97984608be3ab2262576e34', "7106260d883d2b3b6528df7041307134a8ccb384",
+        "185007e745ffd4e3de088f8cb221678bba75d3df27305c18fa1da9fcbaf05f39",
     ),
 }
 HEX40 = re.compile(r"[0-9a-f]{40}")
@@ -167,7 +199,7 @@ def classify_version(baseline: bytes, actual: bytes, draft: bool) -> str:
 
 
 def pinned_changes() -> dict[str, tuple[str | None, str, str]]:
-    return {CORE_PREFIX + name: value for name, value in DRAFT_SOURCE_PINS.items()}
+    return {**{CORE_PREFIX + name: value for name, value in DRAFT_SOURCE_PINS.items()}, **EXACT_SURFACE_PINS}
 
 
 def expected_inventory(baseline: dict[str, Entry], baseline_gradle: bytes,
@@ -179,7 +211,7 @@ def expected_inventory(baseline: dict[str, Entry], baseline_gradle: bytes,
     if version == "113":
         return expected
     for path, (old, new, new_sha256) in pins.items():
-        require(safe_path(path) and path.startswith(CORE_PREFIX) and
+        require(safe_path(path) and (path.startswith(CORE_PREFIX) or path in EXACT_SURFACE_PINS) and
                 path != GRADLE and bool(HEX40.fullmatch(new)) and bool(HEX64.fullmatch(new_sha256)),
                 "Invalid exact Build114 source pin")
         require((old is None and path not in baseline) or

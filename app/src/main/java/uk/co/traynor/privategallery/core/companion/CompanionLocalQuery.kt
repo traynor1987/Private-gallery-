@@ -35,7 +35,11 @@ internal object CompanionLocalQuery {
     fun capturedFollowUp(raw: String): Boolean = !explicitLocalOnly(raw) && normalised(raw) in setOf(
         "what should i reply", "what should i say back", "how should i respond", "how do i reply",
         "explain that message", "explain that conversation", "explain more", "is that message harmful",
-        "why is that message concerning", "summarise that conversation", "summarize that conversation")
+        "why is that message concerning", "summarise that conversation", "summarize that conversation",
+        "what did they ask me to buy", "what did he ask me to buy", "what did she ask me to buy",
+        "what did they ask me to do", "what did he ask me to do", "what did she ask me to do",
+        "what did they say earlier", "what did he say earlier", "what did she say earlier",
+        "what did they mean", "what did he mean", "what did she mean")
 
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
         val text = normalised(raw)
@@ -51,8 +55,7 @@ internal object CompanionLocalQuery {
             "what did my latest message say", "what did my last message say", "what does my newest message say",
             "what was my last message", "what was my latest message", "show my latest message",
             "tell me my latest message", "tell me what my latest message says",
-            "what does my latest authorised message say", "what does my latest authorized message say",
-            "what did my latest whatsapp message say" -> CompanionLocalIntent.LATEST_MESSAGE
+            "what does my latest authorised message say", "what does my latest authorized message say" -> CompanionLocalIntent.LATEST_MESSAGE
             "notifications", "safe notifications", "any notifications", "what notifications do i have" -> CompanionLocalIntent.NOTIFICATIONS
             "what have i missed", "anything new" -> CompanionLocalIntent.MISSED
             "what have i missed today", "anything new today" -> CompanionLocalIntent.MISSED_TODAY
