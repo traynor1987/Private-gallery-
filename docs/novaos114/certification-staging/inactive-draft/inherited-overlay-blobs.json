@@ -1,0 +1,421 @@
+{
+  "status": "BLOB_IDENTITIES_ONLY_MODES_PENDING",
+  "prior_wrapper": "2fac5669a9305df7e4ba24b8013846f89bfd0aa2",
+  "entries": [
+    {
+      "path": ".github/workflows/novaos-security-shards.yml",
+      "status": "modified",
+      "sha": "20336348ffc2d2438add433ad3445328ecafab83"
+    },
+    {
+      "path": "docs/novaos109/build109-protected-receipts/boundary.json",
+      "status": "added",
+      "sha": "5fd8f9b24e7b458d779191067ee0685e3442f2e2"
+    },
+    {
+      "path": "docs/novaos109/build109-protected-receipts/expected-decoded-manifest-108-witness.xml",
+      "status": "added",
+      "sha": "62731d15152cd3dc0bb953f7426925143f10d625"
+    },
+    {
+      "path": "docs/novaos109/build109-protected-receipts/expected-decoded-manifest-109.xml",
+      "status": "added",
+      "sha": "3d9da9fff64f1ed99885ddbb8516a403d26a8537"
+    },
+    {
+      "path": "docs/novaos109/build109-protected-receipts/preview.json",
+      "status": "added",
+      "sha": "78c09ca2c49d15295a8591c44782ae0edfb3fecb"
+    },
+    {
+      "path": "docs/novaos109/build109-protected-scope.json",
+      "status": "added",
+      "sha": "b541a7128a663c4d738fe177adf819806ad10a48"
+    },
+    {
+      "path": "docs/novaos109/certification-staging/build108-required-coverage.json",
+      "status": "added",
+      "sha": "988f5425c7d86d8aede5bd582cee129341b41d02"
+    },
+    {
+      "path": "docs/novaos109/certification-staging/novaos109-security-shards.workflow.template.yml",
+      "status": "added",
+      "sha": "c863799b57a9140ac29ba34063aab0ae91962f52"
+    },
+    {
+      "path": "docs/novaos109/certification-staging/parallel-admission.json",
+      "status": "added",
+      "sha": "0a3b22cc81c67a9f2a86187547e14fb7fccfc654"
+    },
+    {
+      "path": "docs/novaos109/certification-staging/qualification-receipts.json",
+      "status": "added",
+      "sha": "576d3aeb5feb4ac050824e2a8dae5a51b7c36aa4"
+    },
+    {
+      "path": "docs/novaos111/build111-protected-receipts/boundary.json",
+      "status": "added",
+      "sha": "ad3228b5e08cac4d10b2a5320afd3b2d080ff4c5"
+    },
+    {
+      "path": "docs/novaos111/build111-protected-receipts/expected-decoded-manifest-110-witness.xml",
+      "status": "added",
+      "sha": "3cba77fcdc4642cead8999330d7aedcda549b41b"
+    },
+    {
+      "path": "docs/novaos111/build111-protected-receipts/expected-decoded-manifest-111.xml",
+      "status": "added",
+      "sha": "20e691682c4067942f282e3104715284a1e5fe0f"
+    },
+    {
+      "path": "docs/novaos111/build111-protected-receipts/preview.json",
+      "status": "added",
+      "sha": "cad4e7367ed4a89399522f18c9a2c088e673c787"
+    },
+    {
+      "path": "docs/novaos111/build111-protected-scope.json",
+      "status": "added",
+      "sha": "86e226211bbea224273ed278d43d3051965a9d0e"
+    },
+    {
+      "path": "docs/novaos111/certification-staging/build110-required-coverage.json",
+      "status": "added",
+      "sha": "8666bcd0b202fd4f5213d4db36ba8064ac1f38dd"
+    },
+    {
+      "path": "docs/novaos111/certification-staging/qualification-receipts.json",
+      "status": "added",
+      "sha": "0fd8e07a67145456737dc4e8ed63708cf8450787"
+    },
+    {
+      "path": "docs/novaos112/build112-protected-receipts/boundary.json",
+      "status": "added",
+      "sha": "674f734b8de7073b97fa55b32ab1f24690e0b3a4"
+    },
+    {
+      "path": "docs/novaos112/build112-protected-receipts/expected-decoded-manifest-111-witness.xml",
+      "status": "added",
+      "sha": "20e691682c4067942f282e3104715284a1e5fe0f"
+    },
+    {
+      "path": "docs/novaos112/build112-protected-receipts/expected-decoded-manifest-112.xml",
+      "status": "added",
+      "sha": "6cb471fab6974df4fc64b24efbfaa3c3f969e161"
+    },
+    {
+      "path": "docs/novaos112/build112-protected-receipts/preview.json",
+      "status": "added",
+      "sha": "30adc451bd5d356e4f855463cc655cb00587d9ff"
+    },
+    {
+      "path": "docs/novaos112/build112-protected-scope.json",
+      "status": "added",
+      "sha": "daaa6ac7486f1bd4deb0e503f9c92d6eb49267da"
+    },
+    {
+      "path": "docs/novaos112/certification-staging/build111-required-coverage.json",
+      "status": "added",
+      "sha": "fbc653aa7e6282221f06a96222ad63618b5bced4"
+    },
+    {
+      "path": "docs/novaos112/certification-staging/qualification-receipts.json",
+      "status": "added",
+      "sha": "aa2c560d2b1714a6304d302463443141fa063c3d"
+    },
+    {
+      "path": "docs/novaos112/qualification/source-review-6035995e.json",
+      "status": "added",
+      "sha": "8fd3f430ca019820eef5b1114e622c68443085f7"
+    },
+    {
+      "path": "docs/novaos113/build113-protected-receipts/boundary.json",
+      "status": "added",
+      "sha": "2b7039bfda93674ca5c88074832a024d975add01"
+    },
+    {
+      "path": "docs/novaos113/build113-protected-receipts/expected-decoded-manifest-112-witness.xml",
+      "status": "added",
+      "sha": "6cb471fab6974df4fc64b24efbfaa3c3f969e161"
+    },
+    {
+      "path": "docs/novaos113/build113-protected-receipts/expected-decoded-manifest-113.xml",
+      "status": "added",
+      "sha": "8748449ac00d518032edeee13ce747e3ec163db9"
+    },
+    {
+      "path": "docs/novaos113/build113-protected-receipts/preview.json",
+      "status": "added",
+      "sha": "f395a156aae91dce2f8a92dd06ee7ddf7ce3a78e"
+    },
+    {
+      "path": "docs/novaos113/build113-protected-scope.json",
+      "status": "added",
+      "sha": "01aeabf4356df028e4d7b7e00a80d70716f22a70"
+    },
+    {
+      "path": "docs/novaos113/certification-preparation/ACTIVATION-GATES.md",
+      "status": "added",
+      "sha": "1ba101633f10a9fe80cf9568447a83b2d5c22a23"
+    },
+    {
+      "path": "docs/novaos113/certification-preparation/partition-draft.json",
+      "status": "added",
+      "sha": "21500ccfe866c158cf30ac1e3c0ec70421fcf6c0"
+    },
+    {
+      "path": "docs/novaos113/certification-staging/qualification-receipts.json",
+      "status": "added",
+      "sha": "c7d47a4cf4e3cfa8e400ea2cc2831c64fe95c2cc"
+    },
+    {
+      "path": "docs/novaos113/qualification/source-review-13d4b78e.json",
+      "status": "added",
+      "sha": "baeacb3c7e4e681da6670a7413d05e4bbc287de6"
+    },
+    {
+      "path": "docs/novaos2/review/build106-protected-scope.json",
+      "status": "added",
+      "sha": "757d29f5466b623729a73a61ffaeae937ee3cf9e"
+    },
+    {
+      "path": "docs/novaos2/review/build106-security-inventory.json",
+      "status": "added",
+      "sha": "8d8d63eb4e6f869f5b30e95d356d4fbebe54fc96"
+    },
+    {
+      "path": "scripts/check_camera.sh",
+      "status": "modified",
+      "sha": "a6dbc2c34c5f9011abb8344398ee41a79ccb90cd"
+    },
+    {
+      "path": "scripts/check_home2_host.sh",
+      "status": "modified",
+      "sha": "8967e083f5a041ac703fa6806e373ae9518444e2"
+    },
+    {
+      "path": "scripts/cleanup_hidden_vpn_fixture1762.sh",
+      "status": "modified",
+      "sha": "bbbdfbd6d4eadb273e6e6203fae5409a167a6314"
+    },
+    {
+      "path": "scripts/collect_novaos_security_shards.py",
+      "status": "modified",
+      "sha": "3b618e7e304bfed48fa8eb6db1938a7e91d3c692"
+    },
+    {
+      "path": "scripts/novaos107_connected_classes.py",
+      "status": "added",
+      "sha": "c1113699e220a1c4524e427914c8d47840e440b9"
+    },
+    {
+      "path": "scripts/novaos107_connected_graph.gradle",
+      "status": "added",
+      "sha": "9d637fa77cd8357153862e60ddb1075518cce17e"
+    },
+    {
+      "path": "scripts/novaos107_qualified_preview_metadata.py",
+      "status": "added",
+      "sha": "8cf4136cf8425ec8ae13bd0746bc0f30cc334674"
+    },
+    {
+      "path": "scripts/novaos107_recipient_probe.py",
+      "status": "added",
+      "sha": "469232e623f4a4cc7160dba82789a76b11999eb7"
+    },
+    {
+      "path": "scripts/novaos107_release_sidecar.py",
+      "status": "added",
+      "sha": "2b15d22cdf6e46778a40677cc5ff9733f953b7b5"
+    },
+    {
+      "path": "scripts/novaos107_source_manifest_boundary.py",
+      "status": "added",
+      "sha": "7a2d4ba41ad41a66ebde4146030c09e07d9a1aeb"
+    },
+    {
+      "path": "scripts/novaos111_recipient_ocr.py",
+      "status": "added",
+      "sha": "4ca8190233181ee7a31725614f5913a5d3a63d8b"
+    },
+    {
+      "path": "scripts/novaos_build106_scope.py",
+      "status": "added",
+      "sha": "7a36ee1437b56bbaa40f0211c377a5d65434ff3d"
+    },
+    {
+      "path": "scripts/novaos_build107_package_receipt.py",
+      "status": "added",
+      "sha": "06ec5bfe1079331ede1063a2458681ff8dac3d23"
+    },
+    {
+      "path": "scripts/novaos_build109_coverage.py",
+      "status": "added",
+      "sha": "58255f59ef0c173d7c934d2fa4789698f4c3d6d6"
+    },
+    {
+      "path": "scripts/novaos_build109_prerequisites.py",
+      "status": "added",
+      "sha": "28dcb795c215c58e476d6728a6d6ce7ee258ae71"
+    },
+    {
+      "path": "scripts/novaos_build109_qualification_receipts.py",
+      "status": "added",
+      "sha": "1d4e0905226c1b9a13b85f99692215ff141d8d7e"
+    },
+    {
+      "path": "scripts/novaos_build109_scope.py",
+      "status": "added",
+      "sha": "ba7272b14a51423abdf6ab01b2c619ed41280c79"
+    },
+    {
+      "path": "scripts/novaos_build111_coverage.py",
+      "status": "added",
+      "sha": "903218bd47672b6de311fd68280c5e178b2c9ea0"
+    },
+    {
+      "path": "scripts/novaos_build111_prerequisites.py",
+      "status": "added",
+      "sha": "bf6afaddea757730f5bd007f177bfcca2790c257"
+    },
+    {
+      "path": "scripts/novaos_build111_qualification_receipts.py",
+      "status": "added",
+      "sha": "52b14d0ea90c535ff42fb9e4ceffb1edd1df3970"
+    },
+    {
+      "path": "scripts/novaos_build111_scope.py",
+      "status": "added",
+      "sha": "c5f3a0339a1e9b2d9561e7fbb5c804d66776bbcd"
+    },
+    {
+      "path": "scripts/novaos_build112_coverage.py",
+      "status": "added",
+      "sha": "f95f252c91ae84ec2efa6b960324db4c4e67ee4d"
+    },
+    {
+      "path": "scripts/novaos_build112_prerequisites.py",
+      "status": "added",
+      "sha": "ebb553b3dc68a801fca55e4ea78a053ae01c7b16"
+    },
+    {
+      "path": "scripts/novaos_build112_qualification_receipts.py",
+      "status": "added",
+      "sha": "10eb7bc5ac4c3c0b5d2bd3e557e65143458351ad"
+    },
+    {
+      "path": "scripts/novaos_build112_scope.py",
+      "status": "added",
+      "sha": "38c533c4c61edc17dadcd1d71568a284feede9ae"
+    },
+    {
+      "path": "scripts/novaos_build113_coverage.py",
+      "status": "added",
+      "sha": "f614fa965dce4e5a45d9bf5401f1964b7f90f3b4"
+    },
+    {
+      "path": "scripts/novaos_build113_prerequisites.py",
+      "status": "added",
+      "sha": "724267958a287881b6616faa1dd4017c19995383"
+    },
+    {
+      "path": "scripts/novaos_build113_qualification_receipts.py",
+      "status": "added",
+      "sha": "c6e92694fce9b04e2be082ede41891b8023cc7a6"
+    },
+    {
+      "path": "scripts/novaos_build113_scope.py",
+      "status": "added",
+      "sha": "24d87a6d55e8c6a98b16763301063de6c376c4eb"
+    },
+    {
+      "path": "scripts/novaos_security_companions.py",
+      "status": "modified",
+      "sha": "ed4c22e2b915fe0308fda2d7b59015fd90cfdfda"
+    },
+    {
+      "path": "scripts/novaos_security_shard_evidence.py",
+      "status": "modified",
+      "sha": "4d9a4427af1a6a568ca6c1fd75f1a0808fc0e086"
+    },
+    {
+      "path": "scripts/novaos_security_shard_runtime.py",
+      "status": "modified",
+      "sha": "8cecf0bb36aac82f19b721e5a36590bd8b412090"
+    },
+    {
+      "path": "scripts/novaos_security_shards.py",
+      "status": "modified",
+      "sha": "10faca7407d8fedad94ff155e8a74d78ff4d5e2c"
+    },
+    {
+      "path": "scripts/prepare_novaos107_security_approved_inputs.sh",
+      "status": "added",
+      "sha": "01e3781295435f119816afba96a7a2390164f27b"
+    },
+    {
+      "path": "scripts/qualification-producer-pin.json",
+      "status": "added",
+      "sha": "c92a9751e018ff4d7a261a27463d63e3701e2bcc"
+    },
+    {
+      "path": "scripts/run_novaos_security_connected.sh",
+      "status": "modified",
+      "sha": "6b80fea4ddad5b1ff45b9dd379b136b05b56da8a"
+    },
+    {
+      "path": "scripts/run_novaos_security_shard.sh",
+      "status": "modified",
+      "sha": "5f0a5a4e5d74625892fd4bd016c538b291b6e383"
+    },
+    {
+      "path": "scripts/setup_hidden_vpn_fixture1762.sh",
+      "status": "modified",
+      "sha": "113887e790eaad58c5aff9dfe6fe2bd1cc64aa35"
+    },
+    {
+      "path": "scripts/tests/test_novaos111_recipient_ocr.py",
+      "status": "added",
+      "sha": "8f4c0c96859f1f16beb72670bcde74b4554f0517"
+    },
+    {
+      "path": "scripts/tests/test_novaos_build111_collector.py",
+      "status": "added",
+      "sha": "a8d42ef69836cf5c8d8b29da3a4931cc178c605e"
+    },
+    {
+      "path": "scripts/tests/test_novaos_build113_coverage.py",
+      "status": "added",
+      "sha": "9428c4d28fb187d60dd59727fcd5307df5832964"
+    },
+    {
+      "path": "scripts/tests/test_novaos_security_shard_wiring.py",
+      "status": "modified",
+      "sha": "f6992791a99f51fec7116db03cd629ebec17126b"
+    },
+    {
+      "path": "scripts/verify_novaos107_retained_inventory.py",
+      "status": "modified",
+      "sha": "84670f22515abb8830259c053da34d489b60c8ce"
+    },
+    {
+      "path": "scripts/verify_novaos107_retained_inventory_test.py",
+      "status": "modified",
+      "sha": "1b4fd2fab2848ff73ef5a9e3ab1e0713a8832fa1"
+    },
+    {
+      "path": "scripts/verify_novaos_fixture_context.sh",
+      "status": "modified",
+      "sha": "3a22befdf78299991207458ee9950e1df5f9e7a7"
+    },
+    {
+      "path": "scripts/verify_novaos_security_context.sh",
+      "status": "modified",
+      "sha": "c13ab1a524925f7d523254f3450603d9dbee3c63"
+    },
+    {
+      "path": "tests/home2/verify_space_preferences.py",
+      "status": "modified",
+      "sha": "d4147dfce359350256c04e94763cd1bce9b3cd20"
+    }
+  ]
+}
