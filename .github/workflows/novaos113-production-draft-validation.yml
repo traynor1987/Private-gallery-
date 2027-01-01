@@ -1,0 +1,42 @@
+name: NovaOS Build 113 production draft read-only verification
+on:
+  push:
+    branches: [review/novaos-build113-production-validation]
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+jobs:
+  verify:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build113-production-validation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Test reviewed production interfaces without signing
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build113_production.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build113_stable_publication.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build113_live_updater.py'
+      - name: Verify historical rehearsal and merged product read-only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          from novaos_build113_production import readiness, REHEARSAL_HEAD, MERGE, CANDIDATE_TREE, require_unused_tag
+          from collect_novaos_whats_up_pr_first import GitHub
+          from novaos_build100_intake import commit_tree, git, require
+          root=Path.cwd()
+          draft="89b5259bf8516077181af80601cc23b395905cfd"
+          require(git(root,"rev-parse","HEAD^").decode().strip()==draft,"Wrong isolated validation parent")
+          require(commit_tree(root,MERGE)==CANDIDATE_TREE,"Merged tree differs from certified source")
+          api=GitHub(os.environ["GH_TOKEN"])
+          intent,digest=readiness(api,root,os.environ["GH_TOKEN"],draft,REHEARSAL_HEAD)
+          require_unused_tag(api)
+          print(json.dumps({"result":"READ_ONLY_DRAFT_VERIFIED_NO_RELEASE_AUTHORITY","intent":intent,"activation_policy_sha256":digest},sort_keys=True))
+          PY
