@@ -1,0 +1,16 @@
+{
+  "baseline_source": "6035995aec007c5409b880e6d288274bbe933dfc",
+  "baseline_tree": "4f5339266b7a8fd6a5b1f39be138b304d2e827ee",
+  "boundary_review_sha256": null,
+  "build112_inventory_sha256": "6527af3fa16ad995a38caaf425521ac76cd73c0efc8fc38a8051b1dd166877b0",
+  "model_admission_sha256": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+  "overlay_paths": null,
+  "preview_review_sha256": null,
+  "product_delta_sha256": null,
+  "product_source": "13d4b78edb06244cdb654b8061a9ac16323f5fd9",
+  "product_tree": "29cda9f4fa685f9a3411fb7c51c04c6de0e3140f",
+  "qualification_pin_sha256": null,
+  "required_inventory_sha256": "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd",
+  "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+  "schema": 1
+}

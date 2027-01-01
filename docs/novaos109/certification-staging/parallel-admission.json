@@ -1,0 +1,149 @@
+{
+  "status": "INACTIVE_STAGING_NOT_CERTIFICATION_NOT_ADMITTED",
+  "source": "e2033c381704b33d1c08d35113c12cc265153087",
+  "tree": "b92c9226be118fd1a5c0f87f43b4820934f7d712",
+  "owner_scheduling_approval_issue_comment": 8077942027,
+  "active_qualification_runs": {},
+  "preserved_evidence": {
+    "compiler": 51777934066,
+    "focused": 51780445629,
+    "focused_recovery": 51786712394,
+    "host": 51795219670,
+    "test_edition": 51839515744,
+    "repaired_focused": 51942335770,
+    "repaired_dock_recovery": 51946177302,
+    "repaired_model": 51946179748,
+    "repaired_unsigned": 51942236272,
+    "repair_targeted": 51930881300
+  },
+  "generic_restored_pins": [
+    {
+      "path": "docs/novaos2/review/build106-protected-scope.json",
+      "git_blob_sha": "757d29f5466b623729a73a61ffaeae937ee3cf9e"
+    },
+    {
+      "path": "docs/novaos2/review/build106-security-inventory.json",
+      "git_blob_sha": "8d8d63eb4e6f869f5b30e95d356d4fbebe54fc96"
+    },
+    {
+      "path": "scripts/check_camera.sh",
+      "git_blob_sha": "a6dbc2c34c5f9011abb8344398ee41a79ccb90cd"
+    },
+    {
+      "path": "scripts/check_home2_host.sh",
+      "git_blob_sha": "8967e083f5a041ac703fa6806e373ae9518444e2"
+    },
+    {
+      "path": "scripts/cleanup_hidden_vpn_fixture1762.sh",
+      "git_blob_sha": "bbbdfbd6d4eadb273e6e6203fae5409a167a6314"
+    },
+    {
+      "path": "scripts/novaos107_connected_classes.py",
+      "git_blob_sha": "c1113699e220a1c4524e427914c8d47840e440b9"
+    },
+    {
+      "path": "scripts/novaos107_connected_graph.gradle",
+      "git_blob_sha": "9d637fa77cd8357153862e60ddb1075518cce17e"
+    },
+    {
+      "path": "scripts/novaos107_qualified_preview_metadata.py",
+      "git_blob_sha": "8cf4136cf8425ec8ae13bd0746bc0f30cc334674"
+    },
+    {
+      "path": "scripts/novaos107_release_sidecar.py",
+      "git_blob_sha": "2b15d22cdf6e46778a40677cc5ff9733f953b7b5"
+    },
+    {
+      "path": "scripts/novaos107_source_manifest_boundary.py",
+      "git_blob_sha": "7a2d4ba41ad41a66ebde4146030c09e07d9a1aeb"
+    },
+    {
+      "path": "scripts/novaos_build106_scope.py",
+      "git_blob_sha": "7a36ee1437b56bbaa40f0211c377a5d65434ff3d"
+    },
+    {
+      "path": "scripts/novaos_security_companions.py",
+      "git_blob_sha": "ed4c22e2b915fe0308fda2d7b59015fd90cfdfda"
+    },
+    {
+      "path": "scripts/qualification-producer-pin.json",
+      "git_blob_sha": "0222b42219ce78e48473048dc7742fef9f6cd947"
+    },
+    {
+      "path": "scripts/qualification_input_bundle.py",
+      "git_blob_sha": "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2"
+    },
+    {
+      "path": "scripts/qualification_producer_receipt.py",
+      "git_blob_sha": "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+    },
+    {
+      "path": "scripts/setup_hidden_vpn_fixture1762.sh",
+      "git_blob_sha": "113887e790eaad58c5aff9dfe6fe2bd1cc64aa35"
+    },
+    {
+      "path": "scripts/verify_novaos107_retained_inventory.py",
+      "git_blob_sha": "84670f22515abb8830259c053da34d489b60c8ce"
+    },
+    {
+      "path": "scripts/verify_novaos107_retained_inventory_test.py",
+      "git_blob_sha": "1b4fd2fab2848ff73ef5a9e3ab1e0713a8832fa1"
+    },
+    {
+      "path": "scripts/verify_novaos_fixture_context.sh",
+      "git_blob_sha": "3a22befdf78299991207458ee9950e1df5f9e7a7"
+    },
+    {
+      "path": "tests/home2/verify_space_preferences.py",
+      "git_blob_sha": "d4147dfce359350256c04e94763cd1bce9b3cd20"
+    }
+  ],
+  "unchanged_pins": [
+    {
+      "path": "docs/novaos107/build107-required-coverage-inventory.json",
+      "git_blob_sha": "76bafdd2736a6c0754c7fad188ef97d7a5053b87"
+    },
+    {
+      "path": "docs/novaos107/owned-runtime-production-pins.json",
+      "git_blob_sha": "54cb6417971eb46305e040e6945818623c58499a"
+    },
+    {
+      "path": "docs/novaos107/photo-model-release-admission.json",
+      "git_blob_sha": "c965943d2a5e46272079469dbc28c6a0a7557946"
+    }
+  ],
+  "pending_version_specific_controls": [
+    "scripts/collect_novaos_security_shards.py",
+    "scripts/novaos107_recipient_probe.py",
+    "scripts/novaos_security_shard_evidence.py",
+    "scripts/novaos_build108_scope.py",
+    "scripts/run_novaos_security_shard.sh",
+    "scripts/novaos_security_shard_runtime.py",
+    "scripts/verify_novaos_security_context.sh",
+    "scripts/novaos_build107_package_receipt.py",
+    "scripts/tests/test_novaos_security_shard_wiring.py",
+    "scripts/prepare_novaos107_security_approved_inputs.sh",
+    "scripts/run_novaos_security_connected.sh",
+    "scripts/novaos_build108_qualification_receipts.py",
+    "scripts/novaos_build108_prerequisites.py",
+    "scripts/novaos_build108_v4_origin.py"
+  ],
+  "pending_receipts": [
+    "independent final overlay review",
+    "owner variables and protected push"
+  ],
+  "physical_acceptance": "OPEN_PARALLEL_MANDATORY_PRE_RELEASE",
+  "historical_test_method_replacements": [
+    {
+      "old": "IntelligenceCommandsTest#greetingWorkClockAndDailyAgendaStayOffline",
+      "new": "IntelligenceCommandsTest#greetingIsDistinctFromHelpAndLocalCommands",
+      "reason": "greetings become a distinct command while time/work/briefing/ask assertions retained; needs independent review"
+    },
+    {
+      "old": "ScopedMessageAdvisoryUiTest#lowerConcernRequiresLowUncertaintyAndNoPatternCues",
+      "new": "ScopedMessageAdvisoryUiTest#uncertaintyAloneIsNotAConcernCue",
+      "reason": "uncertainty is independent of concern evidence; revised actual behavior assertions; needs independent review"
+    }
+  ],
+  "release_authorized": false
+}
