@@ -1,0 +1,59 @@
+name: NovaOS 114 read-only rehearsal baseline inventory
+on:
+  push:
+    branches: [diagnostic/novaos114-rehearsal-baseline-v1]
+    paths: ['.github/workflows/novaos114-rehearsal-baseline.yml']
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  baseline:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm current published Build 113 and exact immutable product lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 1bc8af6488ab8e867715de33c0d8501969922a1d
+          test "$(git rev-parse HEAD^^{tree})" = edc03a40b182d2265e87fd67f1b861004414c3bf
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/novaos114-rehearsal-baseline.yml
+          export OUT="$RUNNER_TEMP/nova114-baseline"
+          mkdir -m 700 "$OUT"
+          python3 - <<'PY'
+          import os,json,subprocess
+          from pathlib import Path
+          git=lambda *a: subprocess.check_output(["git",*a]).decode().strip()
+          api=lambda path:json.loads(subprocess.check_output(["gh","api","repos/traynor1987/Private-gallery-/"+path]))
+          base="13d4b78edb06244cdb654b8061a9ac16323f5fd9"
+          base_tree="29cda9f4fa685f9a3411fb7c51c04c6de0e3140f"
+          product="1bc8af6488ab8e867715de33c0d8501969922a1d"
+          assert git("rev-parse",base+"^{tree}")==base_tree
+          assert git("merge-base",base,product)==base
+          pr=api("pulls/158")
+          assert (pr["number"],pr["head"]["sha"],pr["state"],pr["merged"],pr["user"]["id"],pr["head"]["repo"]["id"])==(158,base,"closed",True,16270479,1374324372)
+          main=git("rev-parse","refs/remotes/origin/main")
+          assert main==pr["merge_commit_sha"] and git("rev-parse",main+"^{tree}")==base_tree
+          ref=api("git/ref/tags/v2.6.10")
+          assert (ref["object"]["type"],ref["object"]["sha"])==("commit",main)
+          release=api("releases/latest")
+          assert (release["tag_name"],release["draft"],release["prerelease"])==("v2.6.10",False,False)
+          assets={a["name"]:{k:a[k] for k in ("id","size","digest")} for a in release["assets"]}
+          assert set(assets)=={"private-gallery-release.apk","private-gallery-release.apk.sha256","private-gallery-release.metadata.json"} and all(a["digest"].startswith("sha256:") and a["size"]>0 for a in assets.values())
+          controls=git("rev-parse","refs/remotes/origin/release-controls/novaos-build101")
+          assert git("merge-base","0734b9713d696297d4cee4584fcdf0a0d6c3f12e",controls)=="0734b9713d696297d4cee4584fcdf0a0d6c3f12e"
+          result={"scope":"READ_ONLY_PUBLISHED_113_BASELINE_REHEARSAL_PREPARATION_NOT_AUTHORIZED","baseline_product":base,"baseline_main":main,"baseline_tree":base_tree,"baseline_pr":158,"baseline_pr_id":pr["id"],"release_id":release["id"],"tag":release["tag_name"],"assets":assets,"controls_head":controls,"controls_tree":git("rev-parse",controls+"^{tree}"),"candidate":product,"candidate_tree":"edc03a40b182d2265e87fd67f1b861004414c3bf","run":int(os.environ["GITHUB_RUN_ID"]),"attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"wrapper":os.environ["GITHUB_SHA"]}
+          Path(os.environ["OUT"],"baseline.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-rehearsal-baseline-metadata
+          path: ${{ runner.temp }}/nova114-baseline/baseline.json
+          retention-days: 7
+          if-no-files-found: error
