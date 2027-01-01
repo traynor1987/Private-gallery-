@@ -364,6 +364,55 @@ class IntelligenceCloudTest {
         assertEquals(1, wrote)
     }
 
+    /** Selected-provider wire proof for each account namespace; deliberately fictional
+     * fixtures rather than a claim that the notification listener received them. */
+    @Test fun allFourExplicitAccountContextsReachSelectedGatewayAndRevocationPreventsTransport() {
+        val sources = mapOf("Main WhatsApp" to "MAIN_WHATSAPP",
+            "Friends WhatsApp" to "DUAL_MESSENGER", "Messenger" to "FACEBOOK_MESSENGER",
+            "SMS" to "DEVICE_MESSAGES")
+        data class ThreadFixture(val source: String, val title: String, val bodies: List<String>)
+        val threads = sources.values.map { ThreadFixture(it, "Leo", listOf("Please buy milk. fixture-$it")) } +
+            ThreadFixture("DUAL_MESSENGER", "Bob", listOf("Unrelated newer fixture-Bob"))
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-four", "connection-four")
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+            }
+        val received = mutableListOf<String>()
+        for ((display, source) in sources) {
+            val question = IntelligenceQuestion("What did Leo ask me to buy on $display?")
+            val selected = checkNotNull(CompanionMessageTarget.parse(question.text))
+                .shortlist(threads, { it.source }, { it.title }).single()
+            assertEquals(source, selected.source)
+            val payload = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+                .buildConversation(question.text, selected.source, selected.bodies, true, ASSISTANT_CONTEXT_LIMIT))
+            val client = IntelligenceCloud(get = { ready().http() },
+                gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+                post = { _, body, authorize ->
+                    authorize()
+                    val sent = JSONObject(body.decodeToString()).getString("message")
+                    assertEquals(payload, sent)
+                    assertTrue(sent.contains("fixture-$source"))
+                    assertFalse(sent.contains("fixture-Bob"))
+                    for (other in sources.values.filter { it != source }) {
+                        assertFalse(sent.contains("fixture-$other"))
+                    }
+                    received += source
+                    ready().put("source", "assistant_prediction").put("request_id", question.id)
+                        .put("provider_billing_verified", false).put("answer", "Synthetic milk response").http()
+                })
+            val request = IntelligenceRequest(question, choice.provider, choice)
+            assertTrue(request.execute({ configuration }, { true }, client, approvedText = payload).cloud)
+            val revoked = IntelligenceRequest(IntelligenceQuestion(question.text), choice.provider, choice)
+            assertThrows(CancellationException::class.java) {
+                revoked.execute({ configuration }, { false }, client, approvedText = payload)
+            }
+        }
+        assertEquals(sources.values.toSet(), received.toSet())
+        assertEquals(4, received.size)
+    }
+
     @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
         val question = "Can you explain that?"
         val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)

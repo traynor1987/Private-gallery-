@@ -39,3 +39,21 @@ Fictional messages only: normal greeting; link to a controlled inert test domain
 - Exact focused runs retain the original tests and add targeting, popup, continuity and visual comparison. Earlier baseline expanded queue/SMS run 53169778757 remains separate. All new product changes remain draft; no signing/publishing/merging/paid requests.
 
 Compiler correction: integrated runs 53170509358 and 53170509379 failed on the same Kotlin-to-Java warning-pattern collection type at GuardianCaptureStore.kt:2430. Convert the existing lesson labels to a Set at the formatter boundary, preserving the warning policy. Re-run exact development diagnostics, not certification.
+
+## Companion 1.0 label decision (owner review)
+
+Current label: **Companion 1.0 development candidate**. The version code does not establish acceptance.
+
+The production-facing 1.0 label is withheld until each gate has positive evidence on the final immutable candidate:
+
+| Gate | Required evidence | Current disposition |
+|---|---|---|
+| Genuine captured message context | Synthetic selected-provider payload from exact authorised captured records, four source identities, prior unrelated arrival, explicit revocation and denial; then owner-approved live AI | Running; synthetic source transport fixture is not actual listener capture |
+| Independent Primary/Guardian context | Authenticated selected provider receives relevant opted-in bounded notes/calendar/reminder/Guardian context; revocation, lock and scope change prevent transmission | Running; no inherited captured permission applies |
+| Proactive background | Actual incoming notification when minimised, indexed eligible unread signal, honest pending/unavailable, ordinary/shopping/link/harmful/severe handling, no duplicate or protected lock-screen body | Running |
+| Consistent interface | Real Home and outside overlay comparison screenshots plus owner Fold cover/inner acceptance | Input needed after synthetic screenshots |
+| Memory and queue | Reopen, surface transitions, restart, durable ordinary encrypted memory; correct deferred work and no duplicate reservation | Running |
+| Security | Exact protected scope, privacy denial and spending ceiling, original successful evidence retained where valid | Running |
+| Acceptance and certification | Physical Fold, approved live provider, eight exact shards and protected release controls | Input needed; no production authority |
+
+No green compiler, synthetic transport response, static UI or historical Build113 certification can independently qualify the 1.0 label. Do not publish or claim completion while a required gate is failed, interrupted, running or input-needed.
