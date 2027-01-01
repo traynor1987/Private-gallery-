@@ -321,18 +321,22 @@ internal class CompanionChatPanel(
         if (state.reminder == null) {
             draftIdentity = null; draftTitle = ""; draftDate = ""; draftTime = ""
         }
-        state.review?.let { review ->
+        chat.visibleReview()?.let { review ->
             val confirmation = grouped()
             text("Review cloud request", confirmation, teal, bold = true)
             text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.", confirmation, muted)
-            text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
+            if (review.messageEpoch != null)
+                text("Private message context: this one captured message and your question will be sent only if you confirm below. The answer stays out of saved chat history.", confirmation, muted)
+            else text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
             text(review.payload, confirmation)
-            button("Confirm send", confirmation, primary = true) { chat.approve(review) }
+            button(if (review.messageEpoch != null) "Send message context to AI" else "Confirm send", confirmation, primary = true) { chat.approve(review) }
             if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
                 button("Allow for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
             if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
                 button("Always allow & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
-            text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
+            if (review.messageEpoch == null)
+                text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
+            else text("One-time message-context sharing. Ordinary recurring chat consent cannot approve it.", confirmation, muted)
             button("Cancel send", confirmation) { chat.cancelReview() }
         }
         if (state.busy) {
@@ -374,7 +378,7 @@ internal class CompanionChatPanel(
                 }
             }
             CompanionMenuSection.PERMISSIONS -> {
-                text("Local data access · never shared with a cloud provider", options, teal, bold = true)
+                text("Local data access · separate confirmation required for message-context AI", options, teal, bold = true)
                 CompanionLocalData.Access.entries.forEach { access ->
                     val enabled = chat.localAccessEnabled(access)
                     // Match the Home switches; setting a switch grants no cloud authority.

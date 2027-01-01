@@ -2265,6 +2265,20 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             }
         }
 
+    /** Separate, bounded context candidate for a locally displayed, exact cloud review.
+     * Calling this does not grant any provider or network authority. No sender or receipt ID is returned.
+     * Do not silently substitute another message or truncate an oversized captured body. */
+    internal fun companionLatestMessageContext(days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
+        val (row, stored) = companionNotificationCandidates(days, now, allowed).firstOrNull()
+            ?: return@synchronized null
+        val source = row.captureAccount ?: return@synchronized null
+        if (stored.getString("text").length > 1024) return@synchronized null
+        companionPreviewBody(row, stored, days, now, 1024, allowed)?.let { body ->
+            uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage(source, body).takeIf { allowed() }
+        }
+    }
+
     /** Popup: exact current unread receipt only; never substitute a newer or older message. */
     fun companionIncomingSafePreview(id: String, days: Int, now: GuardianInboxClock,
         allowed: () -> Boolean): String? = synchronized(lock) {

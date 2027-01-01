@@ -11,13 +11,17 @@ import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
 
+internal class CompanionCapturedMessage(val source: String, val body: String) {
+    override fun toString() = "CompanionCapturedMessage(redacted)"
+}
+
 /** Independent, default-deny local scope. These grants convey no cloud consent or preview authority. */
 internal class CompanionLocalData(private val context: Context, private val active: () -> Boolean) {
     enum class Access(val label: String) {
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
         REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
         HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
-        LATEST_MESSAGE("Read latest permitted message locally (not sent to AI)"),
+        LATEST_MESSAGE("Read latest permitted message (AI sharing requires separate confirmation)"),
     }
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
@@ -90,6 +94,19 @@ internal class CompanionLocalData(private val context: Context, private val acti
             store.companionIncomingAnalysis(id, days, now, incomingUnreadOnly = true, allowed = ::allowed)
         }
         statuses.takeIf { allowed() && snapshot == epoch() && days == GuardianCapture.retention(app) }
+    }.getOrNull()
+
+    /** This only admits a local review candidate, not a cloud request. */
+    fun latestContextAllowed(snapshot: Epoch): Boolean = runCatching {
+        permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
+            GuardianNotificationListener.hasConnectedAccess(app) && epoch() == snapshot
+    }.getOrDefault(false)
+
+    fun latestContext(snapshot: Epoch, reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
+        fun stillAllowed() = reviewAllowed() && latestContextAllowed(snapshot)
+        if (!stillAllowed()) return@runCatching null
+        GuardianCaptureStore(app).companionLatestMessageContext(GuardianCapture.retention(app),
+            guardianInboxClock(app), ::stillAllowed)?.takeIf { stillAllowed() }
     }.getOrNull()
 
     private fun latestMessage(): String = runCatching {
