@@ -87,6 +87,8 @@ internal class CompanionChat(
         val cloudConsentNotice: String? = null,
         val capturedConsentStatus: CompanionCloudConsentPolicy.Status? = null,
         val capturedConsentNotice: String? = null,
+        val localAccessNotice: String? = null,
+        val localFailedAccess: CompanionLocalData.Access? = null,
     )
     private val providers = AssistantProviderSelection(context.applicationContext)
     private val cloudConsent = CompanionCloudConsentStore(context)
@@ -186,10 +188,18 @@ internal class CompanionChat(
         cancelLocal()
         if (state.value.review?.messageEpoch != null) state.value = state.value.copy(review = null)
         if (contextRequestEpoch != null) cancelCloudRequest()
-        data.set(access, enabled)
-        // A local grant change retires the bound recurring decision. It never expands cloud authority.
+        // Persist an independent encrypted denial first when revoking message access.
+        // Never report durable revocation when both storage boundaries are uncertain.
+        val capturedRetired = if (access == CompanionLocalData.Access.LATEST_MESSAGE && !enabled)
+            capturedConsent.replace(capturedConsent.read(), CompanionCloudConsentPolicy.Mode.REVOKED,
+                runCatching { providers.choice() }.getOrNull()) != null else true
+        val saved = data.set(access, enabled)
         refreshCloudConsent()
-        state.value = state.value.copy(localPermissionRevision = data.revision(), localResult = null)
+        state.value = state.value.copy(localPermissionRevision = data.revision(), localResult = null,
+            localFailedAccess = if (saved && capturedRetired) null else access,
+            localAccessNotice = if (saved && capturedRetired) null else
+                "Permission change was not fully saved. Do not rely on it surviving a restart until you retry revocation.",
+            capturedConsentNotice = if (!capturedRetired) "Message AI revocation could not be verified. Retry revocation." else state.value.capturedConsentNotice)
     }
     private fun cancelLocal() {
         localToken++

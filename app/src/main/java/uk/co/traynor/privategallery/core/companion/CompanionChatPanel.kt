@@ -393,6 +393,13 @@ internal class CompanionChatPanel(
             }
             CompanionMenuSection.PERMISSIONS -> {
                 text("Local data access · independent of message AI sharing consent", options, teal, bold = true)
+                state.localAccessNotice?.let {
+                    text(it, options, muted)
+                    state.localFailedAccess?.let { failed ->
+                        button(if (failed == CompanionLocalData.Access.LATEST_MESSAGE) "Retry revoking message access"
+                            else "Retry revoking this local access", options) { chat.setLocalAccess(failed, false) }
+                    }
+                }
                 CompanionLocalData.Access.entries.forEach { access ->
                     val enabled = chat.localAccessEnabled(access)
                     // Match the Home switches; setting a switch grants no cloud authority.

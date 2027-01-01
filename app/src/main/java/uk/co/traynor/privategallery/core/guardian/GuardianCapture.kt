@@ -59,11 +59,15 @@ internal object GuardianCapture {
 
     /** Source settings and durable revision are committed together. A process restart cannot
      * revalidate a grant issued for a previous source configuration. */
-    private fun commitContextPolicy(editor: android.content.SharedPreferences.Editor): Boolean =
+    private fun commitContextPolicy(context: Context, editor: android.content.SharedPreferences.Editor): Boolean =
         synchronized(contextPolicyLock) {
             val saved = runCatching { editor.putString(CONTEXT_POLICY_REVISION, java.util.UUID.randomUUID().toString()).commit() }
                 .getOrDefault(false)
             contextPolicyWriteFailed = !saved
+            if (!saved) runCatching {
+                // Separate best-effort revision tombstone: retire the previous durable grant even if a settings commit fails.
+                prefs(context).edit().putString(CONTEXT_POLICY_REVISION, java.util.UUID.randomUUID().toString()).commit()
+            }
             saved
         }
 
@@ -72,7 +76,7 @@ internal object GuardianCapture {
             if (contextPolicyPending.get() != 0 || contextPolicyWriteFailed || !isEnabled(context) ||
                 !GuardianNotificationListener.hasConnectedAccess(context)) return@runCatching null
             val settings = prefs(context)
-            if (!settings.contains(CONTEXT_POLICY_REVISION) && !commitContextPolicy(settings.edit()))
+            if (!settings.contains(CONTEXT_POLICY_REVISION) && !commitContextPolicy(context, settings.edit()))
                 return@runCatching null
             val revision = settings.getString(CONTEXT_POLICY_REVISION, null) ?: return@runCatching null
             if (java.util.UUID.fromString(revision).toString() != revision) return@runCatching null
@@ -158,7 +162,10 @@ internal object GuardianCapture {
 
     fun setHoldUncertainByDefault(context: Context, enabled: Boolean) {
         contextPolicyPending.incrementAndGet()
-        try { commitContextPolicy(prefs(context).edit().putBoolean("hold_uncertain_unlisted", enabled)) }
+        try {
+            if (!commitContextPolicy(context, prefs(context).edit().putBoolean("hold_uncertain_unlisted", enabled)))
+                status.update { it.copy(limited = true) }
+        }
         finally { contextPolicyPending.decrementAndGet() }
     }
 
@@ -175,7 +182,7 @@ internal object GuardianCapture {
             val settings = prefs(app).edit().putBoolean("enabled", enabled)
                 .putBoolean("include_main_whatsapp", enabled && includeMain)
             if (!enabled) settings.remove(FRIENDS_CONSENT_PROFILE).remove(MESSENGER_CAPTURE).remove(PHONE_CAPTURE_PACKAGE)
-            check(commitContextPolicy(settings))
+            check(commitContextPolicy(app, settings))
             if (!enabled) {
                 if (changed) runCatching { revokeScopedAnalysis(store) }
                 GuardianNotificationListener.setAutomaticDismissal(app, false)
@@ -209,7 +216,7 @@ internal object GuardianCapture {
             } else settings.remove(FRIENDS_CONSENT_PROFILE)
             check(canChange() && (!enabled || (isEnabled(app) && GuardianNotificationListener.hasAccess(app) &&
                 requestedProfile == GuardianNotificationListener.configuredFriendsSerial(app))))
-            check(commitContextPolicy(settings))
+            check(commitContextPolicy(app, settings))
             if (changed && !enabled) runCatching { revokeScopedAnalysis(store) }
         }
     }
@@ -234,7 +241,7 @@ internal object GuardianCapture {
                     settings.putString(PHONE_CAPTURE_PACKAGE, phonePackage)
                 } else settings.remove(PHONE_CAPTURE_PACKAGE)
             }
-            check(commitContextPolicy(settings))
+            check(commitContextPolicy(app, settings))
             if (changed && !enabled) runCatching { revokeScopedAnalysis(store) }
             if (!enabled && source == GuardianNotificationSource.MESSENGER)
                 runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
@@ -287,7 +294,7 @@ internal object GuardianCapture {
         GuardianWhatsUpPause.revoke()
         manage(context, contextPolicyChange = true) { app, store ->
             if (retention(app) != days) revokeScopedAnalysis(store)
-            check(commitContextPolicy(prefs(app).edit().putInt("retention", days)))
+            check(commitContextPolicy(app, prefs(app).edit().putInt("retention", days)))
         }
     }
 
@@ -295,7 +302,7 @@ internal object GuardianCapture {
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
         manage(context, contextPolicyChange = true) { app, store ->
-            commitContextPolicy(prefs(app).edit())
+            commitContextPolicy(app, prefs(app).edit())
             store.clearInboxPreservingTraining(guardianInboxClock(app))
             uk.co.traynor.privategallery.launcher.GuardianSafeNotifications.cancel(app)
         }

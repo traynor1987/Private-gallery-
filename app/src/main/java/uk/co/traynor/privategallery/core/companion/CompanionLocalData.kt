@@ -30,15 +30,25 @@ internal class CompanionLocalData(private val context: Context, private val acti
     // Provider preferences contain selections and revision markers, not credentials.
     private val providerRevisions = app.getSharedPreferences("nova_assistant_provider", Context.MODE_PRIVATE)
 
-    fun enabled(access: Access) = runCatching { prefs.getBoolean(access.name, false) }.getOrDefault(false)
-    fun revision() = prefs.getLong("permission-revision", 0L)
-    fun set(access: Access, enabled: Boolean) {
-        synchronized(permissionLock) {
-            if ((!enabled || active()) && enabled(access) != enabled)
-                prefs.edit().putBoolean(access.name, enabled).putLong("permission-revision", revision() + 1).commit()
-        }
+    fun enabled(access: Access) = synchronized(permissionLock) {
+        access !in failedWrites && runCatching { prefs.getBoolean(access.name, false) }.getOrDefault(false)
     }
-    companion object { private val permissionLock = Any() }
+    fun revision() = prefs.getLong("permission-revision", 0L)
+    fun set(access: Access, enabled: Boolean): Boolean = synchronized(permissionLock) {
+        if (enabled && !active()) return@synchronized false
+        val unchanged = runCatching { prefs.getBoolean(access.name, false) == enabled }.getOrDefault(false)
+        if (unchanged && access !in failedWrites) return@synchronized true
+        val saved = runCatching {
+            prefs.edit().putBoolean(access.name, enabled).putLong("permission-revision", revision() + 1).commit()
+        }.getOrDefault(false)
+        if (saved) failedWrites.remove(access) else failedWrites.add(access)
+        saved
+    }
+    companion object {
+        private val permissionLock = Any()
+        // No in-process access after an uncertain preference commit. Retry is necessary.
+        private val failedWrites = mutableSetOf<Access>()
+    }
     private fun permitted(access: Access) = active() && enabled(access) &&
         uk.co.traynor.privategallery.launcher.capturedBadgeDisplayAllowed(app)
     /** Count replies are ephemeral and invalidated when the underlying protection/data revision changes. */
