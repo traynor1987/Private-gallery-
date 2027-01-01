@@ -319,6 +319,37 @@ class IntelligenceCloudTest {
         assertEquals(1, submitted)
     }
 
+    @Test fun syntheticFriendsContextReachesGatewayWithoutMainAccountTextOrReceiptIdentifiers() {
+        val question = IntelligenceQuestion("Explain my latest conversation")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val request = IntelligenceRequest(question, choice.provider, choice)
+        val payload = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+            .buildConversation(question.text, "DUAL_MESSENGER",
+                listOf("Fictional Friends earlier nonce-FRIENDS-A", "Fictional Friends latest nonce-FRIENDS-B"),
+                true, ASSISTANT_CONTEXT_LIMIT))
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+            }
+        var wrote = 0
+        val client = IntelligenceCloud(get = { ready().http() },
+            gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+            post = { _, body, check ->
+                check()
+                val sent = JSONObject(body.decodeToString()).getString("message")
+                assertEquals(payload, sent)
+                assertTrue(sent.contains("DUAL_MESSENGER"))
+                assertTrue(sent.contains("nonce-FRIENDS-A") && sent.contains("nonce-FRIENDS-B"))
+                assertFalse(sent.contains("MAIN_WHATSAPP") || sent.contains("conversation_id") || sent.contains("receipt"))
+                wrote++
+                ready().put("source", "assistant_prediction").put("request_id", question.id)
+                    .put("provider_billing_verified", false).put("answer", "Synthetic Friends response").http()
+            })
+        assertTrue(request.execute({ configuration }, { true }, client, approvedText = payload).cloud)
+        assertEquals(1, wrote)
+    }
+
     @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
         val question = "Can you explain that?"
         val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)

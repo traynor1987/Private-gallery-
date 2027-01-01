@@ -15,6 +15,11 @@ import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
+import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisClient
+import uk.co.traynor.privategallery.core.guardian.GuardianCapture
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
+import uk.co.traynor.privategallery.core.guardian.GuardianMessageAnalysisScheduler
 import uk.co.traynor.privategallery.intelligence.*
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
@@ -79,6 +84,8 @@ internal class CompanionChat(
         val memoryError: Boolean = false,
         val connectionStatus: String = "Checking local connection configuration…",
         val checkingConnection: Boolean = false,
+        val checkingIncomingConnection: Boolean = false,
+        val incomingConnectionStatus: String = "Message AI readiness not checked",
         val anotherPanelOpen: Boolean = false,
         val localResult: IntelligenceExchange? = null,
         val localPrimaryIntent: CompanionLocalIntent? = null,
@@ -332,6 +339,7 @@ internal class CompanionChat(
 
     private var memoryOperation: Job? = null
     private var connectionOperation: Job? = null
+    private var incomingConnectionOperation: Job? = null
     val current = state.asStateFlow()
     private var request: IntelligenceRequest? = null
     private var operation: Job? = null
@@ -385,6 +393,71 @@ internal class CompanionChat(
             }
         }
     }
+    /** Explicit authenticated status GET only; no capture body, scheduler trigger, reservation,
+     * provider POST or consent write. Status is a point-in-time report, never dispatch authority. */
+    fun checkIncomingConnection() {
+        if (!active() || state.value.checkingIncomingConnection || state.value.busy ||
+            state.value.review != null) return
+        state.value = state.value.copy(checkingIncomingConnection = true,
+            incomingConnectionStatus = "Checking message AI readiness… (no message sent)")
+        incomingConnectionOperation = scope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    check(active())
+                    val choice = providers.choice()
+                    val generation = GuardianCapture.messageAnalysisCaptureGeneration()
+                    fun current() = active() && providers.choice() == choice &&
+                        GuardianCapture.messageAnalysisCaptureGeneration() == generation
+                    val result = when {
+                        choice.provider == AssistantProvider.LOCAL_ONLY -> "Local-only · no online message AI"
+                        !choice.manualAccess.allowsReview() -> "Provider access blocks message AI"
+                        choice.provider == AssistantProvider.NOVA_BRAIN && preview.isEnabled() -> "Owner Preview enabled · production message AI not checked"
+                        else -> {
+                            val connection = NovaBrainConnectionStore(context, choice.provider)
+                            val configuration = connection.read()
+                            if (configuration == null) "Message AI disconnected"
+                            else {
+                                val (status, budgetOnlyEnabled) = AutomaticMessageAnalysisClient().readStatus(
+                                    configuration, choice) { current() && connection.read() == configuration }
+                                check(current() && connection.read() == configuration)
+                                val store = GuardianCaptureStore(context)
+                                val grant = store.readMessageAnalysisScope()
+                                val granted = grant != null && store.isMessageAnalysisScopeCurrent(grant, choice,
+                                    System.currentTimeMillis())
+                                val capture = GuardianCapture.isEnabled(context) && GuardianNotificationListener.hasConnectedAccess(context)
+                                val friends = capture && GuardianCapture.hasFriendsCaptureConsent(context)
+                                val admission = GuardianMessageAnalysisScheduler.allowed(context)
+                                buildString {
+                                    append(if (!budgetOnlyEnabled) "Authenticated · persistent-budget message analysis unavailable"
+                                        else if (!status.canAnalyzeMoneyOnly || status.reservation == null) "Authenticated · spending or pricing gate blocks analysis"
+                                        else "Authenticated · message AI route and budget available")
+                                    append(if (capture) "\nNotification capture connected" else "\nNotification capture not connected")
+                                    append(if (friends) "\nFriends WhatsApp consent detected · exact sender/profile evidence still required"
+                                        else "\nFriends WhatsApp capture consent unavailable")
+                                    append(if (!granted) "\nAutomatic analysis consent missing or stale"
+                                        else if (grant?.persistentBudgetOnly != true) "\nFinite automatic grant · check remaining allowance"
+                                        else "\nPersistent automatic analysis consent current")
+                                    if (!admission) append("\nCurrent device state blocks background dispatch")
+                                    append("\nStatus check only · no message sent or budget reserved")
+                                }
+                            }
+                        }
+                    }
+                    check(current())
+                    choice to result
+                }
+                if (active() && providers.choice() == report.first)
+                    state.value = state.value.copy(incomingConnectionStatus = report.second)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (active()) state.value = state.value.copy(incomingConnectionStatus =
+                    "Message AI readiness unavailable or changed during check · no message sent")
+            } finally {
+                if (active()) state.value = state.value.copy(checkingIncomingConnection = false)
+            }
+        }
+    }
+
     /** Called only after the live panel is attached. No memory is read from a minimized orb. */
     fun restoreRemembered(volatile: List<IntelligenceExchange> = emptyList()) {
         if (!admitted() || state.value.memoryReady || state.value.memorySaving) return
@@ -803,6 +876,8 @@ internal class CompanionChat(
         memoryOperation = null
         connectionOperation?.cancel()
         connectionOperation = null
+        incomingConnectionOperation?.cancel()
+        incomingConnectionOperation = null
         cancelRequest()
         state.value = State()
         companionConversationLease.release(this)

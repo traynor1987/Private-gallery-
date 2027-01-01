@@ -432,6 +432,12 @@ internal class CompanionChatPanel(
                     state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
                     button("Ask every time", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
                 button("Revoke cloud consent", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
+                text("Incoming message AI readiness", options, teal, bold = true)
+                text(state.incomingConnectionStatus, options, muted)
+                button("Check message AI readiness", options,
+                    enabled = !state.checkingIncomingConnection && !state.busy && state.review == null) {
+                    chat.checkIncomingConnection()
+                }
                 text("Message AI · captured context sharing", options, teal, bold = true)
                 text(state.capturedConsentStatus?.label ?: "Consent status unavailable", options, muted)
                 state.capturedConsentNotice?.let { text(it, options, muted) }
