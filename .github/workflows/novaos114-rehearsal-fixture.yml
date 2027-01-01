@@ -1,0 +1,300 @@
+# Exact one-shot owner-authorized qualification; unsigned fixture preparation only, not production certification or candidate admission.
+name: NovaOS 114 protected 113 to 114 populated upgrade fixture preparation
+on:
+  push:
+    branches: [diagnostic/novaos114-rehearsal-fixture-once]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: novaos114-rehearsal-fixture-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONOPTIMIZE: '0'
+jobs:
+  fixture:
+    name: Compile exact Build 113 populated-upgrade instrumentation
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos114-rehearsal-fixture-once' &&
+          github.run_attempt == '1' && github.event.created &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate frozen candidate, released baseline and prior baseline security evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git show -s --format=%P HEAD)" == 1bc8af6488ab8e867715de33c0d8501969922a1d ]]
+          [[ "$(git rev-parse '1bc8af6488ab8e867715de33c0d8501969922a1d^{tree}')" == edc03a40b182d2265e87fd67f1b861004414c3bf ]]
+          [[ "$(git rev-parse '13d4b78edb06244cdb654b8061a9ac16323f5fd9^{tree}')" == 29cda9f4fa685f9a3411fb7c51c04c6de0e3140f ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == .github/workflows/novaos114-rehearsal-fixture.yml ]]
+          [[ "$(git rev-parse refs/remotes/origin/main)" == 2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d ]]
+          [[ "$(git rev-parse refs/remotes/origin/feature/novaos-build114-companion-ai)" == 1bc8af6488ab8e867715de33c0d8501969922a1d ]]
+          [[ "$(git rev-parse '2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d^{tree}')" == 29cda9f4fa685f9a3411fb7c51c04c6de0e3140f ]]
+          [[ "$(git rev-parse 'f8ea05fac160e3060f0f09800aae381cb7197c6e^{tree}')" == ac2cc617974b5deb82089a559ef8ce225076c492 ]]
+          [[ "$(git rev-parse '0734b9713d696297d4cee4584fcdf0a0d6c3f12e^{tree}')" == f203d43b26bd5172261567aa2251fc18f70308f2 ]]
+          git merge-base --is-ancestor f8ea05fac160e3060f0f09800aae381cb7197c6e 0734b9713d696297d4cee4584fcdf0a0d6c3f12e
+          git merge-base --is-ancestor 0734b9713d696297d4cee4584fcdf0a0d6c3f12e refs/remotes/origin/release-controls/novaos-build101
+          git merge-base --is-ancestor 13d4b78edb06244cdb654b8061a9ac16323f5fd9 2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d
+          git merge-base --is-ancestor 13d4b78edb06244cdb654b8061a9ac16323f5fd9 1bc8af6488ab8e867715de33c0d8501969922a1d
+          mkdir -m 700 "$RUNNER_TEMP/nova114-rehearsal-fixture"
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-baseline" 2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-prior-controls" f8ea05fac160e3060f0f09800aae381cb7197c6e
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-baseline-controls" 0734b9713d696297d4cee4584fcdf0a0d6c3f12e
+          # Reauthenticate the prior full eight-shard certification. No rerun and no signing key.
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-baseline-controls/scripts" python3 -B - <<'CHECK113'
+          import os
+          from collect_novaos_whats_up_pr_first import GitHub
+          from novaos_build113_rehearsal_inputs import authenticate_certification
+          authenticate_certification(GitHub(os.environ["GH_TOKEN"]))
+          print("Authenticated Build 113 exact prior certification only")
+          CHECK113
+          gh api repos/traynor1987/Private-gallery-/pulls/158 | python3 -B -c 'import sys,json; p=json.load(sys.stdin); assert (p["id"],p["number"],p["head"]["sha"],p["head"]["repo"]["id"],p["user"]["id"],p["state"],p["merged"],p["merge_commit_sha"])==(6178556017,158,"13d4b78edb06244cdb654b8061a9ac16323f5fd9",1374324372,16270479,"closed",True,"2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d")'
+          gh api repos/traynor1987/Private-gallery-/git/ref/tags/v2.6.10 | python3 -B -c 'import sys,json; r=json.load(sys.stdin); assert (r["ref"],r["object"]["type"],r["object"]["sha"])==("refs/tags/v2.6.10","commit","2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d")'
+          gh api repos/traynor1987/Private-gallery-/releases/latest | python3 -B -c 'import sys,json; r=json.load(sys.stdin); assert (r["id"],r["tag_name"],r["draft"],r["prerelease"])==(506643551,"v2.6.10",False,False); assert {a["name"]:(a["id"],a["size"],a["digest"]) for a in r["assets"]}=={"private-gallery-release.apk": (984602789, 224364592, "sha256:9797e3f10d981994d45b8be49bb3404fe130053726e5d01cc3c3f46318f597fd"), "private-gallery-release.apk.sha256": (984603548, 94, "sha256:a6b6a500576f2e5f1d15e0ce861947363c593f2b5df34a5199fa93bc23ac112c"), "private-gallery-release.metadata.json": (984603606, 250, "sha256:51de14052ea0447c5d44a4e5a9415c8a8f471dd74e1968ef3fca606fe03643a5")}'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Prepare pinned Android 17 toolchain
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/nova114-rehearsal-fixture/android17-sdk.json"
+      - name: Reproduce previously authenticated fixture and advance to versions 113 and 114
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-prior-controls/scripts" python3 -B - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          import json,os
+          from prepare_novaos_build106_rehearsal_fixture import fixture_sources, FIXTURE_PATH, BUILD_PATH, adapted
+          from verify_compiled_upgrade1711 import BUILD_TARGET
+          root=Path(os.environ["RUNNER_TEMP"])
+          prior=root/"rehearsal-prior-controls"
+          baseline=root/"rehearsal-baseline"
+          prior_data=fixture_sources(prior)[FIXTURE_PATH]
+          changes=(
+            (b"Build 105 to versionCode 106",b"Build 106 to versionCode 107",1),
+            (b"baselineCode == 105 && candidateCode == 106",b"baselineCode == 106 && candidateCode == 107",1),
+            (b"Build105",b"Build106",3),
+            (b"v2.5.0/",b"v2.6.0/",1),
+            (b"assertEquals(106L,available",b"assertEquals(107L,available",1),
+            (b'assertEquals("2.5.0",available',b'assertEquals("2.6.0",available',1),
+            (b"original=105 candidate=106",b"original=106 candidate=107",1),
+            ("2.5.0 · Build 106 is installed.".encode(),"2.6.0 · Build 107 is installed.".encode(),1),
+          )
+          assert sha256(prior_data).hexdigest()=="2c251f0c0274eb00b22251973b13639edb47a86e69e7b38304248c95c780996a"
+          fixture=adapted(prior_data,changes)
+          assert sha256(fixture).hexdigest()=="fde19570ab161e7342b176be4b5fa56aa6ff3779ac19a3f35b5c0edcd89da328"
+          old = b'        val deadline=SystemClock.elapsedRealtime()+180_000\n        while(SystemClock.elapsedRealtime()<deadline) {\n            val state=updateState()\n'
+          new = b'        val deadline=SystemClock.elapsedRealtime()+180_000\n        var installRequested=false\n        var lastPhase: uk.co.traynor.privategallery.core.update.UpdatePhase?=null\n        while(SystemClock.elapsedRealtime()<deadline) {\n            val state=updateState()\n            if(state.phase!=lastPhase) {\n                instrumentation.sendStatus(0,android.os.Bundle().apply{putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,"NOVA_UPDATER_PHASE ${state.phase.name}\\n")})\n                lastPhase=state.phase\n            }\n            // Build 106 deliberately requires the second owner install action after verification.\n            // Invoke the existing production callback (same as the Install update button).\n            if(state.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY && !installRequested) {\n                installRequested=true\n                invoke("downloadUpdate")\n            }\n'
+          assert fixture.count(old)==1
+          original=fixture
+          fixture=fixture.replace(old,new)
+          assert fixture.replace(new,old)==original
+          assert sha256(fixture).hexdigest()=="f7f3c9a1b92c5f60e1a5ed5c3e8580c27e894597bce552a5dc1bf1f7eea65eee"
+          notes_abi_changes = ((b'    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {', b'    // The same baseline-compiled fixture executes before and after the real APK upgrade.\n    // Select the exact installed-version constructor, not Kotlin\'s version-specific default/copy ABI.\n    private fun fixtureNote(id:String,title:String,body:String,pinned:Boolean=false,notebook:String="",tags:String="",\n                            attachments:List<uk.co.traynor.privategallery.core.home2.NovaNoteAttachment> = emptyList()): uk.co.traynor.privategallery.home2.NovaNote {\n        val type=uk.co.traynor.privategallery.home2.NovaNote::class.java\n        val signature=arrayOf<Class<*>>(String::class.java,String::class.java,String::class.java,java.lang.Boolean.TYPE,\n            String::class.java,String::class.java,List::class.java)\n        val values=arrayOf<Any>(id,title,body,pinned,notebook,tags,attachments)\n        val installed=context.packageManager.getPackageInfo(context.packageName,0).longVersionCode\n        return when(installed) {\n            106L -> type.getDeclaredConstructor(*signature).newInstance(*values)\n            107L -> {\n                val color=Class.forName("uk.co.traynor.privategallery.core.home2.NovaNoteColor")\n                val defaultColor=checkNotNull(color.enumConstants).single { (it as Enum<*>).name=="DEFAULT" }\n                type.getDeclaredConstructor(*signature, color).newInstance(*values, defaultColor)\n            }\n            else -> error("Unexpected Notes fixture runtime version")\n        }\n    }\n\n    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {'), (b'uk.co.traynor.privategallery.home2.NovaNote("upgrade-note","Upgrade note","Keep every encrypted word",true,"Upgrade notebook","upgrade",listOf(attachment))', b'fixtureNote("upgrade-note","Upgrade note","Keep every encrypted word",true,"Upgrade notebook","upgrade",listOf(attachment))'), (b'note.copy(body="Unsaved encrypted draft survives")', b'fixtureNote(note.id,note.title,"Unsaved encrypted draft survives",note.pinned,note.notebook,note.tags,note.attachments)'), (b'uk.co.traynor.privategallery.home2.NovaNote("upgrade-hidden-note", "Existing Hidden note", "Hidden note body")', b'fixtureNote("upgrade-hidden-note", "Existing Hidden note", "Hidden note body")'), (b'note.copy(body = "Existing encrypted Hidden draft")', b'fixtureNote(note.id,note.title,"Existing encrypted Hidden draft",note.pinned,note.notebook,note.tags,note.attachments)'))
+          for old,new in notes_abi_changes:
+              assert fixture.count(old)==1
+              fixture=fixture.replace(old,new)
+          assert sha256(fixture).hexdigest()=="51a5e71a2e277b7b6a4c3459ec2a25794bf790f4f7baca15192cf91b485162df"
+          task_abi_changes = ((b'    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {', b'    // Tasks added persistentReminder to the same cross-version model ABI.\n    private fun fixtureTask(noteId:String): uk.co.traynor.privategallery.home2.NovaTask {\n        val type=uk.co.traynor.privategallery.home2.NovaTask::class.java\n        val signature=arrayOf<Class<*>>(String::class.java,String::class.java,String::class.java,String::class.java,\n            java.time.LocalDate::class.java,uk.co.traynor.privategallery.home2.NovaTaskPriority::class.java,\n            java.lang.Boolean.TYPE,uk.co.traynor.privategallery.home2.NovaTaskRepeat::class.java,Int::class.javaObjectType,\n            java.lang.Boolean.TYPE,String::class.java,List::class.java,String::class.java,java.time.LocalTime::class.java)\n        val values=arrayOf<Any?>("upgrade-task","Upgrade task","","Upgrade project",java.time.LocalDate.of(2030,3,30),\n            uk.co.traynor.privategallery.home2.NovaTaskPriority.HIGH,false,uk.co.traynor.privategallery.home2.NovaTaskRepeat.WEEKLY,\n            null,false,"upgrade",listOf(uk.co.traynor.privategallery.home2.NovaSubtask("upgrade-subtask","Keep child")),noteId,java.time.LocalTime.of(10,0))\n        val installed=context.packageManager.getPackageInfo(context.packageName,0).longVersionCode\n        return when(installed) {\n            106L -> type.getDeclaredConstructor(*signature).newInstance(*values)\n            107L -> type.getDeclaredConstructor(*signature,java.lang.Boolean.TYPE).newInstance(*values,false)\n            else -> error("Unexpected Tasks fixture runtime version")\n        }\n    }\n\n    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {'), (b'        val task=uk.co.traynor.privategallery.home2.NovaTask("upgrade-task","Upgrade task",project="Upgrade project",due=java.time.LocalDate.of(2030,3,30),priority=uk.co.traynor.privategallery.home2.NovaTaskPriority.HIGH,repeat=uk.co.traynor.privategallery.home2.NovaTaskRepeat.WEEKLY,tags="upgrade",subtasks=listOf(uk.co.traynor.privategallery.home2.NovaSubtask("upgrade-subtask","Keep child")),noteId=note.id,remindAt=java.time.LocalTime.of(10,0))', b'        val task=fixtureTask(note.id)'))
+          for old,new in task_abi_changes:
+              assert fixture.count(old)==1
+              fixture=fixture.replace(old,new)
+          assert sha256(fixture).hexdigest()=="24fbabee059c7ee16bed43944262c302b169cd96e57d9691fd682b89aa51cd9d"
+          # Reproduce the known 107 rehearsal test suite before advancing its version-specific constants.
+          prior107=fixture
+          changes108=(
+            (b"Build 106 to versionCode 107",b"Build 107 to versionCode 108",1),
+            (b"baselineCode == 106 && candidateCode == 107",b"baselineCode == 107 && candidateCode == 108",1),
+            (b"Build106",b"Build107",3),
+            (b"v2.6.0/",b"v2.6.5/",1),
+            (b"assertEquals(107L,available",b"assertEquals(108L,available",1),
+            (b'assertEquals("2.6.0",available',b'assertEquals("2.6.5",available',1),
+            (b"original=106 candidate=107",b"original=107 candidate=108",1),
+            ("2.6.0 · Build 107 is installed.".encode(),"2.6.5 · Build 108 is installed.".encode(),1),
+            (b"            106L -> type.getDeclaredConstructor(*signature).newInstance(*values)\n",b"",2),
+            (b"            107L ->",b"            107L, 108L ->",2),
+          )
+          fixture=adapted(fixture,changes108)
+          assert fixture.count(b"@Test")==prior107.count(b"@Test")
+          assert fixture.count(b"assert")==prior107.count(b"assert")
+          # No prior test method, assertion or seeded payload is removed.
+          assert fixture.count(b"@Test")==prior_data.count(b"@Test")
+          assert fixture.count(b"assert")==prior_data.count(b"assert")
+          assert sha256(fixture).hexdigest()=="365ec05336e5eab064d20d5c1e31787c471042f1d91f5ea7a355d1b5c8a20b71"
+          prior108=fixture
+          changes109=(
+            (b"Build 107 to versionCode 108",b"Build 108 to versionCode 109",1),
+            (b"baselineCode == 107 && candidateCode == 108",b"baselineCode == 108 && candidateCode == 109",1),
+            (b"Build107",b"Build108",3),
+            (b"v2.6.5/",b"v2.6.6/",1),
+            (b"assertEquals(108L,available",b"assertEquals(109L,available",1),
+            (b'assertEquals("2.6.5",available',b'assertEquals("2.6.6",available',1),
+            (b"original=107 candidate=108",b"original=108 candidate=109",1),
+            ("2.6.5 · Build 108 is installed.".encode(),"2.6.6 · Build 109 is installed.".encode(),1),
+            (b"            107L, 108L ->",b"            108L, 109L ->",2),
+          )
+          fixture=adapted(fixture,changes109)
+          assert fixture.count(b"@Test")==prior108.count(b"@Test")
+          assert fixture.count(b"assert")==prior108.count(b"assert")
+          assert sha256(fixture).hexdigest()=="c881690527526d2b2c76773067a8dcd3bfc1d523af28cca224c16981e5806a34"
+          prior109=fixture
+          changes110=(
+            (b"Build 108 to versionCode 109",b"Build 109 to versionCode 110",1),
+            (b"baselineCode == 108 && candidateCode == 109",b"baselineCode == 109 && candidateCode == 110",1),
+            (b"Build108",b"Build109",3),
+            (b"v2.6.6/",b"v2.6.7/",1),
+            (b"assertEquals(109L,available",b"assertEquals(110L,available",1),
+            (b'assertEquals("2.6.6",available',b'assertEquals("2.6.7",available',1),
+            (b"original=108 candidate=109",b"original=109 candidate=110",1),
+            ("2.6.6 · Build 109 is installed.".encode(),"2.6.7 · Build 110 is installed.".encode(),1),
+            (b"            108L, 109L ->",b"            109L, 110L ->",2),
+          )
+          fixture=adapted(fixture,changes110)
+          assert fixture.count(b"@Test")==prior109.count(b"@Test")
+          assert fixture.count(b"assert")==prior109.count(b"assert")
+          assert sha256(fixture).hexdigest()=="17b37cba965db797ffbd2fee9c8f46cecbc6da4903213b1cc8bb331974991a89"
+          prior110=fixture
+          changes111=(
+            (b"Build 109 to versionCode 110",b"Build 110 to versionCode 111",1),
+            (b"baselineCode == 109 && candidateCode == 110",b"baselineCode == 110 && candidateCode == 111",1),
+            (b"Build109",b"Build110",3),
+            (b"v2.6.7/",b"v2.6.8/",1),
+            (b"assertEquals(110L,available",b"assertEquals(111L,available",1),
+            (b'assertEquals("2.6.7",available',b'assertEquals("2.6.8",available',1),
+            (b"original=109 candidate=110",b"original=110 candidate=111",1),
+            ("2.6.7 · Build 110 is installed.".encode(),"2.6.8 · Build 111 is installed.".encode(),1),
+            (b"            109L, 110L ->",b"            110L, 111L ->",2),
+          )
+          fixture=adapted(fixture,changes111)
+          assert fixture.count(b"@Test")==prior110.count(b"@Test")==4
+          assert fixture.count(b"assert")==prior110.count(b"assert")==314
+          assert sha256(fixture).hexdigest()=="31a974fc32dd15d68a3f160dbdfa7ce0c3e4e91cb151249587a0ef8fc39968db"
+          prior111=fixture
+          changes112=(
+            (b"Build 110 to versionCode 111",b"Build 111 to versionCode 112",1),
+            (b"baselineCode == 110 && candidateCode == 111",b"baselineCode == 111 && candidateCode == 112",1),
+            (b"Build110",b"Build111",3),
+            (b"v2.6.8/",b"v2.6.9/",1),
+            (b"assertEquals(111L,available",b"assertEquals(112L,available",1),
+            (b'assertEquals("2.6.8",available',b'assertEquals("2.6.9",available',1),
+            (b"original=110 candidate=111",b"original=111 candidate=112",1),
+            ("2.6.8 · Build 111 is installed.".encode(),"2.6.9 · Build 112 is installed.".encode(),1),
+            (b"            110L, 111L ->",b"            111L, 112L ->",2),
+          )
+          fixture=adapted(fixture,changes112)
+          assert fixture.count(b"@Test")==prior111.count(b"@Test")==4
+          assert fixture.count(b"assert")==prior111.count(b"assert")==314
+          assert sha256(fixture).hexdigest()=="c73d5ecc44861ee4ff1e60598f1a87cab369bb1c110250e9420335df67456ba1"
+          prior112=fixture
+          changes113=(
+            (b"Build 111 to versionCode 112",b"Build 112 to versionCode 113",1),
+            (b"baselineCode == 111 && candidateCode == 112",b"baselineCode == 112 && candidateCode == 113",1),
+            (b"Build111",b"Build112",3),
+            (b"v2.6.9/",b"v2.6.10/",1),
+            (b"assertEquals(112L,available",b"assertEquals(113L,available",1),
+            (b'assertEquals("2.6.9",available',b'assertEquals("2.6.10",available',1),
+            (b"original=111 candidate=112",b"original=112 candidate=113",1),
+            ("2.6.9 · Build 112 is installed.".encode(),"2.6.10 · Build 113 is installed.".encode(),1),
+            (b"            111L, 112L ->",b"            112L, 113L ->",2),
+          )
+          fixture=adapted(prior112,changes113)
+          assert fixture.count(b"@Test")==prior112.count(b"@Test")==4
+          assert fixture.count(b"assert")==prior112.count(b"assert")==314
+          assert sha256(fixture).hexdigest()=="bb24b8d1c7d064aa20bf51ba4784fea4e2edd7dbe9c1583ba898d6183ff1e920"
+          prior113=fixture
+          changes114=(
+            (b"Build 112 to versionCode 113",b"Build 113 to versionCode 114",1),
+            (b"baselineCode == 112 && candidateCode == 113",b"baselineCode == 113 && candidateCode == 114",1),
+            (b"Build112",b"Build113",3),
+            (b"v2.6.10/",b"v2.6.11/",1),
+            (b"assertEquals(113L,available",b"assertEquals(114L,available",1),
+            (b'assertEquals("2.6.10",available',b'assertEquals("2.6.11",available',1),
+            (b"original=112 candidate=113",b"original=113 candidate=114",1),
+            ("2.6.10 · Build 113 is installed.".encode(),"2.6.11 · Build 114 is installed.".encode(),1),
+            (b"            112L, 113L ->",b"            113L, 114L ->",2),
+          )
+          fixture=adapted(prior113,changes114)
+          assert fixture.count(b"@Test")==prior113.count(b"@Test")==4
+          assert fixture.count(b"assert")==prior113.count(b"assert")==314
+          gradle=(baseline/BUILD_PATH).read_bytes()
+          assert sha256(gradle).hexdigest()=="12128d9760c4edf481be93f6e2b219179a698bf84bab2fb81ea8b6c3a1f18234"
+          assert gradle.count(BUILD_TARGET)==1
+          transformed=gradle.replace(BUILD_TARGET,b"")
+          assert sha256(transformed).hexdigest()=="0c4e7b0b817bbeaaf6884c519725adf344e9bb67fcbdea60dd9825d3d1d05ebf"
+          target=baseline/FIXTURE_PATH
+          assert not target.exists()
+          target.parent.mkdir(parents=True,exist_ok=True)
+          target.write_bytes(fixture)
+          (baseline/BUILD_PATH).write_bytes(transformed)
+          info={"schema":1,"source":"1bc8af6488ab8e867715de33c0d8501969922a1d","tree":"edc03a40b182d2265e87fd67f1b861004414c3bf","baseline":"2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d","baseline_tree":"29cda9f4fa685f9a3411fb7c51c04c6de0e3140f","baseline_product":"13d4b78edb06244cdb654b8061a9ac16323f5fd9","prior_controls":"f8ea05fac160e3060f0f09800aae381cb7197c6e","prior_fixture_sha256":sha256(prior_data).hexdigest(),"prior_107_fixture_sha256":sha256(prior107).hexdigest(),"prior_108_fixture_sha256":sha256(prior108).hexdigest(),"prior_109_fixture_sha256":sha256(prior109).hexdigest(),"prior_110_fixture_sha256":sha256(prior110).hexdigest(),"prior_111_fixture_sha256":sha256(prior111).hexdigest(),"prior_112_fixture_sha256":sha256(prior112).hexdigest(),"prior_113_fixture_sha256":sha256(prior113).hexdigest(),"fixture_sha256":sha256(fixture).hexdigest(),"baseline_gradle_sha256":sha256(gradle).hexdigest(),"transformed_gradle_sha256":sha256(transformed).hexdigest()}
+          (root/"nova114-rehearsal-fixture/fixture-inputs.json").write_text(json.dumps(info,sort_keys=True)+"\n")
+          PY
+      - name: Stage the same pinned Tesseract 4.1.0 model for the existing build verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
+      - name: Compile baseline ABI instrumentation without production credentials
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/rehearsal-baseline"
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" --no-daemon --console=plain -Pkotlin.incremental=false -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 :app:assembleDebugAndroidTest
+          install -m 0400 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/nova114-rehearsal-fixture/compiled-instrumentation.apk"
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-prior-controls/scripts" python3 -B - <<'PY'
+          from pathlib import Path
+          from hashlib import file_digest
+          import os,json
+          from novaos_build106_rehearsal_runtime import check_fixture_manifest
+          root=Path(os.environ["RUNNER_TEMP"])/"nova114-rehearsal-fixture"
+          apk=root/"compiled-instrumentation.apk"
+          check_fixture_manifest(Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0",apk)
+          info=json.loads((root/"fixture-inputs.json").read_bytes())
+          with apk.open("rb") as f: info["instrumentation_sha256"]=file_digest(f,"sha256").hexdigest()
+          info["decision"]="COMPILED"
+          (root/"fixture-inputs.json").write_text(json.dumps(info,sort_keys=True)+"\n")
+          PY
+      - name: Retain authenticated temporary baseline fixture
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-rehearsal-fixture-attempt-1
+          path: ${{ runner.temp }}/nova114-rehearsal-fixture
+          if-no-files-found: error
+          retention-days: 3
+      - name: Clean disposable unsigned worktrees
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f -- "$RUNNER_TEMP/verified-ocr-179.traineddata"
+          for dir in rehearsal-baseline rehearsal-prior-controls rehearsal-baseline-controls; do
+            if [[ -f "$RUNNER_TEMP/$dir/.git" ]]; then git worktree remove --force "$RUNNER_TEMP/$dir"; fi
+          done
+          rm -rf -- "$RUNNER_TEMP/nova114-rehearsal-fixture" "$RUNNER_TEMP/nova111-verified-security"
+
+
