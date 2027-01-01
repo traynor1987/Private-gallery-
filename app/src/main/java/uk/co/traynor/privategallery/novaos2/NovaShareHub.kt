@@ -83,7 +83,7 @@ class NovaShareTargetActivity : Activity() {
         if (text == null) { finish(); return }
         AlertDialog.Builder(this)
             .setTitle("Open Nova Share Hub?")
-            .setMessage("Unlock Primary Space to review this text and choose where to save or share it.")
+            .setMessage("Unlock Nova Space to review this text and choose where to save or share it.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue") { _, _ ->
                 if (intelligencePrivateAllowed(this)) {
@@ -300,7 +300,7 @@ internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> U
     ) {
         CoreWorkspaceHeader("Nova Share Hub", true, onBack)
         if (!authorized()) {
-            Text("Share review is paused while Primary Space is unavailable.")
+            Text("Share review is paused while Nova Space is unavailable.")
         } else {
             Text("Review the text and choose where to send it.", style = MaterialTheme.typography.bodyMedium)
             val selectable = parseNovaSharedText(text)

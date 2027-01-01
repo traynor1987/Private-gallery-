@@ -68,7 +68,7 @@ internal fun CompanionScheduledReminderReceipt(
     var scheduled by remember { mutableStateOf(false) }
     var undone by remember { mutableStateOf(false) }
     var retired by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Confirming your reminder after Primary unlock…") }
+    var status by remember { mutableStateOf("Confirming your reminder after Nova Space unlock…") }
     fun current() = !retired && runCatching {
         liveAuthorized() && companionOwnerReviewAllowed(space)
     }.getOrDefault(false)
@@ -140,7 +140,7 @@ internal fun CompanionScheduledReminderReceipt(
                     Spacer(Modifier.size(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Nova Companion", style = MaterialTheme.typography.titleLarge)
-                        Text("Authenticated Primary · private", style = MaterialTheme.typography.labelMedium,
+                        Text("Authenticated Nova Space · private", style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary)
                     }
                 }

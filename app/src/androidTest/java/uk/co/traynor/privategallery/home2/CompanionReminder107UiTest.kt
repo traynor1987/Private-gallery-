@@ -238,7 +238,7 @@ class CompanionReminder107UiTest {
                     val failureMessages = listOf(
                         "Tasks changed elsewhere. Return to the list and reload.",
                         "Tasks could not be saved. Encrypted storage may be full or unavailable.",
-                        "Choose an unambiguous future reminder time while Primary Space is unlocked.",
+                        "Choose an unambiguous future reminder time while Nova Space is unlocked.",
                         "Discard unsaved changes?",
                     )
                     fun visibleFailure(): String? = failureMessages.firstOrNull { message ->

@@ -464,7 +464,7 @@ internal fun NovaTasksScreen(
                         if (current.reminderOnly && (!space.current() || space.spaceId != "primary" ||
                                 transferredReminderAuthority?.invoke() == false ||
                                 !CompanionReminderPolicy.futureTime(due, reminder, ZoneId.systemDefault(), Instant.now()))) {
-                            status = "Choose an unambiguous future reminder time while Primary Space is unlocked."
+                            status = "Choose an unambiguous future reminder time while Nova Space is unlocked."
                             return@Button
                         }
                         val updated = task.copy(title = task.title.trim(), project = task.project.trim(), due = due, remindAt = reminder,

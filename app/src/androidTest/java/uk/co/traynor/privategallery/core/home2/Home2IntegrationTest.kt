@@ -530,7 +530,7 @@ class Home2IntegrationTest {
     compose.onNodeWithText("Protected title").assertDoesNotExist()
     compose.onNodeWithText("Locked: Work").performClick()
     compose.onNodeWithText("Unlock notebook").performClick()
-    compose.onNodeWithText("Primary Space PIN").performTextReplacement("654321")
+    compose.onNodeWithText("Nova Space PIN").performTextReplacement("654321")
     compose.onNodeWithText("Confirm").performClick()
     compose.waitUntil(10_000) {
      compose.onAllNodesWithText("Could not confirm the PIN or update the notebook.").fetchSemanticsNodes().isNotEmpty()
@@ -539,11 +539,11 @@ class Home2IntegrationTest {
     compose.onNodeWithText("Protected title").assertDoesNotExist()
     // Replace the rejected entry explicitly; this tests authorization independently
     // of the platform IME's asynchronous edit/selection synchronization.
-    compose.onNodeWithText("Primary Space PIN").performTextReplacement("123456")
+    compose.onNodeWithText("Nova Space PIN").performTextReplacement("123456")
     compose.onNodeWithText("Confirm").performClick()
     compose.waitUntil(10_000) { verifiedAttempts.size == 2 }
     compose.runOnIdle { assertEquals(listOf(false, true), verifiedAttempts.toList()) }
-    compose.waitUntil(10_000) { compose.onAllNodesWithText("Primary Space PIN").fetchSemanticsNodes().isEmpty() }
+    compose.waitUntil(10_000) { compose.onAllNodesWithText("Nova Space PIN").fetchSemanticsNodes().isEmpty() }
     compose.waitUntil(10_000) { compose.onAllNodesWithText("Protected title").fetchSemanticsNodes().isNotEmpty() }
     compose.onNodeWithText("Protected title").assertIsDisplayed()
    }
@@ -691,7 +691,7 @@ class Home2IntegrationTest {
  @Test fun default_home_has_the_original_clock_and_native_settings_launches_the_production_route() {
   showHome()
   compose.onNodeWithText("NOVAOS").assertIsDisplayed()
-  compose.onNodeWithText("Primary Space").assertIsDisplayed()
+  compose.onNodeWithText("Nova Space").assertIsDisplayed()
   compose.onNodeWithTag("home-original-clock").assertIsDisplayed()
   listOf("vault", "camera", "evidence", "folder:studio", "photos", "wallpaper", "settings").forEach {
    compose.onNodeWithTag("app-$it").assertIsDisplayed()
@@ -901,7 +901,7 @@ class Home2IntegrationTest {
   }
   fun assertConcealed(){
    compose.onAllNodesWithText("Switch Space").assertCountEquals(0)
-   compose.onAllNodesWithText("Return to Primary").assertCountEquals(0)
+   compose.onAllNodesWithText("Return to Nova Space").assertCountEquals(0)
    compose.onAllNodes(hasText("Hidden",substring=true) and !hasSetTextAction()).assertCountEquals(0)
   }
   compose.onNodeWithContentDescription("Home menu").performClick();assertConcealed()
@@ -926,7 +926,7 @@ class Home2IntegrationTest {
   showHome(hidden=true,onSwitch={returned++})
   compose.onNodeWithContentDescription("Home menu").performClick()
   compose.onNodeWithText("Switch Space").assertDoesNotExist()
-  compose.onNodeWithText("Return to Primary").performClick()
+  compose.onNodeWithText("Return to Nova Space").performClick()
   compose.runOnIdle{assertEquals(1,returned)}
  }
 

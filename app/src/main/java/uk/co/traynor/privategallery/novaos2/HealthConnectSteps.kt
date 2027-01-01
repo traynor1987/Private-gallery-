@@ -49,7 +49,7 @@ class HealthConnectRationaleActivity : ComponentActivity() {
                     Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("Health Connect in NovaOS", style = MaterialTheme.typography.headlineSmall)
                         Text("Nova Health & Mind can show selected-day totals or averages for steps, exercise duration, sleep, heart rate and resting heart rate when you explicitly request a measurement. Each permission is optional and you can revoke access in Health Connect.")
-                        Text("The result is shown only in your unlocked Primary workspace. NovaOS never writes to Health Connect, stores the imported value, or shares it with Guardian or another service.")
+                        Text("The result is shown only in your unlocked Nova Space. NovaOS never writes to Health Connect, stores the imported value, or shares it with Guardian or another service.")
                         TextButton(onClick = ::finish) { Text("Close") }
                     }
                 }

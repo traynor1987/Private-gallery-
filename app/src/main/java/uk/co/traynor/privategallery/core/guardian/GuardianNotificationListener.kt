@@ -984,6 +984,19 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             }.getOrNull()?.takeIf { connectedListener === listener && hasAccess(context) }
         }
 
+        /** Android channel ranking for already admitted Centre keys; no notification bodies or actions. */
+        internal fun centrePriorityNotifications(context: Context, admittedKeys: Set<String>): Set<String> {
+            if (admittedKeys.isEmpty()) return emptySet()
+            val listener = connectedListener?.takeIf { hasAccess(context) } ?: return emptySet()
+            return runCatching {
+                val rankings = listener.currentRanking
+                admittedKeys.filterTo(mutableSetOf()) { key ->
+                    val rank = Ranking()
+                    rankings.getRanking(key, rank) && rank.importance >= android.app.NotificationManager.IMPORTANCE_HIGH
+                }
+            }.getOrNull()?.takeIf { connectedListener === listener && hasAccess(context) }.orEmpty()
+        }
+
         internal fun recheckMainNotifications(context: Context, reconcile: Boolean = false): String {
             val listener = connectedListener?.takeIf { hasAccess(context) }
                 ?: return "Notification listener is unavailable."

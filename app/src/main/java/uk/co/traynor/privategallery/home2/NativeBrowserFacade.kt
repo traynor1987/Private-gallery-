@@ -5,7 +5,7 @@ import uk.co.traynor.privategallery.core.home2.NativeAppsBridge
 
 /** Launcher metadata only. Production MainActivity remains the sole browser owner. */
 data class PreviewTab(val id:String,val profile:String,val app:StoreEntry,val touched:Long=System.currentTimeMillis(),val mediaTitle:String="",val mediaState:String="none"){val title get()=app.name}
-val standaloneBrowser=StoreEntry("browser-v1","Browser V1","https://www.google.com/","NovaOS","Browser","Existing Primary Browser V1")
+val standaloneBrowser=StoreEntry("browser-v1","Browser V1","https://www.google.com/","NovaOS","Browser","Existing Nova Space Browser V1")
 class PreviewBrowserModel(private val apps:NativeAppsBridge?,private val onNative:(String)->Unit,private val current:()->Boolean) {
  val canBrowse get()=apps!=null&&current()
  var error by mutableStateOf<String?>(null)

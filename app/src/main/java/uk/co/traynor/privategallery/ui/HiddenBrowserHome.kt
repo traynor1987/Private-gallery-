@@ -90,7 +90,7 @@ internal fun HiddenBrowserHome(session:HiddenSession,onGallery:()->Unit,onVault:
    TextButton(onClick=onVault){Text("Manage Hidden downloads")}
    TextButton(onClick=onSettings){Text("Workspace settings")}
    Text(runtime?.detail.orEmpty(),style=MaterialTheme.typography.bodySmall)
-   Text(if(tor)"Tor starts with JavaScript and saved history off. Tabs are not restored. WebView cookie/site files may remain on app-private disk until cleanup. Tor Browser fingerprinting protections are not provided."else"Interactive websites use the verified VPN only. Sessions remain independent of Primary. WebView cookie/site files may remain on app-private disk until cleanup.",style=MaterialTheme.typography.bodySmall)
+   Text(if(tor)"Tor starts with JavaScript and saved history off. Tabs are not restored. WebView cookie/site files may remain on app-private disk until cleanup. Tor Browser fingerprinting protections are not provided."else"Interactive websites use the verified VPN only. Sessions remain independent of Nova Space. WebView cookie/site files may remain on app-private disk until cleanup.",style=MaterialTheme.typography.bodySmall)
   }
  }
 }

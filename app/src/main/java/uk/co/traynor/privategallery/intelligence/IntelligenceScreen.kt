@@ -158,7 +158,7 @@ internal fun IntelligenceScreen(
                         if(!protectedBySanctuary)Text("Guardian and provider status pending",style=MaterialTheme.typography.bodySmall)
                     }
                     if(guardianVisible)IntelligenceCard("Guardian") {Text(if(protectedBySanctuary)"Private review paused" else "Protected review",style=MaterialTheme.typography.bodySmall)}
-                    if(!protectedBySanctuary)IntelligenceCard("Tasks & calendar") {Text("Unlock Primary Space for private summaries.",style=MaterialTheme.typography.bodySmall)}
+                    if(!protectedBySanctuary)IntelligenceCard("Tasks & calendar") {Text("Unlock Nova Space for private summaries.",style=MaterialTheme.typography.bodySmall)}
                 }
             }
         }
@@ -308,7 +308,7 @@ private fun IntelligenceContent(
             }
             ownerPreviewEnabled = previewEnabled
             connection = connectionStatus
-            email = if (!privateAllowed && emailProvider !== disconnectedIntelligenceEmail) "Unlock Primary Space for email"
+            email = if (!privateAllowed && emailProvider !== disconnectedIntelligenceEmail) "Unlock Nova Space for email"
             else withContext(Dispatchers.IO) {
                 runCatching {
                     emailProvider.authorisedSummary()?.let { "${it.providerLabel} · ${it.importantUnread} important unread" }
@@ -439,7 +439,7 @@ private fun IntelligenceContent(
         val response = when {
             protectedBySanctuary -> "Private assistant actions are paused during Sanctuary."
             openPrivate == null -> "The private workspace is temporarily unavailable."
-            else -> "Open the private briefing to use your Primary records."
+            else -> "Open the private briefing to use your Nova Space records."
         }
         respond(question, listOf(context, response).filter(String::isNotEmpty).joinToString("\n"))
         privatePrompt = openPrivate != null && !protectedBySanctuary
@@ -698,11 +698,11 @@ private fun IntelligenceContent(
                         Text("${it.safe} low-risk captures · ${it.reviewable} awaiting review")
                         if (it.held > 0) Text("Guardian is protecting ${it.held} messages. Holds stay in place.")
                     } ?: Text(guardianState)
-                    Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Primary Space")
+                    Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Nova Space")
                     agenda?.getOrNull()?.let { data ->
                         Text(data.events.firstOrNull()?.let { "Next calendar entry · $it" } ?: "No events in the next seven days")
                         Text(data.tasks.firstOrNull()?.let { "First outstanding task · $it" } ?: "No tasks due in the next seven days")
-                    } ?: Text(if (privateAllowed) "Agenda unavailable" else "Unlock Primary Space for agenda insights.")
+                    } ?: Text(if (privateAllowed) "Agenda unavailable" else "Unlock Nova Space for agenda insights.")
                     if (workspace == null && !protectedBySanctuary && openPrivate != null) {
                         TextButton(onClick = openPrivate) { Text("Unlock private insights") }
                     }
@@ -715,9 +715,9 @@ private fun IntelligenceContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!protectedBySanctuary) {
                     Text(if (!privateAllowed && emailProvider !== disconnectedIntelligenceEmail)
-                        "Unlock Primary Space for email" else email ?: "Checking email connection…",
+                        "Unlock Nova Space for email" else email ?: "Checking email connection…",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Primary Space")
+                    Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Nova Space")
                     if (privateAllowed) agenda?.getOrNull()?.let { summary ->
                         summary.events.firstOrNull()?.let { Text("Next event · $it") }
                         summary.tasks.firstOrNull()?.let { Text("Outstanding · $it") }
@@ -758,7 +758,7 @@ private fun IntelligenceContent(
                 when {
                     protectedBySanctuary -> Text("Private briefing paused during Sanctuary")
                     workspace == null -> {
-                        Text("Unlock Primary Space to see upcoming tasks, events and reminders.")
+                        Text("Unlock Nova Space to see upcoming tasks, events and reminders.")
                         NovaPanelAction("Unlock private briefing", Icons.Outlined.Lock,
                             { openPrivate?.invoke() }, enabled = openPrivate != null)
                     }
@@ -822,7 +822,7 @@ private fun IntelligenceContent(
                 if (launcherMemoryId == null) {
                     TextButton(enabled = !busy && confirmation == null, onClick = {
                         confirm("Remember future launcher chats on this device?",
-                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 32 exchanges, not Primary or Hidden history. Backup is a separate Primary opt-in. Existing unsaved text is not copied.", "Remember future chats") {
+                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 32 exchanges, not captured conversation history. Backup is a separate opt-in. Existing unsaved text is not copied.", "Remember future chats") {
                             runWork("Could not enable encrypted launcher chat memory.", { launcherMemory.enable() }) {
                                 launcherMemoryId = it.id
                                 chat = it.exchanges
@@ -963,7 +963,7 @@ private fun IntelligenceContent(
                         greetingPreferences.edit().putString("briefing_name", greetingName.trim()).apply()
                     }, label = { Text("Briefing name") }, singleLine = true,
                         supportingText = { Text("Optional. Shown on the launcher briefing.") })
-                    Text("Replies arrive in full. No automatic cloud retries. Chat history stays in encrypted Primary Space when saved.")
+                    Text("Replies arrive in full. No automatic cloud retries. Chat history stays in encrypted Nova Space when saved.")
                     if (privateAllowed) TextButton(onClick = { diagnostics = false; scheduleOpen = true }) { Text("Edit schedule") }
                 }
             }, confirmButton = { TextButton(onClick = { diagnostics = false }) { Text("Close") } })
@@ -972,7 +972,7 @@ private fun IntelligenceContent(
         GuardianAlertDialog(onDismissRequest = { manageMemory = false }, title = { Text("Chat history") },
             text = {
                 Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
-                    Text("Save up to ${IntelligenceWorkspace.CHAT_LIMIT} chats in encrypted Primary Space. Save & continue remembers this chat, including new replies, and resumes it after unlocking. Only the last ${IntelligenceWorkspace.HISTORY_LIMIT} replies per chat are saved. History stays on this device and is not backed up.")
+                    Text("Save up to ${IntelligenceWorkspace.CHAT_LIMIT} chats in encrypted Nova Space. Save & continue remembers this chat, including new replies, and resumes it after unlocking. Only the last ${IntelligenceWorkspace.HISTORY_LIMIT} replies per chat are saved. History stays on this device and is not backed up.")
                     when {
                         saved == null -> Text("History unavailable")
                         saved.orEmpty().isEmpty() -> Text("No saved conversation", color = MaterialTheme.colorScheme.onSurfaceVariant)

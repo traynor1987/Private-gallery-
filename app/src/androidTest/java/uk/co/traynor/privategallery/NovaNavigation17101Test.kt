@@ -28,7 +28,7 @@ class NovaNavigation17101Test {
   try {
    compose.runOnIdle {state.key=key;state.session.unlock();state.homePrimaryAuthentication=null;state.homeVisible=false;route.value=Route.VAULT}
    compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
-   compose.onNodeWithText("Primary Space").assertExists()
+   compose.onNodeWithText("Nova Space").assertExists()
    for(app in listOf(HomeLayout.Shortcut.GALLERY,HomeLayout.Shortcut.VAULT,HomeLayout.Shortcut.FAVOURITES,
        HomeLayout.Shortcut.COLLECTIONS,HomeLayout.Shortcut.RECENTLY_DELETED,HomeLayout.Shortcut.SETTINGS,HomeLayout.Shortcut.EVIDENCE_LOCKER)) {
     compose.runOnIdle {

@@ -131,7 +131,7 @@ internal fun PhotoDeviceReviewHost(
         val grant=if(busy)primaryGrant.get() else null
         if(grant!=null){
             while(grant.current())delay(250L)
-            if(primaryGrant.get()===grant)finish(active,"Primary authorization ended. Verified copies and remaining originals retained. Review again.")
+            if(primaryGrant.get()===grant)finish(active,"Nova Space authorization ended. Verified copies and remaining originals retained. Review again.")
         }
     }
     val state by active.state.collectAsState()
@@ -242,7 +242,7 @@ internal fun PhotoPrimaryPinDialog(onCancel:()->Unit,onConfirm:(CharArray)->Bool
         BindPhotoPanicWindow()
         uk.co.traynor.privategallery.ui.PasscodeKeypad(pin=pin,onPinChange={
             owner?.beginPasscodeEntry();pin=it;failed=false
-        },appTitle="Authorize Primary destination",action="Authenticate and move",enabled=!busy,
+        },appTitle="Authorize Nova Space destination",action="Authenticate and move",enabled=!busy,
             message=if(failed)"Authentication unavailable. Check your PIN or try again." else null,
             onSubmit={
                 if(!busy&&pin.isNotEmpty()){
@@ -251,7 +251,7 @@ internal fun PhotoPrimaryPinDialog(onCancel:()->Unit,onConfirm:(CharArray)->Bool
                     try{failed=!onConfirm(attempt)}finally{attempt.fill('\u0000');busy=false}
                 }
             },secondary={
-                Text("Use your independent Primary PIN for this selected move only. Primary Space will not open.",
+                Text("Use your independent Nova Space PIN for this selected move only. Nova Space will not open.",
                     style=MaterialTheme.typography.bodySmall)
                 TextButton(enabled=!busy,onClick=onCancel){Text("Cancel")}
             })

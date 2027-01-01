@@ -25,7 +25,7 @@ internal class NativeAppBridge(
     private val browseUrl: (String) -> Unit,
 ) : NativeAppsBridge {
     init { require(store.owner() == PrivateAppStore.Owner.PRIMARY) }
-    private fun checkCurrent() = check(current()) { "Unlock Primary Space to use private apps." }
+    private fun checkCurrent() = check(current()) { "Unlock Nova Space to use private apps." }
     override fun list(): List<PrivateAppCatalog.App> {
         checkCurrent()
         return store.read().apps.also { checkCurrent() }

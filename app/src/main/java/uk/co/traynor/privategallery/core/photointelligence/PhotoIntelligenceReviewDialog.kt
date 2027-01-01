@@ -202,7 +202,7 @@ internal fun PhotoIntelligenceReviewDialog(
                                 }
                                 Text(when(item.source()){
                                     PhotoReviewPolicy.Source.DEVICE->"Device"
-                                    PhotoReviewPolicy.Source.PRIMARY->"Primary"
+                                    PhotoReviewPolicy.Source.PRIMARY->"Nova Space"
                                     PhotoReviewPolicy.Source.HIDDEN->"Hidden · read-only"
                                 },modifier=Modifier.padding(horizontal=6.dp,vertical=3.dp),style=MaterialTheme.typography.labelSmall)
                                 if(!readOnly&&item.source()!=PhotoReviewPolicy.Source.HIDDEN) TextButton(
@@ -216,17 +216,17 @@ internal fun PhotoIntelligenceReviewDialog(
                 if(!readOnly && confirmation==null){
                     Button(modifier=Modifier.fillMaxWidth(),enabled=canMove,
                         onClick={confirmation=PhotoReviewPolicy.Destination.HIDDEN to selected.toSet()}){Text("Review move to Hidden Vault")}
-                    if(primaryDestinationAvailable && count>0 && !canChoosePrimary)Text("Primary is for ordinary Device photos only. Sensitive suggestions belong in Hidden; verify photos yourself.",style=MaterialTheme.typography.bodySmall)
+                    if(primaryDestinationAvailable && count>0 && !canChoosePrimary)Text("Nova Space is for ordinary Device photos only. Review sensitive suggestions carefully; verify photos yourself.",style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=canMove&&canChoosePrimary,
-                        onClick={confirmation=PhotoReviewPolicy.Destination.PRIMARY to selected.toSet()}){Text("Review move to Primary Vault")}
+                        onClick={confirmation=PhotoReviewPolicy.Destination.PRIMARY to selected.toSet()}){Text("Review move to Nova Vault")}
                 }else if(!readOnly){
                     val pending=confirmation!!
                     val destination=pending.first
                     Text("Move $count selected photos to " +
-                        (if(destination==PhotoReviewPolicy.Destination.HIDDEN)"Hidden Vault?" else "Primary Vault?"))
-                    if(destination==PhotoReviewPolicy.Destination.PRIMARY)Text("Confirm that these are ordinary photos. You must enter your independent Primary PIN for this transfer only. A low sensitive score is not proof.",style=MaterialTheme.typography.bodySmall)
+                        (if(destination==PhotoReviewPolicy.Destination.HIDDEN)"Hidden Vault?" else "Nova Vault?"))
+                    if(destination==PhotoReviewPolicy.Destination.PRIMARY)Text("Confirm that these are ordinary photos. You must enter your independent Nova Space PIN for this transfer only. A low sensitive score is not proof.",style=MaterialTheme.typography.bodySmall)
                     Text(if(selected.all{it.source()==PhotoReviewPolicy.Source.PRIMARY})
-                        "After encrypted copies are verified, Primary originals move to Recently Deleted. Failed or interrupted originals stay in Primary."
+                        "After encrypted copies are verified, Nova Space originals move to Recently Deleted. Failed or interrupted originals stay in Nova Space."
                         else "Existing transfer checks must verify encrypted copies before asking to delete originals. A denied deletion leaves the source intact.",
                         style=MaterialTheme.typography.bodySmall)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=canMove&&pending.second==selected&&

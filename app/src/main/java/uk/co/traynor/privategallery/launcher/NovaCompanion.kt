@@ -785,7 +785,7 @@ private fun FloatingCompanionConversation(
                         }
                         if (canEnter()) {
                             if (state.memoryId == null) {
-                                Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Primary. Backup requires separate opt-in.",
+                                Text("Optional encrypted memory · future chats only. Shared with Home Ask Nova; separate from Nova Space. Backup requires separate opt-in.",
                                     style = MaterialTheme.typography.labelSmall)
                                 TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
                                 if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
@@ -831,7 +831,7 @@ private fun FloatingCompanionConversation(
                     }
                 }
                 if (state.localPrimaryIntent != null && chat.visibleLocalResult() != null)
-                    TextButton(onClick = { if (chat.openLocalPrimary()) onTransferred() }) { Text("Review in authenticated Primary") }
+                    TextButton(onClick = { if (chat.openLocalPrimary()) onTransferred() }) { Text("Review in authenticated Nova Space") }
                 contextualOffers()
                 state.reminder?.let { draft ->
                     CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&
@@ -952,7 +952,7 @@ internal fun CompanionScheduleForm(
                     Text(title, style = MaterialTheme.typography.bodyLarge)
                     Text("$date · $time", style = MaterialTheme.typography.bodySmall)
                 }
-                Text("Nothing saved yet. Unlock Primary to save and receive the confirmation with Undo inside Nova.",
+                Text("Nothing saved yet. Unlock Nova Space to save and receive the confirmation with Undo inside Nova.",
                     style = MaterialTheme.typography.bodySmall)
                 if (exact == null) Text("Choose an unambiguous future date and time.", style = MaterialTheme.typography.bodySmall)
                 if (failure) Text("Could not open secure confirmation. Nothing was saved.", style = MaterialTheme.typography.bodySmall)

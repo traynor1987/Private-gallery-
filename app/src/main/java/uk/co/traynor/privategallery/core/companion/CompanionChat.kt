@@ -688,7 +688,7 @@ internal class CompanionChat(
             }
             is IntelligenceCommand.CreateTask -> {
                 state.value = state.value.copy(reminder = CompanionReminderDraft(command.title, command.due, null))
-                append(IntelligenceExchange(text, "I can turn that task into a scheduled reminder. Choose the date and time, then confirm it in Primary."))
+                append(IntelligenceExchange(text, "I can turn that task into a scheduled reminder. Choose the date and time, then confirm it in Nova Space."))
                 return
             }
             is IntelligenceCommand.Ask -> Unit

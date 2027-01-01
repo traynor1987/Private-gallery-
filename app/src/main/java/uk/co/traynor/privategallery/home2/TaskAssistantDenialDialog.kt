@@ -248,7 +248,7 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
         title = { Text("Local Tasks permission") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Primary-only local exact task title lookup. A duration grants only this built-in Tasks review, never background, conversation, history or provider access. Each lookup requires you to be here, authenticated, and deliberately select a title. Nothing is sent or added to chat.")
+                Text("Nova Space-only local exact task title lookup. A duration grants only this built-in Tasks review, never background, conversation, history or provider access. Each lookup requires you to be here, authenticated, and deliberately select a title. Nothing is sent or added to chat.")
                 message?.let { Text(it) }
                 if (!resumed || !owner()) Text("Authenticate and return to review local access.")
                 else when (state) {

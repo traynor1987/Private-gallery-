@@ -118,7 +118,7 @@ private fun CompanionIncomingReminderEditor(app: Context, space: SpaceContext, t
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Nova Companion", style = MaterialTheme.typography.titleLarge)
-                Text("Authenticated Primary · Private reminder suggestion",
+                Text("Authenticated Nova Space · Private reminder suggestion",
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 val suggestion = source
                 if (suggestion == null) {

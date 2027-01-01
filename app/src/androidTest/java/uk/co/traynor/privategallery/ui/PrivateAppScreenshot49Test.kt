@@ -47,7 +47,7 @@ class PrivateAppScreenshot49Test {
      }
     }
    },vaultOnly=true,createDistinctCopy=true,onConsumed={consumed++}),
-   "Primary Space",{live},
+   "Nova Space",{live},
    {source,done ->done(runCatching {
     val item=(VaultImportCoordinator(repo).acquire(source) as ImportResult.Imported).item
     receipt=item.id;item.id
@@ -142,7 +142,7 @@ class PrivateAppScreenshot49Test {
    compose.setContent{PrivateGalleryTheme{request?.let{owned ->PrivateAppScreenshotReview(owned){if(request===owned)request=null}}}}
    compose.runOnIdle {request=PrivateAppScreenshotRequest(
     VaultImportSource("screenshot.png","image/png",{png.inputStream()},vaultOnly=true,onConsumed={consumes++}),
-    "Primary Space",{true},
+    "Nova Space",{true},
     {source,done ->saves++;source.onConsumed();done(Result.success(receipt))},
     {id ->assertEquals(receipt,id);reads++;entered.countDown()
      check(release.await(10,java.util.concurrent.TimeUnit.SECONDS));returned.countDown();lateBytes})}

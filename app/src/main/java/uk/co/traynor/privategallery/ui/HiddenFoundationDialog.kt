@@ -124,7 +124,7 @@ internal fun HiddenFoundationDialog(
                     message=when(failure) {
                         is uk.co.traynor.privategallery.core.hidden.HiddenPinCooldown -> failure.message.orEmpty()
                         is uk.co.traynor.privategallery.core.hidden.HiddenPinUnavailable -> "Authentication temporarily unavailable. Existing credentials were retained."
-                        else -> "Could not unlock or create Hidden. Check the PIN; setup requires a different PIN from Primary. Existing credentials were retained."
+                        else -> "Could not unlock or create Hidden. Check the PIN; setup requires a different PIN from Nova Space. Existing credentials were retained."
                     }
                 }}
             } finally {input.fill('\u0000');candidate?.fill(0)}
@@ -138,7 +138,7 @@ internal fun HiddenFoundationDialog(
                 secondary={TextButton(onClick=close){Text("Close")}})
             else PinPage(
                 title=if(uk.co.traynor.privategallery.BuildConfig.DEBUG) "Hidden Space · TEST ONLY" else "Hidden Space",
-                detail=if(configured)"Enter your independent Hidden PIN." else "Choose a different PIN from Primary: 6–12 digits. Hidden has no backup or recovery yet.",
+                detail=if(configured)"Enter your independent Hidden PIN." else "Choose a different PIN from Nova Space: 6–12 digits. Hidden has no backup or recovery yet.",
                 pin=pin,onPinChange={if(!busy)pin=it.filter{c ->c in '0'..'9'}.take(12)},
                 confirmation=if(configured)null else confirmation,
                 onConfirmationChange=if(configured)null else ({value ->if(!busy)confirmation=value.filter{it in '0'..'9'}.take(12)}),

@@ -793,7 +793,7 @@ internal fun BrowserV2Home(
         screenshotGeneration.incrementAndGet();screenshotReview=null
         session.activeWebViewOrNull()?.onPause()
         privateApps=(context as? uk.co.traynor.privategallery.MainActivity)?.privateAppsController()
-        if(privateApps==null)ui.message=(context as? uk.co.traynor.privategallery.MainActivity)?.privateAppProfileClearStatus() ?: "Unlock Primary and reopen the browser."
+        if(privateApps==null)ui.message=(context as? uk.co.traynor.privategallery.MainActivity)?.privateAppProfileClearStatus() ?: "Unlock Nova Space and reopen the browser."
     }
     val homeActivity=context as? uk.co.traynor.privategallery.MainActivity
     LaunchedEffect(homeActivity?.homePrivateAppsRequested) {
@@ -846,7 +846,7 @@ internal fun BrowserV2Home(
         val blackAuthority=if(activePrivateApp!=null)novaActivity?.captureNovaBlackScreenAuthority(active.id,activePrivateApp,activeWebView)else null
         if(activePrivateApp!=null)PrivateAppControls(
                     app=activePrivateApp,url=if(pendingPrivateApp!=null)activePrivateApp.startUrl()else active.url,
-                    mode=(context as? uk.co.traynor.privategallery.MainActivity)?.privateAppConnectionLabel() ?: "Primary Space",
+                    mode=(context as? uk.co.traynor.privategallery.MainActivity)?.privateAppConnectionLabel() ?: "Nova Space",
                     enabled=pendingPrivateApp==null && !connectionPresentation.blocked,canGoBack=pendingPrivateApp==null && active.canGoBack,canGoForward=pendingPrivateApp==null && active.canGoForward,loading=pendingPrivateApp!=null || active.loading,
                     onBack={if(active.canGoBack)session.goBackActive() else openPrivateApps()},onForward=session::goForwardActive,
                     onRefresh={if(active.loading)session.stopActive() else session.reloadActive()},

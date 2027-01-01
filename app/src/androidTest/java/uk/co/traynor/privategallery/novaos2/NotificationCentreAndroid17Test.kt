@@ -14,9 +14,14 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -51,6 +56,8 @@ import uk.co.traynor.privategallery.core.guardian.GuardianWhatsAppBrand
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIdentity
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
+import uk.co.traynor.privategallery.launcher.CentreWhatsUpPreview
+import uk.co.traynor.privategallery.launcher.centreReadPreviewReceipts
 import uk.co.traynor.privategallery.launcher.LauncherGesture
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherScreen
@@ -88,12 +95,23 @@ class NotificationCentreAndroid17Test {
             assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         }
         captureNovaOwnerView(compose.activity, "notification-centre-$display")
+        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { output ->
+            val folder = java.io.File(output, "nova115-updates-about").apply { check(isDirectory || mkdirs()) }
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            java.io.File(folder, "notifications-$display.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
         compose.onNodeWithTag("notification-centre-filter-messages").assertIsDisplayed().performClick()
         compose.onNodeWithText("What’s Up").assertIsDisplayed()
         compose.onNodeWithText("Android notifications").assertDoesNotExist()
         compose.onNodeWithTag("notification-centre-filter-android").performClick()
         compose.onNodeWithText("Android notifications").assertIsDisplayed()
         compose.onNodeWithText("What’s Up").assertDoesNotExist()
+        compose.onNodeWithTag("notification-centre-filter-priority").performClick()
+        compose.onNodeWithText("Priority protection").assertIsDisplayed()
+        compose.onNodeWithText("What’s Up").assertDoesNotExist()
+        compose.onNodeWithText("Android notifications").assertDoesNotExist()
         compose.onNodeWithTag("notification-centre-filter-all").performClick()
         compose.onNodeWithText("Control Centre").performClick()
         awaitControls(display)
@@ -208,6 +226,9 @@ class NotificationCentreAndroid17Test {
             showPanels(NovaSystemId.NOTIFICATIONS, wide = false)
             compose.waitUntil(12_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
+            assertEquals("Main WhatsApp", GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = false).single().source)
+            assertEquals(false, GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = false).single().read)
+            captureNovaOwnerView(compose.activity, "notification-centre-cover-safe-fixture")
             compose.onNodeWithTag("notification-centre-filter-android").performScrollTo().performClick()
             compose.onNodeWithText(body).assertDoesNotExist()
             compose.onNodeWithTag("notification-centre-filter-messages").performScrollTo().performClick()
@@ -222,9 +243,23 @@ class NotificationCentreAndroid17Test {
                     compose.onAllNodesWithText("What’s Up history").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("notification-centre-clear-read").performScrollTo().assertIsNotEnabled()
+            assertTrue(GuardianSafeNotifications.clearCentreReadPreviews(context,
+                GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = true).mapTo(mutableSetOf()) { it.receipt }
+            ).isEmpty())
             store.setWhatsUpConversationConcealed(thread, ids, true)
             compose.waitUntil(8_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isEmpty() }
             assertFalse(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
+            store.setWhatsUpConversationConcealed(thread, ids, false)
+            check(store.markWhatsUpRead(ids, 7, now))
+            compose.waitUntil(8_000) {
+                GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = true).singleOrNull()?.read == true &&
+                    compose.onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("notification-centre-clear-read").performScrollTo().assertIsEnabled().performClick()
+            compose.waitUntil(8_000) { GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = true).isEmpty() }
+            // Clearing the read preview cannot delete the encrypted original or reset its read marker.
+            assertTrue(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
         } finally {
             GuardianSafeNotifications.cancelForRows(context, ids)
             store.setWhatsUpConversationConcealed(thread, ids, false)
@@ -236,6 +271,22 @@ class NotificationCentreAndroid17Test {
             // worker is done, retaining the strict disposable empty baseline for later tests.
             check(prefs.edit().clear().commit())
         }
+    }
+
+    @Test fun centreGroupsActualDatesAndUnknownTimeWithoutInventingDates() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val today = java.time.LocalDate.of(2027, 1, 1)
+        val midnight = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        assertEquals("Today", centreNoticeDay(midnight, today, zone))
+        assertEquals("Earlier", centreNoticeDay(midnight - 1, today, zone))
+        assertEquals("Time unavailable", centreNoticeDay(0, today, zone))
+    }
+
+    @Test fun clearReadReceiptSelectionNeverTreatsDismissalAsRead() {
+        val dismissed = listOf(CentreWhatsUpPreview("unread", "preview"),
+            CentreWhatsUpPreview("read", "preview", read = true),
+            CentreWhatsUpPreview("not-requested", "preview", read = true))
+        assertEquals(setOf("read"), centreReadPreviewReceipts(dismissed, setOf("read", "unread", "active", "unknown")))
     }
 
     @Test fun coverContentProjectionExcludesMessagesAndPrivateBodies() {

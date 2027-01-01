@@ -257,7 +257,7 @@ internal fun PrivateAppSettings(
                     Switch(modifier=Modifier.testTag("private-app-auth-toggle"),checked=item.requireAuthentication(),enabled=!busy,
                         onCheckedChange={value ->update {controller.setRequireAuthentication(appId,value)}})
                 }
-                Text(if(controller.owner==PrivateAppStore.Owner.PRIMARY)"Uses your existing Primary PIN. This protects opening the saved app, not direct navigation to its website."
+                Text(if(controller.owner==PrivateAppStore.Owner.PRIMARY)"Uses your existing Nova Space PIN. This protects opening the saved app, not direct navigation to its website."
                     else "Uses the separate Hidden PIN. This protects opening the saved app, not direct navigation to its website.",style=MaterialTheme.typography.bodySmall)
                 TextButton(enabled=!busy,onClick={confirmation="reset"}) {Text("Reset saved app settings")}
                 TextButton(enabled=!busy,onClick={confirmation="remove"}) {Text("Remove saved app")}
@@ -265,10 +265,10 @@ internal fun PrivateAppSettings(
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error)
             Text(if(controller.owner==PrivateAppStore.Owner.PRIMARY)
-                "All Primary apps and browser tabs share cookies and website storage. Login retention and clearing affect the whole Primary browser profile."
+                "All Nova Space apps and browser tabs share cookies and website storage. Login retention and clearing affect the whole Nova Space browser profile."
                 else "All apps and tabs in this Hidden browser share a temporary profile. Closing this browser clears every Hidden login in this session. Hidden logins cannot be retained.",style=MaterialTheme.typography.bodySmall)
             if(controller.supportsRetention())Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Keep all Primary browser logins on lock",Modifier.weight(1f))
+                Text("Keep all Nova Space browser logins on lock",Modifier.weight(1f))
                 Switch(modifier=Modifier.testTag("private-app-retention-toggle"),checked=retainedLogin,enabled=!busy,
                     onCheckedChange={confirmation=if(it)"retain" else "forget"})
             }
@@ -279,10 +279,10 @@ internal fun PrivateAppSettings(
     confirmation?.let { action ->
         val description=when(action) {
             "clear" -> if(controller.owner==PrivateAppStore.Owner.PRIMARY)
-                "This signs out ALL Primary apps and tabs and clears their shared cookies, website storage, cache. All tabs close and Primary locks. Saved app definitions, encrypted history, bookmarks and Vault files remain."
+                "This signs out ALL Nova Space apps and tabs and clears their shared cookies, website storage, cache. All tabs close and Nova Space locks. Saved app definitions, encrypted history, bookmarks and Vault files remain."
                 else "This closes ALL tabs and clears the entire current Hidden browser profile, including every app's cookies and website storage. Saved app definitions, encrypted history, bookmarks and Vault files remain. Reopen Hidden Browser to start a fresh session."
-            "retain" -> "Keep website login data for ALL Primary apps and browser tabs after locking. This changes the existing browser-wide clear-on-lock setting; websites may still expire their own sessions."
-            "forget" -> "Clear shared website login data for ALL Primary apps and tabs whenever Primary locks. This changes the existing browser-wide setting."
+            "retain" -> "Keep website login data for ALL Nova Space apps and browser tabs after locking. This changes the existing browser-wide clear-on-lock setting; websites may still expire their own sessions."
+            "forget" -> "Clear shared website login data for ALL Nova Space apps and tabs whenever Nova Space locks. This changes the existing browser-wide setting."
             "reset" -> "Remove this saved app's icon and pin, and show its address bar. Its URL, name and PIN requirement remain. Shared website cookies and storage are unchanged."
             else -> "Remove this encrypted saved app definition. Shared website cookies, storage, bookmarks and downloaded Vault files remain."
         }
@@ -327,7 +327,7 @@ internal fun PrivateAppAuthentication(request:PrivateAppAuthenticationRequest) {
     LaunchedEffect(request) {while(isActive) {delay(100);if(!request.current()){pin="";request.done(false);break}}}
     GalleryAlertDialog(properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),onDismissRequest={pin="";request.done(false)},
         title={Text("Unlock saved app")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(if(request.hidden)"Enter your separate Hidden PIN." else "Enter your Primary PIN.")
+            Text(if(request.hidden)"Enter your separate Hidden PIN." else "Enter your Nova Space PIN.")
             OutlinedTextField(pin,{pin=it.filter(Char::isDigit).take(if(request.hidden)12 else 128)},enabled=!busy,
                 label={Text("PIN")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.NumberPassword))

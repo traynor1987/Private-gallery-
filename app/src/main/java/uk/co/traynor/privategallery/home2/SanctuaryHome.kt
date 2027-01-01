@@ -414,7 +414,7 @@ internal fun SanctuarySettings(
                 Text("Phone and emergency access")
             }
             if (phoneUnavailable) Text("Use Android's lock-screen Emergency call option.")
-            Text("${session?.mode?.label} is active. Early exit requires the confirmation phrase, Primary Vault PIN and five-second hold.")
+            Text("${session?.mode?.label} is active. Early exit requires the confirmation phrase, Nova Vault PIN and five-second hold.")
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(SanctuaryStore.END_PHRASE, Modifier.padding(14.dp), fontWeight = FontWeight.SemiBold)
             }

@@ -123,7 +123,7 @@ internal fun TransferredCompanionReminderScreen(
                 }, modifier = Modifier.testTag("companion-transferred-apply")) { Text("Use title in reminder") }
             } else if (checked) {
                 Text("The reminder transfer expired or is unavailable. No task was saved.")
-            } else Text("Checking current Primary access…")
+            } else Text("Checking current Nova Space access…")
             TextButton(onClick = { retire(); latestClose() }) { Text("Cancel") }
         }
     }

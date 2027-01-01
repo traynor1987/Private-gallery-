@@ -30,7 +30,7 @@ class HomeNavigation1710Test {
    compose.onNodeWithTag("private-home1710").assertDoesNotExist()
    compose.runOnIdle{state.key=key;state.session.unlock();route.value=Route.VAULT;check(screenshotPolicy.setAllowed(true));activity.returnPrivateHome()}
    compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
-   compose.onNodeWithText("Primary Space").assertExists()
+   compose.onNodeWithText("Nova Space").assertExists()
    compose.runOnIdle{
     state.hidden.select();assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){82}))
     state.hidden.authenticated=true;activity.returnPrivateHome()

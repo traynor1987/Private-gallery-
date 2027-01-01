@@ -61,7 +61,7 @@ private fun CompanionPrimaryQueryPresentation(space: SpaceContext, intent: Compa
                 check(current())
                 readCompanionPrimaryQuery(space, intent, data, ::current)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { listOf("Permitted Primary records are unavailable.") }
+            catch (_: Exception) { listOf("Permitted Nova Space records are unavailable.") }
         }
         if (current()) results = answer else liveClose()
     }
@@ -69,7 +69,7 @@ private fun CompanionPrimaryQueryPresentation(space: SpaceContext, intent: Compa
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Nova Companion", style = MaterialTheme.typography.titleLarge)
-        Text("Authenticated Primary · on-device review", style = MaterialTheme.typography.labelMedium)
+        Text("Authenticated Nova Space · on-device review", style = MaterialTheme.typography.labelMedium)
         Text("No records are shared with AI or added to launcher chat memory.")
         results?.forEach { Text(it, modifier = Modifier.testTag("companion-primary-query-result")) }
             ?: Text("Reading permitted local records…")

@@ -40,7 +40,7 @@ internal object BackupSchedule {
   val whenDue=if(due>0)"Due since "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(due))else "Next due about "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(prefs.getLong("configured",System.currentTimeMillis())+days*24L*60*60*1000))
   val constraints=listOfNotNull(if(prefs.getBoolean("charging",true))"charging"else null,if(prefs.getBoolean("wifi",true))"Wi-Fi"else null).joinToString(" + ").ifEmpty{"no charging/network restriction"}
   val clock=runCatching{preferredMinute(context)?.let{"Preferred local start "+java.time.LocalTime.of(it/60,it%60)}?:"Any time"}.getOrDefault("Time preference unavailable")
-  return "$whenDue · $constraints · $clock. ${if(days==1)"Daily"else "Weekly"} due check · ${BackupPolicy.scheduledStatus()}. Armed automatic backups run in an eligible foreground Primary session. Locked sessions wait for unlock."
+  return "$whenDue · $constraints · $clock. ${if(days==1)"Daily"else "Weekly"} due check · ${BackupPolicy.scheduledStatus()}. Armed automatic backups run in an eligible foreground Nova Space session. Locked sessions wait for unlock."
  }
 }
 class BackupDueJob:JobService(){

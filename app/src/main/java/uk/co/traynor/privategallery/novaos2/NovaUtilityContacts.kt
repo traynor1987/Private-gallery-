@@ -338,7 +338,7 @@ internal fun NovaContactDirectory(
     ) {
         item { CoreWorkspaceHeader("Nova Contacts", true, onBack) }
         if (retired || space.spaceId != "primary" || !space.current()) {
-            item { Text("Contacts require the authenticated Primary Workspace.") }
+            item { Text("Contacts require the authenticated Nova Space.") }
         } else if (review == null || !permission) {
             item {
                 NovaSystemSection("Phone contacts") {
@@ -386,7 +386,7 @@ internal fun NovaContactDirectory(
                         if (savedStatus == NovaContactsDurableConsent.Status.ALLOW || savedStatus == NovaContactsDurableConsent.Status.UNAVAILABLE) {
                             TextButton(onClick = { chooseSaved(false) }, enabled = resumed && ownerCurrent() && !choiceBusy) { Text("Revoke saved Contacts access") }
                         }
-                        Text("Saved Always permits only a new, explicitly entered exact search in an authenticated Primary view. No search phrase or contact is saved. Android permission and matching provider identity are still required; revoke here to remove saved authority.")
+                        Text("Saved Always permits only a new, explicitly entered exact search in an authenticated Nova Space view. No search phrase or contact is saved. Android permission and matching provider identity are still required; revoke here to remove saved authority.")
                     }
                     Text("Allow once uses one exact Android Contacts search and ends within one minute. Foreground review ends when you hide contacts, leave NovaOS, or after 15 minutes. Neither grants assistant or background access.")
                 }

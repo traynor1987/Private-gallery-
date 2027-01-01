@@ -331,7 +331,7 @@ private fun HiddenVaultContent(
                                 onCopyFromPrimary={
                                     primaryCopy?.close()
                                     primaryCopy=runCatching {createPrimaryCopy?.invoke(session)}.getOrNull()
-                                    if(primaryCopy==null) error="Unlock Primary and Hidden before transferring."
+                                    if(primaryCopy==null) error="Unlock Nova Space and Hidden before transferring."
                                 },
                             )}
                         }

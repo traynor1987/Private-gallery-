@@ -71,7 +71,7 @@ class PhotoVaultReadOnlyReviewUiTest {
             listOf(PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.HIDDEN,"synthetic-id","revision")),previews) }
         compose.onNodeWithText("Select shown").assertDoesNotExist()
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
-        compose.onNodeWithText("Review move to Primary Vault").assertDoesNotExist()
+        compose.onNodeWithText("Review move to Nova Vault").assertDoesNotExist()
     }
     @Test fun higherScoreFilterKeepsHiddenSelectionsOutOfTransfer(){
         val first=PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.DEVICE,"one","revision")
@@ -101,10 +101,10 @@ class PhotoVaultReadOnlyReviewUiTest {
                     onProtectedPreview={},onStopScan={},onConfirmMove={destination,items->requests.add(destination to items)},onClose={})
             }
         }
-        compose.onNodeWithText("Review move to Primary Vault").assertIsNotEnabled()
+        compose.onNodeWithText("Review move to Nova Vault").assertIsNotEnabled()
         compose.onNodeWithText("Review move to Hidden Vault").performScrollTo().performClick()
         compose.runOnIdle{org.junit.Assert.assertTrue(requests.isEmpty())}
-        compose.onNodeWithText("After encrypted copies are verified, Primary originals move to Recently Deleted. Failed or interrupted originals stay in Primary.").assertExists()
+        compose.onNodeWithText("After encrypted copies are verified, Nova Space originals move to Recently Deleted. Failed or interrupted originals stay in Nova Space.").assertExists()
         compose.onNodeWithText("Confirm selected move").performScrollTo().performClick()
         compose.runOnIdle{org.junit.Assert.assertEquals(listOf(PhotoReviewPolicy.Destination.HIDDEN to setOf(item)),requests)}
     }
@@ -118,13 +118,13 @@ class PhotoVaultReadOnlyReviewUiTest {
                     onConfirmMove={_,_->error("Read-only transfer")},onClose={closed.set(true)},readOnly=true)
             }
         }
-        compose.onNodeWithText("Primary").assertExists()
+        compose.onNodeWithText("Nova Space").assertExists()
         compose.onNodeWithTag("photo-review-open-synthetic-id").assertExists()
         compose.onNodeWithTag("photo-review-select-synthetic-id").assertDoesNotExist()
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
         compose.runOnIdle{primary.value=false}
         compose.waitUntil(5000){closed.get()}
         compose.onNodeWithTag("photo-review-open-synthetic-id").assertDoesNotExist()
-        compose.onNodeWithText("Primary").assertDoesNotExist()
+        compose.onNodeWithText("Nova Space").assertDoesNotExist()
     }
 }

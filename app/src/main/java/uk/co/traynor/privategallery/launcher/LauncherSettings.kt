@@ -730,7 +730,7 @@ internal fun LauncherLayoutEditor(
             contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Choose a page to edit", style = MaterialTheme.typography.titleMedium)
+                    Text("Home pages", style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onBack) { Text("Done") }
                 }
                 if (state.separateDisplays && onDisplay != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -871,7 +871,7 @@ internal fun LauncherLayoutEditor(
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (chosen == null) "Home grid" else "Place ${label(chosen.item)}",
+                    Text(if (chosen == null) "Page preview" else "Place ${label(chosen.item)}",
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (chosen != null) {
                         val folder = chosen.item as? LauncherItem.Folder
@@ -885,19 +885,37 @@ internal fun LauncherLayoutEditor(
                         TextButton(onClick = { selectedShortcut = null }) { Text("Cancel move") }
                     }
                 }
-                if (editable) Text(if (chosen == null) "Tap an app to move it. Tap a widget to move or resize it, including on another page."
+                if (editable) Text(if (chosen == null) "Hold and drag an app or folder. Hold a widget to show move and resize handles."
                     else "Choose an empty cell.", style = MaterialTheme.typography.bodySmall)
                 if (!protectedBySanctuary) LauncherVisualEditGrid(geometry, current, displayWidgets.filter { it.page == page }, byComponent,
                     state.appearance, chosen, editable, actions.widgetSizes != null, ::label, ::widgetLabel,
                     onShortcut = { selectedShortcut = if (it == chosen) null else it },
                     onEmptyCell = { cell ->
-                        if (chosen != null) {
+                        if (chosen != null && mayEdit && currentState == state && currentPage == page) {
                             val slot = LauncherSlot(page, chosen.index)
                             val next = state.placeShortcut(wide, chosen.item, slot, LauncherDrop(slot, cell = cell))
                             if (next != state && actions.save(next)) selectedShortcut = null
                         }
                     },
-                    onWidget = { if (actions.widgetSizes != null) editingWidget = it },
+                    onWidget = { if (mayEdit && actions.widgetSizes != null) editingWidget = it },
+                    onMoveShortcut = { shortcut, cell ->
+                        if (mayEdit && currentState == state && currentPage == page &&
+                            current.getOrNull(shortcut.index) == shortcut.item) {
+                            val slot = LauncherSlot(page, shortcut.index)
+                            val next = state.placeShortcut(wide, shortcut.item, slot, LauncherDrop(slot, cell = cell))
+                            if (next != state && actions.save(next)) selectedShortcut = null
+                        }
+                    },
+                    widgetSizes = { widget -> actions.widgetSizes?.invoke(widget).orEmpty() },
+                    onPlaceWidget = { widget, rect ->
+                        if (mayEdit && currentState == state && currentPage == page && widget.page == page &&
+                            rect.span in actions.widgetSizes?.invoke(widget).orEmpty()) {
+                            state.placeWidget(widget, page, rect.span, rect.cell)?.takeIf { it != state }
+                                ?.let { actions.save(it) }
+                        }
+                    },
+                    dock = if (protectedBySanctuary) emptyList() else layout.dock,
+                    showHeading = state.homeOptions.showHeading && page == layout.startPage,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = editable && current.size < MAX_LAUNCHER_PAGE_ITEMS,

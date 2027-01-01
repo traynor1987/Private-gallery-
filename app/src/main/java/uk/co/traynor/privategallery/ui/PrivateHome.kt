@@ -34,7 +34,7 @@ import uk.co.traynor.privategallery.core.home.*
  var restore by remember{mutableStateOf(false)}
  var results by remember{mutableStateOf<List<HomeSearchResult>>(emptyList())}
  var searching by remember{mutableStateOf(false)}
- val space=if(hidden)"Hidden Space"else"Primary Space"
+ val space=if(hidden)"Hidden Space"else"Nova Space"
  LaunchedEffect(query){
   results=emptyList();searching=query.isNotBlank()
   if(query.isNotBlank()){kotlinx.coroutines.delay(200);results=try{search(query)}catch(cancelled:kotlinx.coroutines.CancellationException){throw cancelled}catch(_:Exception){emptyList()};searching=false}

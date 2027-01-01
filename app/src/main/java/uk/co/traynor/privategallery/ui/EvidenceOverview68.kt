@@ -19,7 +19,7 @@ internal fun EvidenceConnectCollections(controller: EvidenceController, onClose:
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Text(if (hidden) "Choose a collection in this unlocked Hidden Vault. Processing pauses when Hidden locks."
-                        else "Choose a Primary Vault collection. New screenshots are picked up while Evidence Locker is open.")
+                        else "Choose a Nova Vault collection. New screenshots are picked up while Evidence Locker is open.")
                     if (state.collections.isEmpty()) Text("Create a collection in this Vault to connect it here.")
                 }
                 items(state.collections, key = { it.id }) { collection ->

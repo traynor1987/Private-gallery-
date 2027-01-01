@@ -98,11 +98,11 @@ class ProfessionalUiTest {
         compose.onNodeWithText("Privacy & Security").performClick()
         compose.onNodeWithText("Secret").assertDoesNotExist()
         backToSettings()
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(10) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("Protected settings unlocked").assertDoesNotExist()
         backToSettings()
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(5) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performClick()
         repeat(4) { compose.onNodeWithText("Installed").performClick() }
@@ -122,17 +122,17 @@ class ProfessionalUiTest {
 
     @Test fun secretDiscoveryWrongActionAndNavigationResetProgress() {
         compose.setContent { FixtureTheme { SettingsFixture(AppTheme.DARK, allowSecretPin = false, onTimeout = {}) } }
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(5) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("Check for updates").performClick()
         compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performScrollTo().performClick()
         repeat(4) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("Protected settings unlocked").assertDoesNotExist()
         backToSettings()
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(5) { compose.onNodeWithText("Installed").performClick() }
         backToSettings()
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performScrollTo().performClick()
         repeat(4) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("Protected settings unlocked").assertDoesNotExist()
@@ -140,7 +140,7 @@ class ProfessionalUiTest {
 
     @Test fun secretRevealAndScreenshotEnableRequireFreshPin() {
         compose.setContent { FixtureTheme { SettingsFixture(AppTheme.DARK, allowSecretPin = true, onTimeout = {}) } }
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(5) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performClick()
         repeat(4) { compose.onNodeWithText("Installed").performClick() }
@@ -174,7 +174,7 @@ class ProfessionalUiTest {
         var hidden = false
         compose.setContent { FixtureTheme { SettingsFixture(AppTheme.DARK, allowSecretPin = true,
             onHiddenChanged = { hidden = it }, onTimeout = {}) } }
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(5) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performClick()
         repeat(4) { compose.onNodeWithText("Installed").performClick() }
@@ -197,7 +197,7 @@ class ProfessionalUiTest {
         var hidden = false
         compose.setContent { FixtureTheme { SettingsFixture(AppTheme.DARK, allowSecretPin = false,
             onHiddenChanged = { hidden = it }, onBiometricRequest = { requests += it }, onTimeout = {}) } }
-        compose.onNodeWithText("Updates & About").performClick()
+        compose.onNodeWithText("Updates & About").performScrollTo().performClick()
         repeat(5) { compose.onNodeWithText("Installed").performClick() }
         compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performClick()
         repeat(4) { compose.onNodeWithText("Installed").performClick() }
@@ -332,7 +332,7 @@ class ProfessionalUiTest {
 
     @Test fun galleryDestinationsKeepNavigationAndBrowserUsesItsOwnToolbar() {
         var route by mutableStateOf(Route.GALLERY)
-        compose.setContent {CompositionLocalProvider(LocalNovaSecurityActions provides NovaSecurityActions({},{},{},"Primary Space")){FixtureTheme {ProtectedAppShell(route,"Jenna",{}){androidx.compose.material3.Text("App content")}}}}
+        compose.setContent {CompositionLocalProvider(LocalNovaSecurityActions provides NovaSecurityActions({},{},{},"Nova Space")){FixtureTheme {ProtectedAppShell(route,"Jenna",{}){androidx.compose.material3.Text("App content")}}}}
         for(destination in listOf(Route.GALLERY,Route.VAULT,Route.FAVOURITE,Route.SETTINGS)) {
             compose.runOnIdle{route=destination}
             compose.onNodeWithTag("nova-app-header").assertExists()
@@ -375,7 +375,7 @@ class ProfessionalUiTest {
         var fullscreen by mutableStateOf(false)
         var exits = 0
         val session = BrowserV2Session(compose.activity, BrowserVpnGate { vpn == VpnConnectionState.CONNECTED }, NoopBrowserV2Listener)
-        compose.setContent {CompositionLocalProvider(LocalNovaSecurityActions provides NovaSecurityActions({},{},{},"Primary Space")){ FixtureTheme {
+        compose.setContent {CompositionLocalProvider(LocalNovaSecurityActions provides NovaSecurityActions({},{},{},"Nova Space")){ FixtureTheme {
             ProtectedAppShell(Route.BROWSER, "Jenna", {}, hideNavigation = fullscreen) { padding ->
                 BrowserV2ProductionDestination(session, BrowserSearchEngine.GOOGLE, { _, _ -> }, { _, _ -> }, false, {}, emptyList(), { _, _, _ -> }, {}, { it(emptyList()) }, { it() }, {},
                     modifier = Modifier.padding(padding), staticContentHost = true,

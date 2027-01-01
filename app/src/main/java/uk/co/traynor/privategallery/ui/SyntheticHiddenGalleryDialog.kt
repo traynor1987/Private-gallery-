@@ -63,7 +63,7 @@ internal fun SyntheticHiddenGalleryDialog(onDismiss: () -> Unit) {
                 Text("Disposable memory only. Nothing survives close, background or process death.")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick=close) { Text("Close") }
-                    Text("Return to Primary", Modifier.padding(top=12.dp))
+                    Text("Return to Nova Space", Modifier.padding(top=12.dp))
                     TextButton(onClick={ selected=null; gallery.close(); revision++; filter="All"; status="Prototype reset" }) { Text("Reset test data") }
                 }
                 val viewing=selected

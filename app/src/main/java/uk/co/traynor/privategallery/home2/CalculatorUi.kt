@@ -408,7 +408,7 @@ private val scientificRows=listOf(listOf("sin(","cos(","tan("),listOf("log(","ln
     if(!allowed())return
     Column(Modifier.fillMaxWidth().padding(vertical=12.dp)){
         Text("Calculator entry",style=MaterialTheme.typography.titleMedium)
-        Text("Optional: in Primary Calculator, long-press equals five times within 15 seconds. Any ordinary key resets the sequence. This opens the Hidden PIN screen and always requires your PIN. The gesture is never calculation history. Off by default; this setting stays on this device and is excluded from backups.")
+        Text("Optional: in Nova Space Calculator, long-press equals five times within 15 seconds. Any ordinary key resets the sequence. This opens the Hidden PIN screen and always requires your PIN. The gesture is never calculation history. Off by default; this setting stays on this device and is excluded from backups.")
         Row(verticalAlignment=Alignment.CenterVertically){Text("Enable calculator entry",Modifier.weight(1f));Switch(enabled,{value->
             if(allowed())runCatching{store.setEnabled(value,session,identity,allowed)}.onSuccess{enabled=value;message=null}.onFailure{message="Setting could not be saved. Unlock Hidden and try again."}
         },Modifier.testTag("calculator-entry-enabled"))}

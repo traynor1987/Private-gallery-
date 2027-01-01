@@ -63,13 +63,13 @@ internal fun PrimaryCopyDialog(access: PrimaryCopyAccess, onClose: () -> Unit, o
                     val remaining=value.total-value.verified-value.failed
                     if(move) {
                         val state=if(value.interrupted)"Transfer interrupted" else if(value.failed>0||value.moved<value.verified)"Transfer partially complete" else "Transfer complete"
-                        "$state: ${value.verified}/${value.total} verified Hidden copies; ${value.moved} moved to Primary Recently Deleted; ${value.verified-value.moved} copied with originals retained; ${value.failed} failed; $remaining unprocessed."
+                        "$state: ${value.verified}/${value.total} verified Hidden copies; ${value.moved} moved to Nova Space Recently Deleted; ${value.verified-value.moved} copied with originals retained; ${value.failed} failed; $remaining unprocessed."
                     } else {
-                        "${if(value.interrupted)"Copy interrupted. " else ""}Verified ${value.verified} of ${value.total} in Hidden; ${value.failed} failed; $remaining unprocessed. Primary originals unchanged."
+                        "${if(value.interrupted)"Copy interrupted. " else ""}Verified ${value.verified} of ${value.total} in Hidden; ${value.failed} failed; $remaining unprocessed. Nova Space originals unchanged."
                     }
                 },{
                     if(move)"Move interrupted. Verified copies may remain in Hidden. Check transfer history for moved or retained originals."
-                    else "Copy interrupted. Verified items remain in Hidden; Primary originals unchanged."
+                    else "Copy interrupted. Verified items remain in Hidden; Nova Space originals unchanged."
                 })
                 // Claim delivery before retirement wakes the session watcher.
                 if(alive.compareAndSet(true,false)){access.close();onComplete(message)}
@@ -81,7 +81,7 @@ internal fun PrimaryCopyDialog(access: PrimaryCopyAccess, onClose: () -> Unit, o
             if (entries == null) {
                 PasscodeKeypad(
                     pin = pin, onPinChange = { if (!busy) pin = it.take(12) },
-                    appTitle = "Copy from Primary Space", action = if (busy) "Verifying…" else "Continue",
+                    appTitle = "Copy from Nova Space", action = if (busy) "Verifying…" else "Continue",
                     message = error, enabled = !busy,
                     secondary = { TextButton(onClick = close) { Text("Cancel") } },
                     onSubmit = {
@@ -92,13 +92,13 @@ internal fun PrimaryCopyDialog(access: PrimaryCopyAccess, onClose: () -> Unit, o
                         finally { input.fill('\u0000') }
                         if (alive.get() && access.isActive()) {
                             busy = false
-                            result.onSuccess { entries = it }.onFailure { error = "Primary authentication failed. Check your PIN and try again." }
+                            result.onSuccess { entries = it }.onFailure { error = "Nova Space authentication failed. Check your PIN and try again." }
                         }
                     }
                 })
             } else {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp)) {
-                    Text("Primary Space", style = MaterialTheme.typography.headlineSmall)
+                    Text("Nova Space", style = MaterialTheme.typography.headlineSmall)
                     Text("Copy or move to Hidden · up to 2 GiB each")
                     FlowRow {
                         TextButton(enabled=!busy,onClick={selected=entries.orEmpty().filter {it.plaintextSize<=uk.co.traynor.privategallery.core.hidden.HiddenChunkStore.MAX_BYTES}.mapTo(linkedSetOf()){it.id}}) {Text("Select all")}
@@ -126,7 +126,7 @@ internal fun PrimaryCopyDialog(access: PrimaryCopyAccess, onClose: () -> Unit, o
                             }
                         }
                     }
-                    if (entries.orEmpty().isEmpty()) Text("No Primary media available.")
+                    if (entries.orEmpty().isEmpty()) Text("No Nova Space media available.")
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = {if(busy)cancelled.set(true) else close()}) { Text(if(busy)"Stop after this item" else "Cancel") }
                         Button(enabled = !busy && selected.isNotEmpty(), onClick = {transfer(selected.toList(),false)}) { Text("Copy to Hidden (${selected.size})") }
@@ -141,7 +141,7 @@ internal fun PrimaryCopyDialog(access: PrimaryCopyAccess, onClose: () -> Unit, o
             onDismissRequest={moveConfirmation=null},
             properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),
             title={Text("Move ${ids.size} selected media to Hidden?")},
-            text={Text("Each encrypted Hidden copy is verified before its matching Primary original is moved to Recently Deleted. Items not verified and moved retain their originals. Completed moves remain even if you stop later. Copy instead to leave all originals in Primary.")},
+            text={Text("Each encrypted Hidden copy is verified before its matching Nova Space original is moved to Recently Deleted. Items not verified and moved retain their originals. Completed moves remain even if you stop later. Copy instead to leave all originals in Nova Space.")},
             confirmButton={TextButton(onClick={moveConfirmation=null;transfer(ids,true)}){Text("Verify and move")}},
             dismissButton={TextButton(onClick={moveConfirmation=null}){Text("Cancel move")}},
         )

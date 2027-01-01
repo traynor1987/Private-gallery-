@@ -18,13 +18,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.AppSettingsAlt
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
@@ -61,7 +69,10 @@ import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 import uk.co.traynor.privategallery.launcher.CentreWhatsUpPreview
 import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
 import uk.co.traynor.privategallery.launcher.forLauncherApp
+import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.ZoneId
 
 internal data class CentreAndroidNotice(val app: String, val title: String?, val body: String?)
@@ -69,15 +80,35 @@ internal data class CentreAndroidNotice(val app: String, val title: String?, val
 private data class NotificationCentreState(
     val access: Boolean,
     val connected: Boolean,
-    val android: List<CentreAndroidNotice>,
-    val previews: List<String>,
+    val android: List<CentreTimedAndroidNotice>,
+    val priorityAndroid: Set<String>,
+    val previews: List<CentreWhatsUpPreview>,
     val history: List<CentreWhatsUpPreview>,
     val guardian: IntelligenceGuardian?,
 )
 
 private enum class CentreFilter(val title: String, val tag: String) {
-    ALL("All", "all"), MESSAGES("Messages", "messages"), ANDROID("Android", "android")
+    ALL("All", "all"), MESSAGES("Messages", "messages"), PRIORITY("Priority", "priority"), ANDROID("Android", "android")
 }
+
+private data class CentreTimedAndroidNotice(val id: String, val postedAt: Long, val notice: CentreAndroidNotice)
+
+internal fun centreNoticeDay(at: Long, today: LocalDate, zone: ZoneId): String = when {
+    at <= 0 -> "Time unavailable"
+    Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == today -> "Today"
+    else -> "Earlier"
+}
+
+private fun centreNoticeTime(at: Long, zone: ZoneId): String? =
+    at.takeIf { it > 0 }?.let {
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(Instant.ofEpochMilli(it).atZone(zone))
+    }
+
+private data class CentreCardModel(
+    val id: String, val source: String, val at: Long, val title: String, val body: String?,
+    val message: Boolean, val read: Boolean? = null,
+)
+
 
 @Composable
 private fun CentreSection(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
@@ -98,11 +129,63 @@ private fun CentreSection(title: String, icon: ImageVector, content: @Composable
     }
 }
 
+/** Only already-admitted preview fields are rendered, including when expanded. */
 @Composable
-private fun CentreNoticeText(title: String, detail: String?) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun CentreNoticeCard(
+    item: CentreCardModel, zone: ZoneId,
+    actionLabel: String? = null, onAction: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth().testTag("notification-centre-card").semantics {
+            stateDescription = if (expanded) "Expanded" else "Collapsed"
+        },
+        shape = shape, color = colors.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = RoundedCornerShape(12.dp), color = colors.primaryContainer) {
+                    Icon(if (item.message) Icons.Default.Sms else Icons.Default.Notifications,
+                        contentDescription = null, tint = colors.onPrimaryContainer,
+                        modifier = Modifier.padding(10.dp).size(20.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(item.source, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        centreNoticeTime(item.at, zone)?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                    Text(item.title, style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    item.body?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                            maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+            if (expanded) {
+                item.read?.let {
+                    Text(if (it) "Read in What’s Up" else "Unread in What’s Up",
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+                if (actionLabel != null && onAction != null) {
+                    TextButton(onClick = onAction) { Text(actionLabel) }
+                } else if (!item.message) {
+                    Text("Android owns notification actions and dismissal.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
@@ -144,11 +227,11 @@ private fun loadNotificationCentre(context: Context, refreshGuardian: Boolean, p
             centreAndroidNotice(notice.notification, notice.packageName, context.packageName, sms) {
                 runCatching { packages.getApplicationLabel(packages.getApplicationInfo(notice.packageName, 0)).toString() }
                     .getOrDefault("Android app")
-            }
+            }?.let { CentreTimedAndroidNotice(notice.key, notice.postTime, it) }
         }.getOrNull()
     }.take(32).toList()
     val previews = if (active == null) emptyList() else runCatching {
-        GuardianSafeNotifications.centreWhatsUpPreviews(context)
+        GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = false)
     }.getOrDefault(emptyList())
     val history = if (active == null) emptyList() else runCatching {
         GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = true)
@@ -157,7 +240,8 @@ private fun loadNotificationCentre(context: Context, refreshGuardian: Boolean, p
         val zone = ZoneId.systemDefault()
         intelligenceGuardian(context, LocalDate.now(zone), zone)
     }.getOrNull()
-    return NotificationCentreState(access, active != null, android, previews, history, guardian)
+    val priorityAndroid = GuardianNotificationListener.centrePriorityNotifications(context, android.mapTo(mutableSetOf()) { it.id })
+    return NotificationCentreState(access, active != null, android, priorityAndroid, previews, history, guardian)
 }
 
 @Composable
@@ -171,6 +255,19 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
     var query by remember(active) { mutableStateOf("") }
     var filter by remember(active) { mutableStateOf(CentreFilter.ALL) }
     var removed by remember(active) { mutableStateOf(emptySet<String>()) }
+    // Read-clearing requests contain only the currently visible opaque receipts.
+    var clearing by remember(active) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(active, clearing) {
+        val requested = clearing ?: return@LaunchedEffect
+        try {
+            if (active && host.foregroundAllowed() && intelligencePrivateAllowed(context)) {
+                val cleared = withContext(Dispatchers.IO) {
+                    GuardianSafeNotifications.clearCentreReadPreviews(context, requested)
+                }
+                if (active && host.foregroundAllowed() && intelligencePrivateAllowed(context)) removed = removed + cleared
+            }
+        } finally { clearing = null }
+    }
     DisposableEffect(window) {
         val flag = WindowManager.LayoutParams.FLAG_SECURE
         val alreadySecure = (window?.attributes?.flags ?: 0) and flag != 0
@@ -217,66 +314,89 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("notification-centre-search"),
                 label = { Text("Search notifications") }, singleLine = true,
                 shape = RoundedCornerShape(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Keep the legacy Android-only route alongside the requested three filters.
                 CentreFilter.entries.forEach { option ->
                     FilterChip(selected = filter == option, onClick = { filter = option },
-                        label = { Text(option.title) },
+                        label = { Text(option.title, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
                         modifier = Modifier.testTag("notification-centre-filter-${option.tag}"))
                 }
             }
         }
 
         fun matches(vararg fields: String?) = query.isBlank() || fields.any { it?.contains(query.trim(), ignoreCase = true) == true }
-        val android: @Composable () -> Unit = {
-            CentreSection("Android notifications", Icons.Default.Notifications) {
-                when {
-                    !active -> Text("Notifications are paused while Nova Home is out of focus.")
-                    BuildConfig.NOVAOS_TEST_EDITION -> Text("Android notification access is available in Production.")
-                    current == null -> Text("Checking notifications…")
-                    !current.access -> ControlActionCard("Allow notification access", Icons.Default.AppSettingsAlt, active,
-                        subtitle = "Manage access in Android", onClick = {
-                            host.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                        })
-                    !current.connected -> Text("Waiting for Android notification access.")
-                    current.android.isEmpty() -> Text("You’re all caught up.")
-                    else -> {
-                        val filtered = current.android.filter { matches(it.app, it.title, it.body) }
-                        if (filtered.isEmpty()) Text("No matching notifications.")
-                        filtered.groupBy(CentreAndroidNotice::app).entries.forEachIndexed { groupIndex, (app, notices) ->
-                            if (groupIndex > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Text(app, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                            notices.forEachIndexed { index, notice ->
-                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                CentreNoticeText(notice.title ?: "Active notification", notice.body)
-                            }
-                        }
+        val androidVisible = filter == CentreFilter.ALL || filter == CentreFilter.ANDROID
+        val messagesVisible = filter == CentreFilter.ALL || filter == CentreFilter.MESSAGES
+        val guardianVisible = filter != CentreFilter.ANDROID
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val currentConnected = current?.connected == true && GuardianNotificationListener.hasAccess(context)
+        val cards = buildList {
+            if ((androidVisible || filter == CentreFilter.PRIORITY) && currentConnected) current?.android.orEmpty().forEach { item ->
+                if (filter == CentreFilter.PRIORITY && item.id !in current?.priorityAndroid.orEmpty()) return@forEach
+                val n = item.notice
+                if (matches(n.app, n.title, n.body)) add(CentreCardModel("android:${item.id}", n.app,
+                    item.postedAt, n.title ?: "Active notification", n.body, message = false))
+            }
+            if (messagesVisible && currentConnected) current?.previews.orEmpty()
+                .filter { it.receipt !in removed && matches("What’s Up", it.source, it.text) }
+                .forEach { add(CentreCardModel("message:${it.receipt}", it.source, it.arrivedAt,
+                    it.text, null, message = true, read = it.read)) }
+        }.sortedByDescending { it.at }
+        listOf("Today", "Earlier", "Time unavailable").forEach { day ->
+            val notices = cards.filter { centreNoticeDay(it.at, today, zone) == day }
+            if (notices.isNotEmpty()) {
+                Text(day, style = MaterialTheme.typography.titleLarge)
+                // Each card bears its actual source; stable keys prevent wrong expansion on updates.
+                // Group sources within each time section, keeping each source newest-first.
+                notices.groupBy { it.source }.values.flatten().forEach { item ->
+                    key(item.id) {
+                        CentreNoticeCard(item, zone, actionLabel = if (item.message && !BuildConfig.NOVAOS_TEST_EDITION)
+                            "Open What’s Up" else null, onAction = { openBuiltIn(LauncherBuiltIn.WHATS_UP) })
                     }
                 }
             }
         }
-        val protection: @Composable () -> Unit = {
+        if (androidVisible) CentreSection("Android notifications", Icons.Default.Notifications) {
+            when {
+                !active -> Text("Notifications are paused while Nova Home is out of focus.")
+                BuildConfig.NOVAOS_TEST_EDITION -> Text("Android notification access is available in Production.")
+                current == null -> Text("Checking notifications…")
+                !current.access || !GuardianNotificationListener.hasAccess(context) -> ControlActionCard(
+                    "Allow notification access", Icons.Default.AppSettingsAlt, active,
+                    subtitle = "Manage access in Android", onClick = {
+                        host.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    })
+                !current.connected -> Text("Waiting for Android notification access.")
+                current.android.isEmpty() -> Text("You’re all caught up.")
+                cards.none { !it.message } -> Text("No matching notifications.")
+                else -> Text("Open the Android shade to manage these notifications.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (messagesVisible) {
             CentreSection("What’s Up", Icons.Default.Sms) {
-                val previews = current?.previews.orEmpty().filter { matches("What’s Up", it) }
-                if (previews.isEmpty()) Text("No safe previews to show.")
-                previews.forEachIndexed { index, preview ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CentreNoticeText("Safe preview", preview)
-                }
+                if (cards.none { it.message }) Text("No safe previews to show.")
                 if (!BuildConfig.NOVAOS_TEST_EDITION) {
                     ControlActionCard("Open What’s Up", Icons.Default.Sms, active) { openBuiltIn(LauncherBuiltIn.WHATS_UP) }
                 }
             }
-            CentreSection("Dismissed safe previews", Icons.Default.Sms) {
-                val history = current?.history.orEmpty().filter {
-                    it.receipt !in removed && matches("What’s Up", it.text)
-                }
-                if (history.isEmpty()) Text("No available dismissed previews.")
-                history.forEachIndexed { index, preview ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CentreNoticeText("What’s Up history", preview.text)
+            Text("Dismissed safe previews", style = MaterialTheme.typography.titleLarge)
+            val history = if (currentConnected) current?.history.orEmpty().filter {
+                it.receipt !in removed && matches("What’s Up", it.source, it.text)
+            } else emptyList()
+            if (history.isEmpty()) Text("No available dismissed previews.", style = MaterialTheme.typography.bodySmall)
+            history.forEach { preview ->
+                key(preview.receipt) {
+                    CentreNoticeCard(CentreCardModel("history:${preview.receipt}", preview.source, preview.arrivedAt,
+                        "What’s Up history", preview.text, message = true, read = preview.read), zone)
                     TextButton(
                         onClick = {
-                            if (active && host.foregroundAllowed() && intelligencePrivateAllowed(context)) {
+                            if (active && host.foregroundAllowed() && intelligencePrivateAllowed(context) &&
+                                GuardianNotificationListener.hasAccess(context)) {
                                 GuardianSafeNotifications.forgetCentrePreview(context, preview.receipt)
                                 removed = removed + preview.receipt
                             }
@@ -285,27 +405,38 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
                     ) { Text("Remove from history") }
                 }
             }
-            CentreSection("Guardian protection", Icons.Default.Security) {
-                current?.guardian?.let { ControlNoticeCards(it) } ?: Text("Guardian summary is unavailable.")
-                if (!BuildConfig.NOVAOS_TEST_EDITION) {
-                    ControlActionCard("Safe Notifications history", Icons.Default.Security, active) {
-                        openBuiltIn(LauncherBuiltIn.SAFE_NOTIFICATIONS)
-                    }
+            val readReceipts = history.filter { it.read }.mapTo(mutableSetOf()) { it.receipt }
+            Surface(onClick = { clearing = readReceipts },
+                enabled = active && currentConnected && readReceipts.isNotEmpty() && clearing == null,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("notification-centre-clear-read"),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DeleteSweep, null, Modifier.size(20.dp))
+                    Text("Clear read", Modifier.padding(start = 8.dp))
                 }
             }
+            Text("Clears visible dismissed previews read in What’s Up, not messages or active Android notifications.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        when {
-            active && filter == CentreFilter.MESSAGES -> protection()
-            active && filter == CentreFilter.ANDROID -> android()
-            host.wide -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { android() }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { protection() }
-            }
-            else -> {
-                android()
-                protection()
+        if (filter == CentreFilter.PRIORITY && cards.isEmpty() && currentConnected) {
+            Text("No high-priority Android notifications available.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (guardianVisible) CentreSection(
+            if (filter == CentreFilter.PRIORITY) "Priority protection" else "Guardian protection", Icons.Default.Security) {
+            val summary = current?.guardian
+            if (summary == null) Text("Guardian summary is unavailable.")
+            else if (filter == CentreFilter.PRIORITY) {
+                Text("${summary.importantToday} important alerts today")
+                Text("${summary.held} held for protected review", style = MaterialTheme.typography.bodySmall)
+                Text("Priority includes high-importance Android notifications and Guardian protection activity. Protected message content is not displayed.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else ControlNoticeCards(summary)
+            if (!BuildConfig.NOVAOS_TEST_EDITION) {
+                ControlActionCard("Safe Notifications history", Icons.Default.Security, active) {
+                    openBuiltIn(LauncherBuiltIn.SAFE_NOTIFICATIONS)
+                }
             }
         }
     }
 }
-

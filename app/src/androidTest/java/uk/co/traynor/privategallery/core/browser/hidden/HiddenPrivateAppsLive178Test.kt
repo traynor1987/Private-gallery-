@@ -248,7 +248,7 @@ class HiddenPrivateAppsLive178Test {
         val other = HiddenPrivateAppStore(root, session, session.authority(), !torMode)
         val primary = PrimaryPrivateAppStore(File(root, "primary-fixture"), primaryKey, { true }, { it() })
         val otherSentinel = app("Other Hidden owner sentinel", "https://example.test/other")
-        val primarySentinel = app("Primary owner sentinel", "https://example.test/primary")
+        val primarySentinel = app("Nova Space owner sentinel", "https://example.test/primary")
         other.update { it.upsert(otherSentinel) }
         primary.update { it.upsert(primarySentinel) }
         val ownerLabel = if (torMode) "Hidden Space · Tor" else "Hidden Space · VPN"

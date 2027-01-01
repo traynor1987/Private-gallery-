@@ -17,7 +17,7 @@ internal enum class LauncherBuiltIn(
     STORE(LauncherUtility.STORE.route, LauncherUtility.STORE.label, LauncherUtility.STORE),
     SAFE_NOTIFICATIONS("safe-notifications", "Safe Notifications"),
     WHATS_UP("whats-up", "What’s Up"),
-    PRIMARY_GALLERY("vault", "Primary Gallery"),
+    PRIMARY_GALLERY("vault", "Nova Gallery"),
     NOTES(NovaCoreApp.NOTES),
     TASKS(NovaCoreApp.TASKS),
     CALENDAR(NovaCoreApp.CALENDAR),

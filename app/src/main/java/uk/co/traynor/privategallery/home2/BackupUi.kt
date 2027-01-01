@@ -236,7 +236,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
           Checkbox(includeNovaMemory,{ includeNovaMemory=it },enabled=!busy,modifier=Modifier.testTag("backup-include-nova-memory"))
           Text("Include saved Nova message analyses and dedup history")
          }
-         Text("Optional encrypted Primary memory. Includes eligible saved summaries, tags and receipt history, not raw messages, credentials or live consent. Requires NovaOS 2.6.5 or compatible newer reader. Automatic backups exclude this section.")
+         Text("Optional encrypted Nova Space memory. Includes eligible saved summaries, tags and receipt history, not raw messages, credentials or live consent. Requires NovaOS 2.6.5 or compatible newer reader. Automatic backups exclude this section.")
          Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(includeNovaConversation,{ includeNovaConversation=it },enabled=!busy,modifier=Modifier.testTag("backup-include-nova-conversation"))
           Text("Include remembered Nova launcher chat")

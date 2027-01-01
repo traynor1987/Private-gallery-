@@ -103,7 +103,7 @@ internal fun PrivateWorkspaceDashboard(
         WorkspaceDestination("evidence", "Evidence Locker", "Review protected records", Icons.Default.Security),
         WorkspaceDestination("trash", "Recently Deleted", "Review and restore items", Icons.Default.DeleteOutline),
     ) + if (hidden) listOf(
-        WorkspaceDestination("workspace-primary-gallery", "Primary Gallery",
+        WorkspaceDestination("workspace-primary-gallery", "Nova Gallery",
             "Authenticate to copy or move media into Hidden Space", Icons.Default.Lock),
         WorkspaceDestination(
             if (favourite?.visible == true && favourite.photoId != null) HiddenFavouritePhotoAction.OPEN.route
@@ -134,7 +134,7 @@ internal fun PrivateWorkspaceDashboard(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
             .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (hidden) "Hidden Space" else "Primary Space",
+                Text(if (hidden) "Hidden Space" else "Nova Space",
                     Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                 if (hidden && favourite?.visible == true) {
                     val destination = if (favourite.photoId == null) HiddenFavouritePhotoAction.CHOOSE
@@ -178,7 +178,7 @@ internal fun PrivateWorkspaceDashboard(
                     Icons.Default.Settings, enabled = active, onClick = { launch("native-settings") })
                 if (hidden && onReturnToPrimary != null) {
                     NovaCompactDivider()
-                    NovaCompactRow("Return to Primary", "Leave Hidden Space and return to Primary.",
+                    NovaCompactRow("Return to Nova Space", "Leave Hidden Space and return to Nova Space.",
                         Icons.Default.SwapHoriz, enabled = active, onClick = {
                             if (space.current()) onReturnToPrimary()
                         })

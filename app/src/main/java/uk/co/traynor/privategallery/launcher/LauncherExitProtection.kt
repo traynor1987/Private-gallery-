@@ -151,7 +151,7 @@ internal class LauncherExitProtection(
         if (remaining > 0) {
             status = cooldownMessage(remaining)
         } else if (!keys.isConfigured) {
-            status = "Set up your Primary NovaOS PIN before using protected launcher switching."
+            status = "Set up your Nova Space PIN before using protected launcher switching."
         } else {
             pendingAction = action
             challenge = LauncherExitChallenge(active)
@@ -199,10 +199,10 @@ internal class LauncherExitProtection(
             verifying = false
             when {
                 verified.isSuccess -> challenge = current.verifyPin(true)
-                verified.exceptionOrNull() is InvalidPinException -> fail(current, "The Primary PIN did not match.")
+                verified.exceptionOrNull() is InvalidPinException -> fail(current, "The Nova Space PIN did not match.")
                 else -> {
                     challenge = null
-                    status = "The Primary PIN could not be verified."
+                    status = "The Nova Space PIN could not be verified."
                 }
             }
         }.also { job -> job.invokeOnCompletion { pin.fill('\u0000') } }

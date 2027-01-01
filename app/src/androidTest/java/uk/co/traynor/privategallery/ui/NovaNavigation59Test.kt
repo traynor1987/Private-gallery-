@@ -40,7 +40,7 @@ class NovaNavigation59Test {
   val app=fixture();var pageBacks=0;var forwards=0;var refreshes=0
   compose.setContent {PrivateGalleryTheme {Column(Modifier.fillMaxSize()) {
    Box(Modifier.weight(1f).fillMaxWidth().testTag("retained-page"))
-   PrivateAppControls(app,"https://example.test/","Primary Space",false,false,false,false,
+   PrivateAppControls(app,"https://example.test/","Nova Space",false,false,false,false,
     {pageBacks++},{forwards++},{refreshes++},{},{},{},{},immersive=true)
   }}}
   compose.onNodeWithTag("web-app-menu").performClick()
@@ -54,7 +54,7 @@ class NovaNavigation59Test {
  }
  @Test fun capturedSheetCallbackCannotReviveAfterBackgroundAndAnotherOpen() {
   val app=fixture();var homes=0
-  compose.setContent {PrivateGalleryTheme {PrivateAppControls(app,"https://example.test/","Primary Space",true,true,true,false,
+  compose.setContent {PrivateGalleryTheme {PrivateAppControls(app,"https://example.test/","Nova Space",true,true,true,false,
    {},{},{},{},{},{},{},onExitGallery={homes++},immersive=true)}}
   compose.onNodeWithTag("web-app-menu").performClick()
   val oldHome=checkNotNull(compose.onNodeWithText("Nova Home").performScrollTo().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -76,7 +76,7 @@ class NovaNavigation59Test {
    val rendered=selected
    Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f).fillMaxWidth().testTag("same-tab-host"))
-    PrivateAppControls(rendered,rendered.startUrl(),"Primary Space",true,true,true,false,
+    PrivateAppControls(rendered,rendered.startUrl(),"Nova Space",true,true,true,false,
      {},{},{},{},{},{},{},onExitGallery={dispatched+=rendered.id()},immersive=true,
      current={selected.id()==rendered.id()})
    }
@@ -101,7 +101,7 @@ class NovaNavigation59Test {
  }
  @Test fun capturedMenuActionRechecksAvailabilityBeforeDispatch() {
   val app=fixture();var enabled by mutableStateOf(true);var refreshes=0
-  compose.setContent {PrivateGalleryTheme {PrivateAppControls(app,app.startUrl(),"Primary Space",enabled,true,true,false,
+  compose.setContent {PrivateGalleryTheme {PrivateAppControls(app,app.startUrl(),"Nova Space",enabled,true,true,false,
    {},{},{refreshes++},{},{},{},{},immersive=true)}}
   compose.onNodeWithTag("web-app-menu").performClick()
   val refresh=checkNotNull(compose.onNodeWithText("Refresh").performScrollTo().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
@@ -115,7 +115,7 @@ class NovaNavigation59Test {
   compose.setContent {val density=LocalDensity.current
    CompositionLocalProvider(LocalDensity provides Density(density.density,1.6f)) {PrivateGalleryTheme {
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
-     Box(Modifier.width(360.dp)) {PrivateAppControls(app,"https://example.test/","Primary Space",true,true,true,false,
+     Box(Modifier.width(360.dp)) {PrivateAppControls(app,"https://example.test/","Nova Space",true,true,true,false,
       {},{},{},{},{},{},{},onExitGallery={homes++},immersive=true,current={live})}
     }
    }}

@@ -25,7 +25,7 @@ class SettingsPolish1761Test {
   compose.onNodeWithText("Gallery & Vault").performClick()
   compose.onNodeWithText("Storage").assertDoesNotExist()
   compose.onNodeWithContentDescription("Back to Settings").performClick()
-  compose.onNodeWithText("Updates & About").performClick()
+  compose.onNodeWithText("Updates & About").performScrollTo().performClick()
   compose.onNodeWithText("0.0.1 · Build 4").assertExists()
   compose.onNodeWithText("NovaOS 0.0.1").performScrollTo().assertIsDisplayed()
   compose.onNodeWithText("Basic gallery functionality. More features coming soon.").assertExists()
@@ -41,7 +41,7 @@ class SettingsPolish1761Test {
   compose.onNodeWithText("Confirm owner identity").assertIsDisplayed();compose.onNodeWithText("Confirm").performClick()
   compose.onNodeWithContentDescription("Back to Security").performClick();compose.onNodeWithContentDescription("Back to Settings").performClick()
   compose.onNodeWithText("${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}").assertExists()
-  compose.onNodeWithText("Updates & About").performClick();compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performScrollTo().assertIsDisplayed()
+  compose.onNodeWithText("Updates & About").performScrollTo().performClick();compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performScrollTo().assertIsDisplayed()
  }
  /** Constrained-layout checks are not hardware Fold acceptance. */
  private fun systemInfoHub(width:Int) {
@@ -53,7 +53,6 @@ class SettingsPolish1761Test {
     }
    }
   }
-  compose.onNodeWithText("Updates & About").performScrollTo().performClick()
   val viewport=compose.onNodeWithTag("about-width-fixture-$width")
   val actualDp=viewport.fetchSemanticsNode().boundsInRoot.width / compose.activity.resources.displayMetrics.density
   assertTrue("Synthetic viewport must really fit the requested width", kotlin.math.abs(actualDp-width) <= 2f)
@@ -63,6 +62,17 @@ class SettingsPolish1761Test {
    val bitmap=viewport.captureToImage().asAndroidBitmap()
    java.io.File(folder,"about-$width-$kind.png").outputStream().use {check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}
   }
+  compose.onNodeWithTag("nova-premium-settings-hub").assertExists()
+  compose.onNodeWithText("Nova Companion").assertExists()
+  compose.onNodeWithText("Privacy & Security").assertExists()
+  compose.onNodeWithText("Home & Display").assertExists()
+  compose.onNodeWithText("Notifications").assertExists()
+  capture("settings")
+  compose.onNodeWithTag("space-settings-search").performTextInput("wireguard")
+  compose.onNodeWithText("VPN").assertExists()
+  compose.onNodeWithText("Nova Companion").assertDoesNotExist()
+  compose.onNodeWithContentDescription("Clear search").performClick()
+  compose.onNodeWithText("Updates & About").performScrollTo().performClick()
   capture("hub")
   val installed=compose.onNodeWithTag("settings-installed-version").performScrollTo().assertIsDisplayed().assertHasClickAction()
   val version=compose.onNodeWithTag("settings-about-version").performScrollTo().assertIsDisplayed().assertHasClickAction()

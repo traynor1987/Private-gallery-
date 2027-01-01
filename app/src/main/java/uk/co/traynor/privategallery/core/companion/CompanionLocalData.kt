@@ -21,7 +21,7 @@ internal class CompanionCapturedMessage(val receipt: String, val source: String,
 internal class CompanionLocalData(private val context: Context, private val active: () -> Boolean) {
     enum class Access(val label: String) {
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
-        REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
+        REMINDERS("Nova Space reminders"), TASKS("Nova Space tasks"), CALENDAR("Nova Space calendar"), NOTES("Nova Space notes"),
         HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
         LATEST_MESSAGE("Read permitted captured messages (AI sharing permission is separate)"),
     }
@@ -194,8 +194,8 @@ internal class CompanionLocalData(private val context: Context, private val acti
                 "Guardian summary access is off. You can grant it in Companion options."
             else CompanionLocalQuery.guardian(guardianRecent())
             else -> if (primaryScopes(intent).any(::enabled))
-                "Unlock Primary to review permitted local records. Nothing has been read or sent to a provider yet."
-            else "The requested Primary data access is off. You can grant individual access in Companion options. No cloud request was sent."
+                "Unlock Nova Space to review permitted local records. Nothing has been read or sent to a provider yet."
+            else "The requested Nova Space data access is off. You can grant individual access in Companion options. No cloud request was sent."
         }.also { check(active()) }
     }
 }

@@ -198,7 +198,7 @@ class Home2MainAuthorityTest {
      assertTrue(current());activity.openNovaWallpaper(original!!.id,current=current)
     }
     compose.waitUntil(15_000){compose.onAllNodesWithTag("wallpaper-zoom").fetchSemanticsNodes().isNotEmpty()}
-    compose.onNodeWithText("Apply to Primary Space").performScrollTo().assertIsDisplayed().performClick()
+    compose.onNodeWithText("Apply to Nova Space").performScrollTo().assertIsDisplayed().performClick()
     compose.waitUntil(10_000){compose.onAllNodesWithTag("wallpaper-editor").fetchSemanticsNodes().isEmpty()}
     scenario.onActivity{activity->
      val retained=state(activity)

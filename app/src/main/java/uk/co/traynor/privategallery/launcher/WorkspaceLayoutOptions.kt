@@ -56,7 +56,7 @@ internal fun WorkspaceLayoutOptions(openWorkspace: () -> Unit, reloadLauncher: (
             "Android apps, smart folders, App Library, personal wallpaper and widgets remain local. Edit shared entries in Nova Launcher.")
     NovaCompactDivider()
     if (status.pending != null) {
-        NovaCompactRow("Continue in authenticated Primary NovaOS", modifier = Modifier.testTag("workspace-layout-continue"), onClick = openWorkspace)
+        NovaCompactRow("Continue in authenticated Nova Space", modifier = Modifier.testTag("workspace-layout-continue"), onClick = openWorkspace)
         NovaCompactRow("Cancel pending change", onClick = { finish(store.cancelPending()) })
     } else {
         NovaCompactRow(if (status.mode == WorkspaceLayoutMode.SEPARATE) "Mirror Layouts" else "Separate Layouts",
@@ -69,7 +69,7 @@ internal fun WorkspaceLayoutOptions(openWorkspace: () -> Unit, reloadLauncher: (
         GuardianAlertDialog(
             onDismissRequest = { restoring = false },
             title = { Text("Restore earlier launcher layout?") },
-            text = { Text("Restore the saved cover and unfolded launcher layouts. Primary NovaOS keeps its current layout.") },
+            text = { Text("Restore the saved cover and unfolded launcher layouts. Nova Space keeps its current layout.") },
             confirmButton = {
                 TextButton(onClick = { restoring = false; finish(store.restorePrevious()) }) { Text("Restore") }
             },
@@ -98,7 +98,7 @@ internal fun WorkspaceLayoutOptions(openWorkspace: () -> Unit, reloadLauncher: (
                         if (mirroring) finish(store.restorePrevious())
                         else finish(store.requestPrimary(), unlockPrimary = true)
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (mirroring) "Restore Previous Separate Layouts" else "Use Primary NovaOS Layout")
+                        Text(if (mirroring) "Restore Previous Separate Layouts" else "Use Nova Space Layout")
                     }
                     TextButton(onClick = { choosing = false }) { Text("Cancel") }
                 }

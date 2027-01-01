@@ -40,7 +40,7 @@ private val novaGuides = listOf(
         "Open Privacy Dashboard. Review the NovaOS app grants and Guardian status. Android privacy settings shows the available recent sensor activity.",
         NovaSystemId.PRIVACY),
     NovaGuide("Open Health Connect",
-        "Open Nova Health & Mind, select Open Health Connect and unlock Primary. In Data & sources, choose a measurement and approve its read permission if prompted.",
+        "Open Nova Health & Mind, select Open Health Connect and unlock Nova Space. In Data & sources, choose a measurement and approve its read permission if prompted.",
         NovaSystemId.HEALTH),
     NovaGuide("Try Christmas Edition",
         "Open Themes Studio. Choose a Christmas palette and an optional snowfall level, preview cover or inner, then select Apply theme. Choose Off to return to the previous wallpaper.",

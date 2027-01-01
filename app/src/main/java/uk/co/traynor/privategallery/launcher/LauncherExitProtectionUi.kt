@@ -70,7 +70,7 @@ private fun LauncherExitConfiguration(protection: LauncherExitProtection) {
         title = { Text("Launcher exit protection") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Protected launcher changes require your Primary PIN, spoken phrase and a five-second hold.")
+                Text("Protected launcher changes require your Nova Space PIN, spoken phrase and a five-second hold.")
                 LauncherSettingsOption("Exit protection", LauncherExitMode.entries, value.mode, { value = value.copy(mode = it) })
                 Text("Android system Settings and device administration can change Home independently. Emergency calling and Android recovery remain available.")
                 OutlinedTextField(
@@ -103,10 +103,10 @@ private fun LauncherExitConfirmation(protection: LauncherExitProtection, challen
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (challenge.step) {
                     LauncherExitStep.PIN -> {
-                        Text("Step 1 of 3. Enter your Primary NovaOS PIN.")
+                        Text("Step 1 of 3. Enter your Nova Space PIN.")
                         OutlinedTextField(
                             input, { input = it.filter { digit -> digit in '0'..'9' } },
-                            label = { Text("Primary PIN") }, singleLine = true, enabled = !protection.verifying,
+                            label = { Text("Nova Space PIN") }, singleLine = true, enabled = !protection.verifying,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             modifier = Modifier.fillMaxWidth().testTag("launcher-exit-pin"),

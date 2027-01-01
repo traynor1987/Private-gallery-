@@ -297,7 +297,7 @@ class WallpaperUiTest {
   compose.setContent{if(attached)CompositionLocalProvider(LocalContext provides f.context,
    androidx.compose.ui.platform.LocalConfiguration provides android.content.res.Configuration().apply{screenWidthDp=if(unfolded)760 else 380;screenHeightDp=840}) {
    DisposableEffect(Unit){onDispose{bitmap.recycle()}}
-   MaterialTheme{WallpaperScreen(draft,bitmap,"Primary Space",f.context.filesDir,false,null,{draft=it},{}, {}, {}, {}, {},false)}
+   MaterialTheme{WallpaperScreen(draft,bitmap,"Nova Space",f.context.filesDir,false,null,{draft=it},{}, {}, {}, {}, {},false)}
   }}
   val folded=compose.onNodeWithTag("wallpaper-preview").getUnclippedBoundsInRoot()
   assertEquals(380f/840,(folded.right-folded.left).value/(folded.bottom-folded.top).value,.03f)

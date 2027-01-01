@@ -90,8 +90,8 @@ private fun MindWeeklyReview(data: MindData) {
   Text(if (data.error?.startsWith("Unable to read") == true) "Mood check-in days unavailable."
    else "Mood check-in days · $moodDays of 7")
  }
- NovaSystemSection("Primary Mind data") {
-  if (removed) Text("Mood and journal entries deleted from Primary Space.")
+ NovaSystemSection("Nova Space Mind data") {
+  if (removed) Text("Mood and journal entries deleted from Nova Space.")
   OutlinedButton(
    enabled = entries.isNotEmpty(),
    onClick = { confirming = true },
@@ -99,8 +99,8 @@ private fun MindWeeklyReview(data: MindData) {
  }
  if (confirming) PanicHomeAlertDialog(
   onDismissRequest = { confirming = false },
-  title = { Text("Delete Primary mood and journal entries?") },
-  text = { Text("This permanently deletes the entries from Primary Space. Earlier archives may contain copies.") },
+  title = { Text("Delete Nova Space mood and journal entries?") },
+  text = { Text("This permanently deletes the entries from Nova Space. Earlier archives may contain copies.") },
   confirmButton = {
    TextButton(onClick = {
     removed = data.deletePrimaryEntries()

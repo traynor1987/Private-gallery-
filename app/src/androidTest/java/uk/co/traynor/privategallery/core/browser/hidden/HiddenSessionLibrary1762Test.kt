@@ -51,8 +51,8 @@ class HiddenSessionLibrary1762Test {
    val hidden = HiddenBrowserLibrary(java.io.File(root, "hidden"), session, session.authority(), true)
    val primaryUrl = "https://primary-fixture.test/"
    val hiddenUrl = "https://hidden-fixture.test/"
-   primaryBookmarks.add("Primary fixture", primaryUrl)
-   primaryHistory.add("Primary fixture", primaryUrl)
+   primaryBookmarks.add("Nova Space fixture", primaryUrl)
+   primaryHistory.add("Nova Space fixture", primaryUrl)
    assertTrue(hidden.bookmarks().isEmpty())
    assertTrue(hidden.history().isEmpty())
    hidden.bookmark(hiddenUrl)

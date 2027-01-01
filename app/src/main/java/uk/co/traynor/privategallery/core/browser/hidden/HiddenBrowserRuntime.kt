@@ -294,7 +294,7 @@ internal class HiddenBrowserRuntime(
         if(closed.get())return
         close()
         status="Connection failed"
-        detail="WireGuard configuration could not be loaded. Unlock Primary and check the existing VPN profile, then retry."
+        detail="WireGuard configuration could not be loaded. Unlock Nova Space and check the existing VPN profile, then retry."
     }
     private fun disconnect(state:String,reason:String) {
         policy.disconnect();connected=false;downloading=false;showingPage=false;status=state;detail=reason

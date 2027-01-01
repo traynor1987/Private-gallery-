@@ -100,7 +100,7 @@ internal fun NovaHealthMind(host: NovaSystemHost) {
         }
     }
     NovaSystemSection("Private workspace") {
-        Text("Track daily measurements, habits and mood. Your entries are encrypted in Primary Space.")
+        Text("Track daily measurements, habits and mood. Your entries are encrypted in Nova Space.")
         Button(onClick = { openHealth(openSources = false) }) { Text("Open Health & Mind") }
         TextButton(onClick = { openHealth(openSources = true) }) { Text("Open Health Connect") }
         if (failed) Text("Unlock your phone and try again when NovaOS can open the private workspace.")
@@ -113,7 +113,7 @@ private enum class HealthTab(val label: String) {
 
 private enum class HealthConfirmation(val title: String, val message: String, val button: String) {
     ERASE_HEALTH("Delete the health log?", "Delete all manual measurements, habits and personal goals from this device. Your journal and calendar are separate.", "Delete health log"),
-    ERASE_MIND("Delete mood and journal entries?", "Delete all existing Primary Space mood and journal entries. The health log and existing exports are separate.", "Delete entries"),
+    ERASE_MIND("Delete mood and journal entries?", "Delete all existing Nova Space mood and journal entries. The health log and existing exports are separate.", "Delete entries"),
     EXPORT("Export a readable data copy?", "The selected file will contain your manual health log, mood and journal entries as readable JSON. Choose where it can be stored. A cloud destination may sync this copy.", "Choose destination"),
 }
 
@@ -380,7 +380,7 @@ internal fun HealthMindScreen(
                 TextButton(onClick = onBack) { Text("Back") }
                 Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                     Text("Health & Mind", style = MaterialTheme.typography.headlineSmall)
-                    Text("Encrypted · Primary Space", style = MaterialTheme.typography.labelMedium)
+                    Text("Encrypted · Nova Space", style = MaterialTheme.typography.labelMedium)
                 }
             }
             NovaSystemOverview("Your health overview", "Daily measures, routines and reflection",
@@ -504,9 +504,9 @@ internal fun HealthMindScreen(
                         }
                         NovaSystemSection("Your data") {
                             Text("Use these records for personal tracking. Consult a qualified professional for medical decisions.")
-                            Text("Your manual measurements, goals and habits are encrypted in Primary Space. Read-only Health Connect results are temporary and are never stored, exported or restored.")
+                            Text("Your manual measurements, goals and habits are encrypted in Nova Space. Read-only Health Connect results are temporary and are never stored, exported or restored.")
                             OutlinedButton(onClick = { confirmation = HealthConfirmation.EXPORT }, enabled = !busy && log != null && mind != null) { Text("Export a readable JSON copy") }
-                            Text("Include your manual Health log when creating an encrypted Nova Backup archive. This option applies to one backup and starts off. Scheduled backups omit the Health log. On authorized Primary restoration, included manual records reopen here; Health Connect access must be reviewed on the device separately.")
+                            Text("Include your manual Health log when creating an encrypted Nova Backup archive. This option applies to one backup and starts off. Scheduled backups omit the Health log. On authorized Nova Space restoration, included manual records reopen here; Health Connect access must be reviewed on the device separately.")
                             Text("Choose readable JSON to use your data outside NovaOS.")
                             TextButton(onClick = { confirmation = HealthConfirmation.ERASE_HEALTH }, enabled = !busy) { Text("Delete health log") }
                             TextButton(onClick = { confirmation = HealthConfirmation.ERASE_MIND }, enabled = !busy && mind != null) { Text("Delete mood and journal") }
@@ -551,7 +551,7 @@ internal fun HealthMindScreen(
                 }
                 HealthConfirmation.ERASE_MIND -> act("The entries could not be deleted.") {
                     check(authorized() && mind?.deletePrimaryEntries() == true)
-                    error = "Primary mood and journal entries deleted."
+                    error = "Nova Space mood and journal entries deleted."
                 }
                 HealthConfirmation.EXPORT -> if (authorized()) exportFile.launch("nova-health-and-mind.json")
             }

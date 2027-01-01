@@ -95,7 +95,7 @@ class PreviewData(private val context:Context,private val apps:uk.co.traynor.pri
  }
  fun retrySave(){pending?.let{save(it)}}
  val profile get()=if(state.current=="hidden")state.hidden else state.primary
- val profileLabel get()=if(owner=="hidden")"Hidden Space" else "Primary Space"
+ val profileLabel get()=if(owner=="hidden")"Hidden Space" else "Nova Space"
  fun layoutExport():JSONObject {
   val o=profileJson(profile);o.remove("installed");o.put("installedIds",JSONArray(profile.installed.map{it.id}))
   val w=o.getJSONObject("wallpaper");w.remove("imageRevision");w.put("image",profile.wallpaper.image?:"")

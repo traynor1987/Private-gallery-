@@ -182,7 +182,7 @@ internal fun GuardianMessageCopyActions(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                feedback = "Could not save to Evidence Locker. Check your Primary Vault PIN and try again."
+                feedback = "Could not save to Evidence Locker. Check your Nova Vault PIN and try again."
             } finally {
                 if (controller != null) controller.close() else opened?.close()
                 synchronized(evidenceGate) { key?.fill(0) }
@@ -212,9 +212,9 @@ internal fun GuardianMessageCopyActions(
         text = {
             Column {
                 uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
-                Text("Enter your Primary Vault PIN to save this screenshot as encrypted evidence.")
+                Text("Enter your Nova Vault PIN to save this screenshot as encrypted evidence.")
                 OutlinedTextField(pin, { pin = it.filter { digit -> digit in '0'..'9' }.take(32) },
-                    enabled = !sharing, singleLine = true, label = { Text("Primary Vault PIN") },
+                    enabled = !sharing, singleLine = true, label = { Text("Nova Vault PIN") },
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword))

@@ -90,7 +90,7 @@ class NovaContactReview107UiTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithText("Request Android contacts permission").assertExists()
             compose.runOnIdle { f.access.close() }
-            compose.waitUntil(5000) { compose.onAllNodesWithText("Contacts require the authenticated Primary Workspace.").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Contacts require the authenticated Nova Space.").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Request Android contacts permission").assertDoesNotExist()
         }
     }
@@ -99,7 +99,7 @@ class NovaContactReview107UiTest {
         Fixture(true).use { f ->
             val source = Source(true)
             compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
-            compose.onNodeWithText("Contacts require the authenticated Primary Workspace.").assertExists()
+            compose.onNodeWithText("Contacts require the authenticated Nova Space.").assertExists()
             compose.runOnIdle { assertEquals(0, source.reads.get()) }
         }
     }

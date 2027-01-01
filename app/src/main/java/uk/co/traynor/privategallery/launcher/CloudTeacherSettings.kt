@@ -76,7 +76,7 @@ internal fun CloudTeacherSettings(canUse: () -> Boolean = { true }, onOpenHistor
             Text("Last successful cloud analysis: " + if (history == null) "Unavailable" else last?.let(::cloudDate) ?: "None retained",
                 Modifier.testTag("cloud-teacher-last-success"))
             Text("Guardian, Evidence Locker, local learning and Sanctuary work offline.")
-            Text("To review an example, use Ask Cloud Teacher on an approved Guardian conversation, or Teach Guardian in Primary Evidence Locker. Each request opens an editable excerpt and a separate approval.")
+            Text("To review an example, use Ask Cloud Teacher on an approved Guardian conversation, or Teach Guardian in Nova Space Evidence Locker. Each request opens an editable excerpt and a separate approval.")
             TextButton(enabled = !writing && canUse(), onClick = {
                 if (!canUse()) return@TextButton
                 if (onOpenHistory != null) onOpenHistory()

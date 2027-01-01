@@ -88,7 +88,7 @@ private fun CompanionIncomingSanctuaryReview(app: Context, space: SpaceContext, 
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Review Sanctuary cooldown", style = MaterialTheme.typography.titleLarge)
-        Text("Authenticated Primary · Owner choice, not an AI action", style = MaterialTheme.typography.labelMedium)
+        Text("Authenticated Nova Space · Owner choice, not an AI action", style = MaterialTheme.typography.labelMedium)
         val value = review
         if (value == null) {
             Text(notice)

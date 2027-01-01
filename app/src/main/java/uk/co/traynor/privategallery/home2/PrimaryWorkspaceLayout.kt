@@ -59,11 +59,11 @@ internal fun primaryWorkspaceLayout(
         }
         AlertDialog(
             onDismissRequest = ::cancel,
-            title = { Text(if (usePrimary) "Share compatible Primary layout?" else "Copy the shared layout?") },
+            title = { Text(if (usePrimary) "Share compatible Nova Space layout?" else "Copy the shared layout?") },
             text = {
                 Text(if (usePrimary)
-                    "Share the placement of compatible Nova apps and bundled appearance. Primary-only shortcuts, folder names, personal images and widgets stay private."
-                else "Copy compatible layout items for this display into Primary NovaOS. Existing Primary-only items stay here and you can restore the previous Primary layout.")
+                    "Share the placement of compatible Nova apps and bundled appearance. Nova Space-only shortcuts, folder names, personal images and widgets stay private."
+                else "Copy compatible layout items for this display into Nova Space. Existing Nova Space-only items stay here and you can restore the previous Nova Space layout.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -75,7 +75,7 @@ internal fun primaryWorkspaceLayout(
                     failed = !saved
                     status = store.read()
                     if (saved) generation++
-                }) { Text(if (usePrimary) "Use Primary NovaOS Layout" else "Copy Current Layout to Both") }
+                }) { Text(if (usePrimary) "Use Nova Space Layout" else "Copy Current Layout to Both") }
             },
             dismissButton = { TextButton(onClick = ::cancel) { Text("Cancel") } },
         )

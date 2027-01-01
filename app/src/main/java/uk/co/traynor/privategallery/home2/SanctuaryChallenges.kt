@@ -48,7 +48,7 @@ internal fun SanctuaryChallengeSettings(context: Context) {
         rules = value
     }
     Text("Early exit challenges", style = MaterialTheme.typography.titleMedium)
-    Text("Ending a session early requires the Primary Vault PIN, confirmation phrase and a five-second hold. Add optional steps for each mode.")
+    Text("Ending a session early requires the Nova Vault PIN, confirmation phrase and a five-second hold. Add optional steps for each mode.")
     SanctuaryMode.entries.forEach { option ->
         FilterChip(mode == option, { mode = option }, { Text(option.label) })
     }
@@ -63,7 +63,7 @@ internal fun SanctuaryChallengeSettings(context: Context) {
         save(rules.copy(extraPhrase = phrase.trim()))
     }) { Text("Save extra phrase") }
     if (!PinVaultKeyStore(context).isConfigured) {
-        Text("Set up a Primary Vault PIN for normal early exit. Android screen-lock recovery is available on devices with a secure screen lock.")
+        Text("Set up a Nova Vault PIN for normal early exit. Android screen-lock recovery is available on devices with a secure screen lock.")
     }
 }
 
@@ -164,7 +164,7 @@ internal fun SanctuaryChallengeSteps(
     if (rules.pin && !pinVerified) {
         uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
         OutlinedTextField(pin, { pin = it.filter { digit -> digit in '0'..'9' }.take(32); pinError = false },
-            label = { Text("Primary Vault PIN") }, singleLine = true, enabled = !verifying,
+            label = { Text("Nova Vault PIN") }, singleLine = true, enabled = !verifying,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             modifier = Modifier.testTag("sanctuary-end-pin"))
         TextButton(enabled = pin.isNotEmpty() && !verifying, onClick = {
@@ -185,7 +185,7 @@ internal fun SanctuaryChallengeSteps(
         }) { Text("Verify PIN") }
         if (pinError) Text("PIN could not be verified.")
     }
-    if (pinVerified) Text("Primary Vault PIN verified", Modifier.testTag("sanctuary-pin-verified"))
+    if (pinVerified) Text("Nova Vault PIN verified", Modifier.testTag("sanctuary-pin-verified"))
     if (rules.hold && !held) LauncherExitHold(
         holdStart, onStart = { holdStart = SystemClock.elapsedRealtime(); true },
         onEnd = { released ->

@@ -663,6 +663,25 @@ private fun LauncherRuntime(
                 companionUnlocked() && intelligencePrivateAllowed(guardianContext) &&
                 novaSystems?.foregroundAllowed() == true
         }.getOrDefault(false)
+        // One-shot dashboard navigation only; it never authenticates, unlocks or
+        // enables a feature. A request reaching a protected/locked Home is discarded.
+        LaunchedEffect(companionResumed, launcherProtected, sanctuaryStatus, environment, homeGeneration) {
+            if (!companionResumed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+            val allowed = !launcherProtected && sanctuaryStatus == null &&
+                environment == LauncherEnvironment.NORMAL && companionForegroundAllowed() &&
+                runCatching {
+                    LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL &&
+                        !uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.launcherProtectionActive(guardianContext)
+                }.getOrDefault(false)
+            val target = SettingsDashboardShortcut.take()
+            if (allowed && target != null) {
+                launcherSettingsCategory = when (target) {
+                    SettingsDashboardTarget.COMPANION -> LauncherSettingsCategory.GESTURES
+                    SettingsDashboardTarget.NOTIFICATIONS -> LauncherSettingsCategory.LAYOUT
+                }
+                surface = LauncherSurface.SETTINGS
+            }
+        }
         val reminderTasksComponent = LauncherBuiltIn.TASKS.app(guardianContext.packageName).component
         fun reminderWidgetUnprotected() = !launcherProtected && sanctuaryStatus == null && runCatching {
             !uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.launcherProtectionActive(guardianContext)

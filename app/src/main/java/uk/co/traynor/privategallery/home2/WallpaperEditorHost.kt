@@ -127,7 +127,7 @@ private class WallpaperPickerTicket {var delivered=false;var uri:Uri?=null}
    CompositionLocalProvider(LocalContext provides coordinator.space) {
     Surface(Modifier.fillMaxSize()) {
      if(grid)WallpaperVaultGrid(coordinator,items,busy,error,onBack={grid=false},onSelect={select(coordinator,it)})
-     else WallpaperScreen(draft,image?.bitmap,if(owner.owner==EvidenceCatalog.Owner.HIDDEN)"Hidden Space"else "Primary Space",context.filesDir,busy,error,
+     else WallpaperScreen(draft,image?.bitmap,if(owner.owner==EvidenceCatalog.Owner.HIDDEN)"Hidden Space"else "Nova Space",context.filesDir,busy,error,
       onChange={draft=it},onBuiltin={value->image?.close();image=null;draft=Wallpaper(builtin=value)},
       onChooseVault={grid=true;startOperation {
        try{val listed=withContext(Dispatchers.IO){coordinator.images()};ensureActive();if(active===coordinator&&owner.current())coordinator.access.publishIfCurrent{items=listed}}
@@ -148,7 +148,7 @@ private class WallpaperPickerTicket {var delivered=false;var uri:Uri?=null}
 
 @Composable private fun WallpaperVaultGrid(coordinator:WallpaperCoordinator,items:List<VaultItem>,busy:Boolean,error:String?,onBack:()->Unit,onSelect:(String)->Unit) {
  Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("wallpaper-vault-grid")) {
-  PreviewHeader("NovaOS Vault",if(coordinator.access.owner==EvidenceCatalog.Owner.HIDDEN)"Hidden Space"else "Primary Space",onBack)
+  PreviewHeader("NovaOS Vault",if(coordinator.access.owner==EvidenceCatalog.Owner.HIDDEN)"Hidden Space"else "Nova Space",onBack)
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().testTag("wallpaper-vault-loading"))
   error?.let{Text(it,Modifier.padding(24.dp),color=MaterialTheme.colorScheme.error)}
   if(!busy&&items.isEmpty()&&error==null)Text("No images in this Space.",Modifier.padding(24.dp))

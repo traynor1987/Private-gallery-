@@ -241,7 +241,7 @@ class HiddenHostRoutingTest {
             // The header identifies the current space. Only Hidden Gallery exposes source chips.
             val sourceChip = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)
             compose.onNode(hasText("Phone Gallery") and sourceChip).assertDoesNotExist()
-            compose.onNode(hasText("Primary Space") and sourceChip).assertDoesNotExist()
+            compose.onNode(hasText("Nova Space") and sourceChip).assertDoesNotExist()
             compose.runOnIdle { assertFalse(state.hidden.selected); assertTrue(state.primaryGallery) }
             compose.onNodeWithContentDescription("Vault menu").assertDoesNotExist()
             compose.onNodeWithContentDescription("Gallery menu").assertIsDisplayed()
@@ -262,13 +262,13 @@ class HiddenHostRoutingTest {
                 state.homeHiddenAuthentication = state.hidden.session.authentication()
             }
             compose.onNodeWithText("Phone Gallery").assertIsSelected()
-            compose.onNodeWithText("Primary Space").performClick()
+            compose.onNodeWithText("Nova Space").performClick()
             compose.runOnIdle {
                 assertFalse(state.session.isUnlocked);assertNull(state.key)
                 assertTrue(state.hidden.selected);assertTrue(state.hidden.session.isUnlocked)
                 state.key=ByteArray(32){9};state.session.unlock();route.value=Route.GALLERY
             }
-            compose.onNodeWithText("Primary Space").assertIsSelected()
+            compose.onNodeWithText("Nova Space").assertIsSelected()
             compose.onNodeWithContentDescription("Vault menu").assertIsDisplayed()
             compose.onNodeWithText("Phone Gallery").performClick()
             compose.onNodeWithContentDescription("Vault menu").assertDoesNotExist()

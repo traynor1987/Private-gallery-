@@ -94,7 +94,7 @@ internal fun PrivateAppsLibrary(controller:PrivateAppsController,onClose:()->Uni
   BackHandler {when{editing->editing=false;settingsId!=null->settingsId=null;else->dismiss(true)}}
   if(!editing && settingsId==null)Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background) {
    Column(Modifier.fillMaxSize().novaScene().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-    NovaAppHeader("Private Apps",when(controller.owner){PrivateAppStore.Owner.PRIMARY->"Primary Space";PrivateAppStore.Owner.HIDDEN_VPN->"Hidden Space · VPN";else->"Hidden Space · Tor"},
+    NovaAppHeader("Private Apps",when(controller.owner){PrivateAppStore.Owner.PRIMARY->"Nova Space";PrivateAppStore.Owner.HIDDEN_VPN->"Hidden Space · VPN";else->"Hidden Space · Tor"},
      onHome=if(security!=null)({dismiss(true)})else null,onLock=security?.lock,onPanic=security?.panic,
      actions={if(security==null)TextButton(onClick={dismiss(true)}){Text("Close")}})
     NovaCompactCard {
@@ -142,7 +142,7 @@ internal fun PrivateAppsLibrary(controller:PrivateAppsController,onClose:()->Uni
    }
   }
  if(showInformation)GalleryAlertDialog(properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),onDismissRequest={showInformation=false},title={Text("Browser session")},
-  text={Text(if(controller.owner==PrivateAppStore.Owner.PRIMARY)"Primary apps and browser tabs share cookies and website storage. Your existing browser-wide login-retention policy applies. App Close does not delete shared login data."else"Hidden apps share only this separate temporary browser profile. Closing the Hidden browser clears its logins. Tor settings stay unchanged.")},confirmButton={TextButton(onClick={showInformation=false}){Text("Done")}})
+  text={Text(if(controller.owner==PrivateAppStore.Owner.PRIMARY)"Nova Space apps and browser tabs share cookies and website storage. Your existing browser-wide login-retention policy applies. App Close does not delete shared login data."else"Hidden apps share only this separate temporary browser profile. Closing the Hidden browser clears its logins. Tor settings stay unchanged.")},confirmButton={TextButton(onClick={showInformation=false}){Text("Done")}})
  settingsId?.let {id ->PrivateAppSettings(controller,id,{updated->apps=apps.map{if(it.id()==updated.id())updated else it};onUpdated(updated)},
   {message="Browser tools are available from an opened app."},{settingsId=null},onEdit={settingsId=null;editor=apps.firstOrNull{it.id()==id};editing=editor!=null},
   onRemoved={removed->apps=apps.filterNot{it.id()==removed};onRemoved(removed)})}

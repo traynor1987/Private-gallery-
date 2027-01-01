@@ -49,7 +49,7 @@ class PrimaryCopyDialogTest {
                 hiddenDestination=true,onBrowsePrimary={requested=true})
         } }
         compose.onNodeWithText("Device Gallery · Copy to Hidden").assertIsDisplayed()
-        compose.onNodeWithText("Primary Space").performClick()
+        compose.onNodeWithText("Nova Space").performClick()
         compose.runOnIdle {assertTrue(requested)}
         compose.onNodeWithText("Allow Gallery access").assertIsDisplayed()
     }
@@ -84,12 +84,12 @@ class PrimaryCopyDialogTest {
                 }
             }
             compose.onNodeWithContentDescription("Hidden Space menu").performClick()
-            compose.onNodeWithText("Copy from Primary Space").performScrollTo().performClick()
+            compose.onNodeWithText("Copy from Nova Space").performScrollTo().performClick()
             compose.onNodeWithText("Enter passcode").assertIsDisplayed()
             compose.onNodeWithText("copy-photo.png").assertDoesNotExist()
             repeat(6) { compose.onNodeWithText("9").performScrollTo().performClick() }
             compose.onNodeWithText("Continue").performScrollTo().performClick()
-            compose.waitUntil(30_000){compose.onAllNodesWithText("Primary authentication failed.",substring=true).fetchSemanticsNodes().isNotEmpty()}
+            compose.waitUntil(30_000){compose.onAllNodesWithText("Nova Space authentication failed.",substring=true).fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithText("copy-photo.png").assertDoesNotExist()
             "123456".forEach { compose.onNodeWithText(it.toString()).performScrollTo().performClick() }
             compose.onNodeWithText("Continue").performScrollTo().performClick()
@@ -171,7 +171,7 @@ class PrimaryCopyDialogTest {
             compose.onNodeWithText("Move to Hidden (1)").performClick()
             compose.onNodeWithText("Verify and move").performClick()
             compose.waitUntil(30_000){current.value==null&&terminal.isNotEmpty()}
-            assertTrue(terminal.contains("1/1 verified Hidden copies"));assertTrue(terminal.contains("1 moved to Primary Recently Deleted"))
+            assertTrue(terminal.contains("1/1 verified Hidden copies"));assertTrue(terminal.contains("1 moved to Nova Space Recently Deleted"))
             assertTrue(primary.items().isEmpty());assertEquals(original.id,primary.recentlyDeleted().single().id)
             val target=HiddenRepository(context,hidden);val copy=target.items().single();target.verify(copy.id)
             val restored=target.read(copy.id);try{assertArrayEquals(bytes,restored)}finally{restored.fill(0)};assertNotEquals(original.id,copy.id)

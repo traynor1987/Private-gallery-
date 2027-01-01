@@ -548,7 +548,7 @@ internal fun NovaFilesScreen(
                             acceptsPrimaryVaultFile(file.mimeType) &&
                             (file.bytes ?: 0L) <= uk.co.traynor.privategallery.core.backup.PortableArchive.MAX_ITEM) {
                             TextButton(enabled = active, onClick = { closeDetails(); toImport = file }) {
-                                Text("Import into Primary Vault")
+                                Text("Import into Nova Vault")
                             }
                         }
                     }
@@ -604,7 +604,7 @@ internal fun NovaFilesScreen(
     toImport?.let { file ->
         AlertDialog(
             onDismissRequest = { toImport = null },
-            title = { Text("Import into Primary Vault?") },
+            title = { Text("Import into Nova Vault?") },
             text = { Text("Create a verified encrypted copy of " + file.name + ". The original will stay in its folder.") },
             confirmButton = {
                 TextButton(enabled = active && provider != null && onImportPrimaryFile != null, onClick = {

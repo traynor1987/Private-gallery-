@@ -187,7 +187,7 @@ internal fun NovaFirstPartyStore(onBack: () -> Unit, onOpenWorkspace: (() -> Uni
                                 AppIcon(LaunchApp(app.route, app.label, app.symbol), 48.dp)
                                 Column {
                                     Text(app.label, style = MaterialTheme.typography.titleMedium)
-                                    Text("Open in Primary Space", style = MaterialTheme.typography.labelMedium)
+                                    Text("Open in Nova Space", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }

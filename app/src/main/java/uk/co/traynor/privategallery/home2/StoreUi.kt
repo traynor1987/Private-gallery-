@@ -109,7 +109,7 @@ private fun StoreCatalogueScreen(
      Icon(if(isInstalled(entry))Icons.Default.CheckCircle else Icons.Default.AddCircleOutline,if(isInstalled(entry))"Installed"else "View app details",tint=MaterialTheme.colorScheme.primary)
     }}
    }
-   item{Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.secondaryContainer.copy(alpha=.5f)){Text("Installations use the existing encrypted Private Apps catalogue. Websites open in the existing Primary browser container and keep its network and login policies. Catalogue classifications do not promise PWA or login compatibility.",Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall)}}
+   item{Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.secondaryContainer.copy(alpha=.5f)){Text("Installations use the existing encrypted Private Apps catalogue. Websites open in the existing Nova Space browser container and keep its network and login policies. Catalogue classifications do not promise PWA or login compatibility.",Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall)}}
    if(onCustom!=null)item{TextButton(onClick=onCustom,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Add,null);Text("Add your own HTTPS website",Modifier.padding(start=8.dp))}}
   }
  }
@@ -131,7 +131,7 @@ private fun StoreCatalogueScreen(
    HorizontalDivider(Modifier.padding(vertical=18.dp))
    Text("Official website",style=MaterialTheme.typography.labelLarge);Text(entry.url,Modifier.padding(top=6.dp),style=MaterialTheme.typography.bodyMedium)
    Text("Compatibility",Modifier.padding(top=18.dp),style=MaterialTheme.typography.labelLarge);Text(entry.limitations.ifBlank{"Custom destination. Not reviewed by the Nova catalogue. Compatibility is unknown."},Modifier.padding(top=6.dp),style=MaterialTheme.typography.bodySmall)
-   Text("Privacy",Modifier.padding(top=18.dp),style=MaterialTheme.typography.labelLarge);Text("Website storage and sessions follow existing Primary Browser V1 policy. Websites retain their own privacy policies and may restrict embedded authentication. Hidden networking is disabled in this release.",Modifier.padding(top=6.dp),style=MaterialTheme.typography.bodySmall)
+   Text("Privacy",Modifier.padding(top=18.dp),style=MaterialTheme.typography.labelLarge);Text("Website storage and sessions follow existing Nova Space Browser V1 policy. Websites retain their own privacy policies and may restrict embedded authentication.",Modifier.padding(top=6.dp),style=MaterialTheme.typography.bodySmall)
    Text("Destination verification · ${entry.date.ifBlank{"custom / unverified"}}",Modifier.padding(top=18.dp),style=MaterialTheme.typography.labelSmall)
    if(entry.source.isNotEmpty())Text(entry.source,style=MaterialTheme.typography.bodySmall)
   }

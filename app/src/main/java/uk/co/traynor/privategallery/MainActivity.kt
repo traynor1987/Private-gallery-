@@ -703,7 +703,7 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(ticket,unlocked,ticket.returnReceived,previewConcealmentEpoch){resumeExternalPresentation(ticket)}
         }
         if(!ticket.presentationRequested||!externalCurrent(ticket))return
-        uk.co.traynor.privategallery.ui.ExternalEditingDialog(if(ticket.hidden==null)"Primary Space" else "Hidden Space",ticket.file!=null,ticket.result,ticket.saved,ticket.status,ticket.exportDestination!=null,
+        uk.co.traynor.privategallery.ui.ExternalEditingDialog(if(ticket.hidden==null)"Nova Space" else "Hidden Space",ticket.file!=null,ticket.result,ticket.saved,ticket.status,ticket.exportDestination!=null,
             prepare={prepareExternalEdit(ticket){launchExternalEditor(ticket)}},launch={launchExternalEditor(ticket)},export={launchExternalReturn(ticket,ExternalReturnContract.EXPORT,{externalExportPicker.launch("edited-copy.png")}){ticket.status="Could not open export picker. Unlock this vault and retry."}},writeExport={writeExternalExport(ticket)},
             pick={launchExternalReturn(ticket,ExternalReturnContract.PICKER,{externalResultPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}){ticket.status="Could not retain recovery receipt. Unlock this vault and retry."}},preview={previewExternalResult(ticket,it)},save={bytes,replace,done ->saveExternalResult(ticket,bytes,replace,done)},cleanupPublic={cleanupExternalPublic(ticket)},close={clearExternalEdit()},exportGallery={exportExternalGallery(ticket)},fallback=ticket.fallback,working=ticket.working,editors=ticket.editors,chooseEditor={launchExternalEditor(ticket,it)},dismissEditors={ticket.editors=emptyList()},launchSamsung=if(supportsSamsungEditing())({launchSamsungEditor(ticket)})else null,compatibleEditorAvailable=supportsPhotoEditing(),acknowledgeReceipt={runCatching {check(externalCurrent(ticket));externalRecoveryStore(ticket.hidden!=null).acknowledge(ticket.recoveryId);clearExternalEdit()}.onFailure {ticket.status="Recovery receipt retained. Unlock this vault and retry."}})
     }
@@ -2291,9 +2291,9 @@ class MainActivity : FragmentActivity() {
     }
 
     internal fun privateAppConnectionLabel():String = when {
-        browserVpnState==VpnConnectionState.CONNECTED -> "Primary Space · VPN connected"
-        browserRequireVpn -> "Primary Space · VPN required"
-        else -> "Primary Space · VPN not required"
+        browserVpnState==VpnConnectionState.CONNECTED -> "Nova Space · VPN connected"
+        browserRequireVpn -> "Nova Space · VPN required"
+        else -> "Nova Space · VPN not required"
     }
 
     private var privateAppAuthentication by mutableStateOf<uk.co.traynor.privategallery.ui.PrivateAppAuthenticationRequest?>(null)
@@ -2457,7 +2457,7 @@ class MainActivity : FragmentActivity() {
                 Triple("vault", if (hidden) "Hidden Gallery" else "Private Gallery", "Browse encrypted photos and videos"),
                 Triple("photos", "Device Gallery", "Select, copy or move device media"),
             ) + if (hidden) listOf(
-                Triple("workspace-primary-gallery", "Primary Gallery", "Authenticate to transfer from Primary"),
+                Triple("workspace-primary-gallery", "Nova Gallery", "Authenticate to transfer from Nova Space"),
             ) else emptyList()
             sources.forEach { (destination, title, detail) ->
                 WorkspacePremiumAction(title, detail, if (destination == "photos") Icons.Default.PermMedia
@@ -2632,6 +2632,15 @@ class MainActivity : FragmentActivity() {
         if(if(retained.hidden.selected)!retained.hidden.authenticated || !retained.hidden.session.isUnlocked else !session.isUnlocked || sessionKey==null)return
         returnPrivateHome()
         if(homeVisible)novaRecentsRequested++
+    }
+    internal fun openDashboardLauncherSettings(target: uk.co.traynor.privategallery.launcher.SettingsDashboardTarget) {
+        if (BuildConfig.NOVAOS_TEST_EDITION || retained.hidden.selected || !captureNovaPinningAuthority()()) return
+        val shortcut = uk.co.traynor.privategallery.launcher.SettingsDashboardShortcut
+        shortcut.request(target)
+        runCatching {
+            startActivity(Intent(this, uk.co.traynor.privategallery.launcher.NovaLauncherActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }.onFailure { shortcut.clear() }
     }
     internal fun openHomePreferences() {homeCustomisationRequested=true;returnPrivateHome()}
     internal fun returnPrivateHome() {
@@ -2839,7 +2848,7 @@ class MainActivity : FragmentActivity() {
     internal fun novaSpaceLabel():String? = uk.co.traynor.privategallery.core.home.NovaNavigation.ownerLabel(retained.hidden.selected,hideContent)
     internal fun novaApplicationTitle(selected:Route):String = if(hideContent)"NovaOS"else when(selected) {
         Route.GALLERY -> if (modernWorkspaceChrome() == null) "Gallery"
-            else if (retained.hidden.selected && retained.primaryGallery) "Primary Gallery" else "Device Gallery"
+            else if (retained.hidden.selected && retained.primaryGallery) "Nova Gallery" else "Device Gallery"
         Route.FAVOURITE -> "Favourites"
         Route.BROWSER -> "Browser"
         Route.SETTINGS -> "Settings"
@@ -2985,7 +2994,7 @@ class MainActivity : FragmentActivity() {
             },
             onImportPrimaryFile=if(hidden)null else { uri, report ->
                 if(access.current() && !retained.hidden.selected && activityResumed) importSelected(listOf(uri), report, filesEntry = true)
-                else report("Primary Space is locked.")
+                else report("Nova Space is locked.")
             },
             onThemeConnection={data ->
                 if(data!=null&&access.current()) {
@@ -3270,7 +3279,7 @@ class MainActivity : FragmentActivity() {
         browserVpnDisconnectJob?.cancel()
         if(hiddenOwnedVpnNetwork()!=null)return
         if(!browserVpnController.hasSelectedProfile) {
-            check(session.isUnlocked){"Unlock Primary to load the existing encrypted VPN profile first"}
+            check(session.isUnlocked){"Unlock Nova Space to load the existing encrypted VPN profile first"}
             val authentication=session.captureAuthenticationEpoch();val identity=checkNotNull(sessionKey)
             val key=identity.copyOf()
             val profile=try{withContext(Dispatchers.IO){uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnProfileLoader.load(File(filesDir,"vpn-profiles"),key)}}finally{key.fill(0)}
@@ -3606,7 +3615,7 @@ class MainActivity : FragmentActivity() {
 
     private fun finishRecoveryKeySetup(confirmation: CharArray): Result<Unit> = runCatching {
         check(canUseRecoverySetup())
-        val owner = checkNotNull(sessionKey) { "Unlock Primary first" }
+        val owner = checkNotNull(sessionKey) { "Unlock Nova Space first" }
         val epoch = session.captureAuthenticationEpoch()
         recoveryKeys.confirm(confirmation, owner) { commit ->
             synchronized(phoneTransferGate) {
@@ -4050,7 +4059,7 @@ class MainActivity : FragmentActivity() {
         val owner=sessionKey
         val saved=java.util.concurrent.atomic.AtomicReference<String?>(null)
         val current={authority() && documentCurrent()}
-        return uk.co.traynor.privategallery.ui.PrivateAppScreenshotRequest(source,"Primary Space",current,
+        return uk.co.traynor.privategallery.ui.PrivateAppScreenshotRequest(source,"Nova Space",current,
             save={input,done ->
                 if(!current()){input.onConsumed();done(Result.failure(IllegalStateException("Screenshot cancelled")))}
                 else importBrowserSourceResult(input.copy(createDistinctCopy=true)) {result ->
@@ -4318,7 +4327,7 @@ class MainActivity : FragmentActivity() {
                                             runOnUiThread{if(primaryCurrent()&&!cancelled())progress(done,total)}
                                         }
                                     }
-                                    "${result.verified}/${result.total} verified Hidden copies; ${result.moved} Primary originals moved to Recently Deleted; ${result.failed} failed. Remaining originals retained."
+                                    "${result.verified}/${result.total} verified Hidden copies; ${result.moved} Nova Space originals moved to Recently Deleted; ${result.failed} failed. Remaining originals retained."
                                 } finally {primaryHiddenTransferBusy=false}
                             }
                         })
@@ -4333,7 +4342,7 @@ class MainActivity : FragmentActivity() {
                     entry=VaultPhotoEntry(source,hiddenCurrent,{false},{},indexAccess=indexFactory)
                 }
             }
-        }){Text(if(primary)"Review Primary Vault photos" else "Review Hidden Vault photos", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)}
+        }){Text(if(primary)"Review Nova Vault photos" else "Review Hidden Vault photos", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)}
         entry?.let{current->
             DisposableEffect(current){onDispose{current.close()}}
             uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReviewHost(
@@ -4361,7 +4370,7 @@ class MainActivity : FragmentActivity() {
         if(primaryGrant!=null && (sourceCurrent==null || !primaryGrant.unclaimed() ||
             reviewedSizes==null || reviewedSizes.keys!=uris.toSet() ||
             reviewedSizes.values.any{!uk.co.traynor.privategallery.core.photointelligence.ReviewedPhotoInputStream.validSize(it)})){
-            onComplete("Primary destination unavailable. Originals retained.");return
+            onComplete("Nova Space destination unavailable. Originals retained.");return
         }
         if(sourceCurrent!=null && (reviewAuthority?.invoke()!=true || !retained.hidden.selected ||
             !retained.hidden.authenticated || retained.primaryGallery || !move)){
@@ -4375,7 +4384,7 @@ class MainActivity : FragmentActivity() {
         val owner = sessionKey
         val generation=phoneTransferGeneration
         val hiddenSelected = retained.hidden.selected
-        if(!hiddenSelected && owner==null) {onComplete("Unlock Primary first. Originals retained.");return}
+        if(!hiddenSelected && owner==null) {onComplete("Unlock Nova Space first. Originals retained.");return}
         val hidden = retained.hidden.session
         val operation = if (hiddenSelected) runCatching { hidden.beginOperation() }.getOrNull() else null
         if (hiddenSelected && operation == null) { onComplete("Unlock Hidden first. Originals retained."); return }
@@ -4383,7 +4392,7 @@ class MainActivity : FragmentActivity() {
         // while routing the write to the independently authorized Primary key.
         val targetHidden=hiddenSelected&&primaryGrant==null
         val key=if(primaryGrant!=null)runCatching{primaryGrant.claim()}.getOrElse {
-            operation?.close();onComplete("Primary destination unavailable. Originals retained.");return
+            operation?.close();onComplete("Nova Space destination unavailable. Originals retained.");return
         } else if(hiddenSelected)null else checkNotNull(owner).copyOf()
         val current = { (primaryGrant?.current()!=false) && (reviewAuthority?.invoke()!=false) && phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
             route==Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery) && !retained.hidden.visible && retained.hidden.selected == hiddenSelected && (!hiddenSelected || hidden.isCurrent(operation)) }
@@ -4475,7 +4484,7 @@ class MainActivity : FragmentActivity() {
                 withContext(Dispatchers.Main) {
                     done(result.fold({
                         val remaining=it.total-it.verified-it.failed
-                        "${if(it.interrupted) "Transfer interrupted" else if(it.failed > 0 || (move && it.moved < it.verified)) "Transfer partially complete" else "Transfer complete"}: ${it.verified}/${it.total} verified Hidden copies; ${it.moved} Primary originals moved to Recently Deleted; ${it.verified-it.moved} copied with originals retained; ${it.failed} failed; $remaining unprocessed. Failed and unprocessed originals retained."
+                        "${if(it.interrupted) "Transfer interrupted" else if(it.failed > 0 || (move && it.moved < it.verified)) "Transfer partially complete" else "Transfer complete"}: ${it.verified}/${it.total} verified Hidden copies; ${it.moved} Nova Space originals moved to Recently Deleted; ${it.verified-it.moved} copied with originals retained; ${it.failed} failed; $remaining unprocessed. Failed and unprocessed originals retained."
                     }, {"Transfer interrupted. Verified copies retained; remaining originals retained."}))
                 }
             } finally { access.close();primaryHiddenTransferBusy=false }
@@ -4843,7 +4852,7 @@ class MainActivity : FragmentActivity() {
     }
     internal fun loadTrashRetention(done:(Int)->Unit) = primaryTrashOperation({it.retentionDays()}) {it.onSuccess(done)}
     internal fun saveTrashRetention(days:Int,done:(String)->Unit) = primaryTrashOperation({it.retentionDays(days);expirePrimaryTrash(it)}) {
-        done(if(it.isSuccess)"Retention updated for Primary Space." else "Unable to update retention.")
+        done(if(it.isSuccess)"Retention updated for Nova Space." else "Unable to update retention.")
     }
     private fun loadRecentlyDeleted(onLoaded: (List<VaultItem>) -> Unit) = primaryTrashOperation({expirePrimaryTrash(it);it.recentlyDeleted()}) {
         onLoaded(it.getOrDefault(emptyList()))
@@ -4862,7 +4871,7 @@ class MainActivity : FragmentActivity() {
             }.isSuccess)changed++
         }}
         changed
-    }) {result ->items.forEach {invalidatePreview(it.id)};done(result.fold({"$it/${items.distinctBy{it.id}.size} items ${if(permanently)"permanently deleted" else "restored to Primary Space"}."},{"Update failed; retained records were not discarded."}))}
+    }) {result ->items.forEach {invalidatePreview(it.id)};done(result.fold({"$it/${items.distinctBy{it.id}.size} items ${if(permanently)"permanently deleted" else "restored to Nova Space"}."},{"Update failed; retained records were not discarded."}))}
     private fun changeRecentlyDeleted(item:VaultItem,permanently:Boolean,onComplete:(String)->Unit) = changeTrashItems(listOf(item),permanently,onComplete)
 
     private fun unlockWithBiometrics() {
@@ -5173,12 +5182,12 @@ private fun PrivateGalleryApp(
                     metadataActivity?.VaultPhotoIntelligenceEntry(true)
                 if (hiddenState.selected && !LocalWorkspaceNavigation.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     FilterChip(selected = !primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(false) }, label = { Text("Phone Gallery") })
-                    FilterChip(selected = primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(true) }, label = { Text("Primary Space") })
+                    FilterChip(selected = primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(true) }, label = { Text("Nova Space") })
                 }
                 if (hiddenState.selected && primaryGallerySelected) {
                     if (primaryPresentation) {
                         VaultHome(onLock, onImport, onLoadItems, onLoadCollections, onCreateCollection, onAddItemsToCollection, onRemoveItemsFromCollection, onRenameCollection, onDeleteCollection, onLoadCollectionItems, onLoadPreview, cropRevision, biometricEnabled, onEnrollBiometrics, onSetFavouriteCollection, onFavouriteStateChanged = { onLoadFavouriteCollection { favouriteLabel = it?.name } }, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.weight(1f), onGenerateImage = onGenerateImage, onLoadRecentlyDeleted = onLoadRecentlyDeleted, onMoveItemsToRecentlyDeleted = onMoveItemsToRecentlyDeleted, onChangeRecentlyDeleted = onChangeRecentlyDeleted, onRestoreSelectedVaultCopies = onRestoreSelectedVaultCopies, onTransferToHidden = if(hiddenState.selected && hiddenState.session.isUnlocked) onTransferToHidden else null)
-                    } else Text("Unlock Primary Space to browse encrypted media.", Modifier.padding(24.dp))
+                    } else Text("Unlock Nova Space to browse encrypted media.", Modifier.padding(24.dp))
                 } else GalleryHome(deviceMediaAccessAvailable, onRequestDeviceMediaAccess, onDeviceMediaPages, onLoadDeviceAlbums, onLoadDeviceThumbnail,
                     importToSelectedVault,
                     onMove,
@@ -5220,7 +5229,7 @@ private fun PrivateGalleryApp(
                         clearBrowserDataOnLock, onClearBrowserDataOnLockChanged, onClearBrowserData, browserV2Session.contentBlocker,
                     )
                 },
-                onSaveToVault = { source,done -> if(hiddenState.selected) {source.onConsumed();done("Open Hidden Space and use Add media. Browser import to Primary is unavailable while Hidden is selected.")} else onSaveBrowserSource(source,done) },
+                onSaveToVault = { source,done -> if(hiddenState.selected) {source.onConsumed();done("Open Hidden Space and use Add media. Browser import to Nova Space is unavailable while Hidden is selected.")} else onSaveBrowserSource(source,done) },
                 onLoadVaultItems = { done -> if(hiddenState.selected) done(emptyList()) else onLoadItems(done) },
                 onLoadVaultPreview = { item,done -> if(hiddenState.selected) done(Result.failure(IllegalStateException("Hidden content is not exposed in Browser"))) else onLoadPreview(item,done) },
                 onPrepareVaultUpload = { request,done -> if(hiddenState.selected) done(Result.failure(IllegalStateException("Vault upload is unavailable while Hidden is selected"))) else onPrepareBrowserUpload(request,done) },
@@ -5561,7 +5570,7 @@ internal fun GalleryHome(
         onBrowsePrimary?.let { browse ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Device Gallery · Copy to Hidden", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = browse) { Text("Primary Space") }
+                TextButton(onClick = browse) { Text("Nova Space") }
             }
         }
         if (deviceMediaAccessAvailable && albums.isNotEmpty()) {
@@ -6180,14 +6189,6 @@ internal fun SettingsHome(
     ) {
         if (category == null) {
             if (!LocalWorkspaceNavigation.current) GalleryPageTitle(if(hideContent)versionPresentation.header() else "NovaOS", "Settings")
-            OutlinedTextField(settingsQuery, { settingsQuery = it.take(120) },
-                modifier = Modifier.fillMaxWidth().testTag("space-settings-search"),
-                singleLine = true, label = { Text("Search settings") },
-                leadingIcon = { Icon(Icons.Default.Search, null) }, shape = GalleryTokens.HeroShape,
-                trailingIcon = if (settingsQuery.isBlank()) null else ({
-                    IconButton(onClick = { settingsQuery = "" }) { Icon(Icons.Default.Close, "Clear search") }
-                }),
-            )
             fun titleFor(destination: SettingsCategory) =
                 if (destination == SettingsCategory.BROWSER && showHiddenSettings) "Hidden Browser" else destination.title
             fun summaryFor(destination: SettingsCategory): String = when (destination) {
@@ -6200,6 +6201,47 @@ internal fun SettingsHome(
                 SettingsCategory.ABOUT -> versionPresentation.installed()
                 else -> destination.summary
             }
+            if (!hideContent && !showHiddenSettings) {
+                fun destination(item: SettingsCategory, icon: androidx.compose.ui.graphics.vector.ImageVector, terms: String = "") =
+                    uk.co.traynor.privategallery.ui.NovaSettingsDestination(titleFor(item), summaryFor(item), icon,
+                        "space-settings-${item.name.lowercase()}", terms, open = { category = item })
+                val companion = uk.co.traynor.privategallery.ui.NovaSettingsDestination("Nova Companion", "Floating assistant settings",
+                    Icons.Default.AutoAwesome, "space-settings-companion", "AI chat voice always on floating popup",
+                    enabled = updateOwner != null && !BuildConfig.NOVAOS_TEST_EDITION,
+                    open = { updateOwner?.openDashboardLauncherSettings(uk.co.traynor.privategallery.launcher.SettingsDashboardTarget.COMPANION) })
+                val notifications = uk.co.traynor.privategallery.ui.NovaSettingsDestination("Notifications", "Notification access and compatibility",
+                    Icons.Default.Notifications, "space-settings-notifications", "notification listener permissions SMS WhatsApp Messenger badges",
+                    enabled = updateOwner != null && !BuildConfig.NOVAOS_TEST_EDITION,
+                    open = { updateOwner?.openDashboardLauncherSettings(uk.co.traynor.privategallery.launcher.SettingsDashboardTarget.NOTIFICATIONS) })
+                val appearance = destination(SettingsCategory.APPEARANCE, Icons.Default.Palette, "wallpaper themes Home display layout widgets dock")
+                val backup = uk.co.traynor.privategallery.ui.NovaSettingsDestination("Nova Backup", "Portable backup and recovery",
+                    Icons.Default.Backup, "space-settings-backup", "restore encrypted export import", open = onOpenNovaBackup)
+                uk.co.traynor.privategallery.ui.NovaPremiumSettingsHub(
+                    query = settingsQuery, onQuery = { settingsQuery = it.take(120) },
+                    version = versionPresentation.installed(), status = liveUpdate?.message ?: updateStatus,
+                    onAbout = { category = SettingsCategory.ABOUT },
+                    quick = listOf(companion, destination(SettingsCategory.SECURITY, Icons.Default.Shield, "PIN recovery biometrics auto lock security screenshot panic"),
+                        appearance.copy(title = "Home & Display", tag = "space-settings-home-display"), notifications),
+                    groups = listOf(
+                        "Apps & permissions" to listOf(destination(SettingsCategory.GALLERY, Icons.Default.PhotoLibrary, "storage camera gallery media permissions"),
+                            destination(SettingsCategory.BROWSER, Icons.Default.Language, "browser downloads tracking search history"),
+                            destination(SettingsCategory.VPN, Icons.Default.VpnKey, "connection WireGuard IPVanish")),
+                        "AI & intelligence" to listOf(destination(SettingsCategory.NOVA_BRAIN, Icons.Default.Psychology, "provider nova brain cloud teacher guardian"),
+                            destination(SettingsCategory.AI, Icons.Default.AutoAwesome, "image editing AI provider")),
+                        "Home & display" to listOf(appearance),
+                        "Backup & recovery" to listOf(backup),
+                        "System" to listOf(destination(SettingsCategory.ABOUT, Icons.Default.Info, "version update installed licences older packages components").copy(subtitle = "System information and update packages")),
+                    ),
+                )
+            } else {
+            OutlinedTextField(settingsQuery, { settingsQuery = it.take(120) },
+                modifier = Modifier.fillMaxWidth().testTag("space-settings-search"),
+                singleLine = true, label = { Text("Search settings") },
+                leadingIcon = { Icon(Icons.Default.Search, null) }, shape = GalleryTokens.HeroShape,
+                trailingIcon = if (settingsQuery.isBlank()) null else ({
+                    IconButton(onClick = { settingsQuery = "" }) { Icon(Icons.Default.Close, "Clear search") }
+                }),
+            )
             // Only the already visible ordinary categories participate. No Secret,
             // diagnostics, hidden-entry or protected-route shortcut is indexed.
             val groups = listOf(
@@ -6246,6 +6288,7 @@ internal fun SettingsHome(
                         }
                     }
                 } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { groups.forEach { section(it) } }
+            }
             }
         } else if (secretOpen) {
             NovaCompactCard {
@@ -6300,7 +6343,7 @@ internal fun SettingsHome(
         if (category == SettingsCategory.SECURITY && !secretOpen && showHiddenSettings) SettingsSection("Hidden vault security") {
             WorkspacePremiumAction("Nova Backup · portable backup and restore", "Open the encrypted backup tools for this space.",
                 Icons.Default.Backup, enabled = true, onClick = onOpenNovaBackup)
-            Text("Primary PIN, biometric and recovery key settings are managed in Primary Space.",
+            Text("Nova Space PIN, biometric and recovery key settings are managed in Nova Space.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (category == SettingsCategory.SECURITY && !secretOpen && !showHiddenSettings) SettingsSection(SettingsSections.SECURITY) {
@@ -6449,7 +6492,7 @@ internal fun SettingsHome(
             clearBrowserDataOnLock, onClearBrowserDataOnLockChanged, onClearBrowserData, contentBlocker,
         )
         if (showHiddenSettings && category in setOf(SettingsCategory.NOVA_BRAIN, SettingsCategory.AI)) {
-            WorkspacePremiumAction("Open Primary Space", "Manage these settings with Primary authentication.",
+            WorkspacePremiumAction("Open Nova Space", "Manage these settings with Nova Space authentication.",
                 Icons.Default.Lock, enabled = onReturnToPrimarySettings != null) { onReturnToPrimarySettings?.invoke() }
         }
         if (category == SettingsCategory.NOVA_BRAIN && !showHiddenSettings) {
@@ -6709,7 +6752,7 @@ internal fun VaultHome(
     onRestoreSelectedVaultCopies: (List<String>, (String) -> Unit) -> Unit = { _, done -> done("Unavailable.") },
     vaultTitle: String = "Vault",
     allowGeneration: Boolean = true,
-    editingVaultLabel: String = "Primary Space",
+    editingVaultLabel: String = "Nova Space",
     allowBiometrics: Boolean = true,
     allowRestore: Boolean = true,
     onRequestImport: (() -> Unit)? = null,
@@ -6855,8 +6898,8 @@ internal fun VaultHome(
                     if(!cameraActivity.openExternalEditRecovery(hiddenRecovery))status="No pending external edit in this vault."
                 }
             }
-            onReturnToPrimary?.let { action -> SheetAction("Return to Primary Space", Icons.Default.Lock) { menuOpen = false; action() } }
-            onCopyFromPrimary?.let { action -> SheetAction("Copy from Primary Space", Icons.Default.PhotoLibrary) { menuOpen = false; action() } }
+            onReturnToPrimary?.let { action -> SheetAction("Return to Nova Space", Icons.Default.Lock) { menuOpen = false; action() } }
+            onCopyFromPrimary?.let { action -> SheetAction("Copy from Nova Space", Icons.Default.PhotoLibrary) { menuOpen = false; action() } }
             importLabel?.let { label -> SheetAction(label, Icons.Default.AddPhotoAlternate) { menuOpen = false; requestImport() } }
             if (allowGeneration) SheetAction("Create image", Icons.Default.AutoAwesome) { menuOpen = false; creatingImage = true }
             if (openCollection == null && contentMode == VaultContentMode.MEDIA) SheetAction("Select items", Icons.Default.CheckCircle, enabled = vaultItems.isNotEmpty()) {
@@ -6949,7 +6992,7 @@ internal fun VaultHome(
                 VaultMediaGrid(displayedItems, onLoadPreview, cropRevision, selectedItemIds, onSelection = { id -> selectionMode = true; selectedItemIds = selectedItemIds.toggle(id) }, onOpenViewer = onOpenViewer, modifier = Modifier.weight(1f), selectionMode = selectionMode, thumbnailMinSize = density.minSize, onDragSelection = { selectionMode = true; selectedItemIds = it })
             }
             else -> if (downloadsOnly) GalleryEmptyState(
-                "No downloads yet", "New browser downloads are stored in your encrypted Primary Vault.", Icons.Default.Download
+                "No downloads yet", "New browser downloads are stored in your encrypted Nova Vault.", Icons.Default.Download
             ) else GalleryEmptyState("Your vault is empty",
                 emptyDescription, Icons.Default.Lock, actionLabel = importLabel, onAction = requestImport)
         }
@@ -7368,12 +7411,12 @@ private const val MAX_PICKED_MEDIA = 50
 internal fun HiddenPolicySettings(timeout:AutoLockTimeout,onTimeoutChanged:(AutoLockTimeout)->Unit,onUsePrimary:()->Unit) {
     SettingsSection("Hidden Space — independent settings") {
         Text("Hidden auto-lock",style=MaterialTheme.typography.titleMedium)
-        Text("Applies after the app leaves the foreground, not while using it or switching tabs. Manual Primary lock and screen-off still lock Hidden immediately. Primary may require its own PIN before Hidden can be shown.")
+        Text("Applies after the app leaves the foreground, not while using it or switching tabs. Manual Nova Space lock and screen-off still lock Hidden immediately. Nova Space may require its own PIN before Hidden can be shown.")
         Column(Modifier.selectableGroup()) {AutoLockTimeout.entries.forEach {value ->
             GalleryChoiceRow(value.label,value==timeout) {onTimeoutChanged(value)}
         }}
-        Text("Locks Hidden immediately and requires fresh Primary PIN or authorized biometric authentication before showing Primary media.")
-        OutlinedButton(onClick=onUsePrimary,modifier=Modifier.fillMaxWidth()) {Text("Return to Primary Space")}
+        Text("Locks Hidden immediately and requires fresh Nova Space PIN or authorized biometric authentication before showing Nova Space media.")
+        OutlinedButton(onClick=onUsePrimary,modifier=Modifier.fillMaxWidth()) {Text("Return to Nova Space")}
     }
 }
 
@@ -7448,9 +7491,9 @@ internal fun ThirdPartyLicencesDialog(notices:String,onDismiss:()->Unit) {
 internal fun ConfirmHiddenTransferDialog(count:Int,move:Boolean,busy:Boolean,onDismiss:()->Unit,onConfirm:()->Unit) {
     val action=if(move)"Move" else "Copy"
     AlertDialog(onDismissRequest=onDismiss,title={Text("$action $count selected items?")},
-        text={Text("Source: Primary Space\nDestination: Hidden Space\nSelected: $count\n\n"+
-            if(move)"Each Hidden copy is verified before its Primary original enters Recently Deleted under the Primary retention setting. Failed transfers retain their originals."
-            else "Each Hidden copy is verified. Primary originals are retained.")},
+        text={Text("Source: Nova Space\nDestination: Hidden Space\nSelected: $count\n\n"+
+            if(move)"Each Hidden copy is verified before its Nova Space original enters Recently Deleted under the Nova Space retention setting. Failed transfers retain their originals."
+            else "Each Hidden copy is verified. Nova Space originals are retained.")},
         confirmButton={TextButton(enabled=!busy,onClick=onConfirm){Text("$action to Hidden")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 
@@ -7458,7 +7501,7 @@ internal fun ConfirmHiddenTransferDialog(count:Int,move:Boolean,busy:Boolean,onD
 internal fun HiddenTransferProgressDialog(completed:Int,total:Int,stopping:Boolean,onCancel:()->Unit) {
     AlertDialog(scrollBody=false,onDismissRequest={},title={Text("Transferring to Hidden")},
         text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("Primary Space → Hidden Space")
+            Text("Nova Space → Hidden Space")
             Text("$completed / $total processed · verified and failed totals follow")
             androidx.compose.material3.LinearProgressIndicator(progress={if(total==0)0f else completed.toFloat()/total},modifier=Modifier.fillMaxWidth())
             Text(if(stopping)"Stopping after the current copy is safely verified…" else "Keep the app open. Cancel safely stops after the current copy; originals for unfinished items are retained.")

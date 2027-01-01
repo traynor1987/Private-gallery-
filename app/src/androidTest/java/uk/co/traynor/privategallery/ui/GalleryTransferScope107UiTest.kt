@@ -36,8 +36,8 @@ class GalleryTransferScope107UiTest {
         compose.onNodeWithText("Copy to Vault").performClick()
         compose.runOnIdle {hidden=true}
         compose.onNodeWithText("Copy to Hidden").assertDoesNotExist()
-        compose.runOnIdle {assertEquals(1,completions.size);completions[0]("Old Primary transfer result")}
-        compose.onNodeWithText("Old Primary transfer result").assertDoesNotExist()
+        compose.runOnIdle {assertEquals(1,completions.size);completions[0]("Old Nova Space transfer result")}
+        compose.onNodeWithText("Old Nova Space transfer result").assertDoesNotExist()
         compose.onNodeWithContentDescription("Synthetic photo").performTouchInput {longClick()}
         compose.onNodeWithText("Copy to Hidden").performClick()
         compose.runOnIdle {assertEquals(listOf(false,true),destinations);completions[1]("Current Hidden transfer result")}

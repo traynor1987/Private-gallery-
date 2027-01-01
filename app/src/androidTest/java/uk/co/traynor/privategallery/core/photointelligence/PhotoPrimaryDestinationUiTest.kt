@@ -28,9 +28,9 @@ class PhotoPrimaryDestinationUiTest {
                     initialCategory=PhotoReviewDisplayPolicy.Category.ALL,primaryDestinationAvailable=true)
             }
         }
-        compose.onNodeWithText("Review move to Primary Vault").assertIsNotEnabled()
+        compose.onNodeWithText("Review move to Nova Vault").assertIsNotEnabled()
         compose.runOnIdle{selected.value=setOf(ordinary)}
-        compose.onNodeWithText("Review move to Primary Vault").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("Review move to Nova Vault").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle{assertTrue(requests.isEmpty())}
         compose.onNodeWithText("Confirm selected move").performScrollTo().performClick()
         compose.runOnIdle{assertEquals(listOf(PhotoReviewPolicy.Destination.PRIMARY to setOf(ordinary)),requests)}
@@ -56,6 +56,6 @@ class PhotoPrimaryDestinationUiTest {
         "2468".forEach{compose.onNodeWithText(it.toString()).performClick()}
         compose.onNodeWithText("Authenticate and move").performClick()
         compose.runOnIdle{assertEquals(1,accepted);assertEquals(2,inputs.size);assertTrue(inputs.all{p->p.all{it=='\u0000'}})}
-        compose.onNodeWithText("Authorize Primary destination").assertDoesNotExist()
+        compose.onNodeWithText("Authorize Nova Space destination").assertDoesNotExist()
     }
 }

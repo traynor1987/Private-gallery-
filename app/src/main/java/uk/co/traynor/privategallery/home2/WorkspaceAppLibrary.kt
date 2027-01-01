@@ -151,7 +151,7 @@ internal fun workspaceLibraryItems(
             icon = it.icon, badge = "Concept")
     }
     val hiddenMedia = if (hidden) listOf(
-        WorkspaceAppItem("workspace-primary-gallery", "Primary Gallery", "Authenticate to transfer media into this space",
+        WorkspaceAppItem("workspace-primary-gallery", "Nova Gallery", "Authenticate to transfer media into this space",
             WorkspaceAppGroup.MEDIA, icon = Icons.Default.Lock),
         WorkspaceAppItem("workspace-favourite-settings", "Favourite Photo", "Manage your favourite photo shortcut",
             WorkspaceAppGroup.MEDIA, icon = Icons.Default.FavoriteBorder),

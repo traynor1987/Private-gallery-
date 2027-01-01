@@ -277,7 +277,7 @@ internal class CompanionChatPanel(
             field("Date (YYYY-MM-DD)", draftDate, 10) { draftDate = it }
             field("Time (HH:MM)", draftTime, 5) { draftTime = it }
         }
-        text("Unlock Primary to save the scheduled reminder. Nothing is saved yet.", form, muted)
+        text("Unlock Nova Space to save the scheduled reminder. Nothing is saved yet.", form, muted)
         button("Add reminder", form, primary = true) {
             val exact = CompanionReminderDraft.confirmed(draftTitle, draftDate, draftTime)
             if (exact == null) {
@@ -333,7 +333,7 @@ internal class CompanionChatPanel(
         chat.visibleLocalResult()?.let { exchange ->
             bubble("You: ${exchange.question}", owner = true)
             bubble("Nova: ${exchange.answer}", owner = false)
-            if (state.localPrimaryIntent != null) button("Review in authenticated Primary") {
+            if (state.localPrimaryIntent != null) button("Review in authenticated Nova Space") {
                 if (chat.openLocalPrimary()) closeAfterTransfer()
             }
         }
@@ -474,7 +474,7 @@ internal class CompanionChatPanel(
                 button("Revoke message AI permission", options) { chat.changeCapturedConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
                 if (canEnter(state)) {
                     if (state.memoryId == null) {
-                        text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)
+                        text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Nova Space history. Backup requires separate Nova Space opt-in.", options, muted)
                         button("Remember future chats", options) { chat.enableMemory() }
                         if (state.memoryError) button("Delete saved launcher chat", options) { chat.disableMemory() }
                     } else {

@@ -31,7 +31,17 @@ internal enum class GuardianAlertService(val label: String, val routingKey: Stri
     PHONE_MESSAGES("Phone Messages", "alert_routing_phone_messages"),
 }
 
-internal data class CentreWhatsUpPreview(val receipt: String, val text: String)
+internal data class CentreWhatsUpPreview(
+    val receipt: String,
+    val text: String,
+    val source: String = "What’s Up",
+    val arrivedAt: Long = 0,
+    val read: Boolean = false,
+)
+
+internal fun centreReadPreviewReceipts(
+    dismissed: List<CentreWhatsUpPreview>, requested: Set<String>,
+): Set<String> = dismissed.filter { it.read && it.receipt in requested }.mapTo(mutableSetOf()) { it.receipt }
 
 internal object GuardianSafeNotifications {
     private const val CHANNEL = "guardian-safe-notifications"
@@ -336,9 +346,34 @@ internal object GuardianSafeNotifications {
                 val sender = guardianAlertSender(contact?.alertSender ?: senderMode(context), row.senderName, contact?.alertAlias)
                 if (sender == null) return@mapNotNull null
                 whatsUpPreview(context, store, row, mode, allowTrustedRoutine = true)?.let {
-                    CentreWhatsUpPreview(receiptFor(row.id), it)
+                    CentreWhatsUpPreview(
+                        receiptFor(row.id), it,
+                        alertService(context, row.conversation)?.label ?: "What’s Up",
+                        row.arrivedAt, row.whatsUpRead,
+                    )
                 }
             }.take(if (dismissed) 12 else 4).toList()
+    }
+
+    /** Clear only receipts for dismissed previews that are still permitted and actually read
+     * in What's Up. Never cancel Android alerts, mark messages read or modify the archive. */
+    @Synchronized
+    internal fun clearCentreReadPreviews(context: Context, requested: Set<String>): Set<String> {
+        if (requested.isEmpty() ||
+            !GuardianNotificationListener.hasAccess(context) ||
+            !uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed(context)
+        ) return emptySet()
+        val eligible = centreReadPreviewReceipts(centreWhatsUpPreviewFeed(context, dismissed = true), requested)
+        if (!GuardianNotificationListener.hasAccess(context) ||
+            !uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed(context)
+        ) return emptySet()
+        val before = receipts(context)
+        val cleared = before.filterTo(mutableSetOf()) { it in eligible }
+        if (cleared.isNotEmpty()) {
+            prefs(context).edit().putString(CENTRE_PREVIEW_RECEIPTS,
+                before.filterNot { it in cleared }.joinToString("\n")).apply()
+        }
+        return cleared
     }
 
     internal fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget {

@@ -74,7 +74,7 @@ class CompanionLocalRefresh112Test {
                 reopened.setLocalAccess(CompanionLocalData.Access.REMINDERS, true)
             }
             val fresh = query(reopened, "Now?")
-            assertTrue(fresh.localResult!!.answer.contains("Unlock Primary"))
+            assertTrue(fresh.localResult!!.answer.contains("Unlock Nova Space"))
             assertEquals(CompanionLocalIntent.REMINDERS, fresh.localPrimaryIntent)
             // Revocation does not restore yesterday's answer or expose anything.
             withContext(Dispatchers.Main.immediate) {

@@ -120,8 +120,8 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
             return
         }
         PhotoProtectedDialog(onClose={close()}){
-            Text(if(source.kind==PhotoReviewPolicy.Source.PRIMARY)"Primary Vault photo review" else "Hidden Vault photo review",style=MaterialTheme.typography.titleLarge)
-            Text(if(movable)"Offline review. Preview and select matching photos to move to Hidden. Originals move to Primary Recently Deleted only after encrypted copy verification. Nothing is uploaded."
+            Text(if(source.kind==PhotoReviewPolicy.Source.PRIMARY)"Nova Vault photo review" else "Hidden Vault photo review",style=MaterialTheme.typography.titleLarge)
+            Text(if(movable)"Offline review. Preview and select matching photos to move to Hidden. Originals move to Nova Space Recently Deleted only after encrypted copy verification. Nothing is uploaded."
                 else "Read-only offline review. Photos remain encrypted in the vault; suggestions may be wrong. Nothing is moved or uploaded.")
             OutlinedTextField(value=query,onValueChange={if(it.length<=512)query=it},label={Text("Search photos")},singleLine=true,modifier=Modifier.fillMaxWidth())
             PhotoSearchPresets(onQuery={query=it})

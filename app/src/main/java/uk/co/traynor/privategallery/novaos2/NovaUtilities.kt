@@ -439,7 +439,7 @@ private fun NovaAppUsage(
             .padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             NovaSystemOverview("Activity on this device", "Foreground time and saved history", Icons.Default.DateRange)
             NovaSystemSection("On-device activity") {
-                Text("Read Android foreground events on request. You can save daily totals to Primary Space.")
+                Text("Read Android foreground events on request. You can save daily totals to Nova Space.")
                 if (LocalNovaPremium.current) {
                     NovaSegments(if (days == 1) "Today" else "Last 7 days", listOf(
                         NovaSegment("Today", Icons.Default.DateRange, { choosePeriod(1) }),

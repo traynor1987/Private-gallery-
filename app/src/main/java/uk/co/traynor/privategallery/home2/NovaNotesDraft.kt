@@ -928,7 +928,7 @@ private fun NovaNotebookPinDialog(
         },
         text = {
             OutlinedTextField(pin, { pin = it.filter(Char::isDigit) },
-                label = { Text("Primary Space PIN") }, singleLine = true, enabled = !checking,
+                label = { Text("Nova Space PIN") }, singleLine = true, enabled = !checking,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 isError = failed, supportingText = { if (failed) Text("Could not confirm the PIN or update the notebook.") })

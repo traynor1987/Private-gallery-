@@ -182,7 +182,7 @@ import uk.co.traynor.privategallery.core.evidence.*
      }
      item {HorizontalDivider();Text("Nova AI settings",style=MaterialTheme.typography.titleMedium)
       Text("Cloud analysis uses OpenAI. OpenAI API billing is separate from your ChatGPT subscription.",style=MaterialTheme.typography.bodySmall)
-      Text("Owner API key · ${if(controller.access.owner==EvidenceCatalog.Owner.PRIMARY)"Primary"else"Hidden"}",style=MaterialTheme.typography.titleMedium)
+      Text("Owner API key · ${if(controller.access.owner==EvidenceCatalog.Owner.PRIMARY)"Nova Space"else"Hidden"}",style=MaterialTheme.typography.titleMedium)
       Text("${if(configured)"Configured"else"Not configured"}. The key is encrypted on this device with Android Keystore protection, separately for this vault. A compromised device may still expose a locally stored key.",style=MaterialTheme.typography.bodySmall)
       OutlinedTextField(keyText,{keyText=it.take(8192)},enabled=!busy,label={Text("OpenAI API key")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false),modifier=Modifier.fillMaxWidth())
       FlowRow {TextButton(enabled=!busy&&keyText.isNotEmpty(),onClick={val chars=keyText.toCharArray();keyText="";action{try{withContext(Dispatchers.IO){credentials.setup(chars)};controller.access.publishIfCurrent{configured=true;message="API key stored for this vault"}}finally{chars.fill('\u0000')}}}){Text("Save key")}

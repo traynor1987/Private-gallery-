@@ -43,7 +43,7 @@ class ExternalEditingUi176Test {
  @Test fun latePreviewForPreviousSelectedResultIsWipedAndRecycled() {
   var uri by mutableStateOf(Uri.parse("content://synthetic/1"))
   var callback:((Result<Pair<ByteArray,Bitmap>>)->Unit)?=null
-  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Primary Space",true,uri,false,"",false,{},{},{},{},{},{callback=it},{_,_,_->},{},{})}}
+  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Nova Space",true,uri,false,"",false,{},{},{},{},{},{callback=it},{_,_,_->},{},{})}}
   compose.onNodeWithText("Preview selected result").performScrollTo().performClick()
   compose.runOnIdle {uri=Uri.parse("content://synthetic/2")}
   compose.waitForIdle()
@@ -54,7 +54,7 @@ class ExternalEditingUi176Test {
  }
  @Test fun compactEntryKeepsHandoffBehindExplicitConsentAndCanCancel() {
   var prepared=0;var closed=0
-  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Primary Space",false,null,false,"",false,{prepared++},{},{},{},{},{},{_,_,_->},{},{closed++})}}
+  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Nova Space",false,null,false,"",false,{prepared++},{},{},{},{},{},{_,_,_->},{},{closed++})}}
   compose.onNodeWithText("Edit in another app").assertExists()
   compose.onNodeWithText("Choose a compatible photo editor, then bring your photo back into this vault.").assertExists()
   compose.onNodeWithText("Choose another compatible photo editor").performScrollTo().performClick()
@@ -95,7 +95,7 @@ class ExternalEditingUi176Test {
 
  @Test fun samsungActionHasSeparateConsentAndDoesNotLaunchGenericChooser() {
   var samsung=0;var generic=0
-  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Primary Space",true,null,false,"",false,
+  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Nova Space",true,null,false,"",false,
    {},{generic++},{},{},{},{},{_,_,_->},{},{},launchSamsung={samsung++})}}
   compose.onNodeWithText("Edit with Samsung Gallery").performScrollTo().performClick()
   compose.runOnIdle {assertEquals(0,samsung);assertEquals(0,generic)}
@@ -103,13 +103,13 @@ class ExternalEditingUi176Test {
   compose.runOnIdle {assertEquals(1,samsung);assertEquals(0,generic)}
  }
  @Test fun unavailableSamsungRouteIsNotOffered() {
-  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Primary Space",false,null,false,"",false,
+  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Nova Space",false,null,false,"",false,
    {},{},{},{},{},{},{_,_,_->},{},{})}}
   compose.onNodeWithText("Edit with Samsung Gallery").assertDoesNotExist()
  }
  @Test fun unavailableCompatibleEditorsAreNotOffered() {
   var exports=0
-  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Primary Space",false,null,false,"",false,
+  dialogContent {PrivateGalleryTheme {ExternalEditingDialog("Nova Space",false,null,false,"",false,
    {},{},{},{},{},{},{_,_,_->},{},{},exportGallery={exports++},compatibleEditorAvailable=false)}}
   compose.onNodeWithText("Choose another compatible photo editor").assertDoesNotExist()
   compose.onNodeWithText("Import edited result").performScrollTo().assertIsDisplayed()

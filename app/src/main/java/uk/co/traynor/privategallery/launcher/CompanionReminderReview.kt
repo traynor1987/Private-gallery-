@@ -148,7 +148,7 @@ internal fun CompanionReminderReview(
                     OutlinedTextField(time, { time = it.take(5) }, singleLine = true, enabled = !busy,
                         label = { Text("Time (HH:MM)") }, modifier = Modifier.fillMaxWidth().testTag("companion-message-reminder-time"))
                     val exact = CompanionReminderDraft.confirmed(title, date, time)
-                    Text("Nothing saved yet. Primary must authenticate before saving the scheduled reminder.", style = MaterialTheme.typography.bodySmall)
+                    Text("Nothing saved yet. Nova Space must authenticate before saving the scheduled reminder.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(enabled = !busy && exact != null, onClick = {
                         val confirmed = CompanionReminderDraft.confirmed(title, date, time) ?: return@OutlinedButton
                         if (!liveAllowed() || busy || suggestion !== shown) return@OutlinedButton
@@ -168,7 +168,7 @@ internal fun CompanionReminderReview(
             } else {
             Text(if (automaticOrigin) "Nova Companion found a possible reminder" else "Possible reminder", style = MaterialTheme.typography.labelLarge)
             Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
-            Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then choose a time and review the keep-until-completed reminder option.",
+            Text("Nothing has been saved. Transfer only this title to Nova Space, authenticate again, then choose a time and review the keep-until-completed reminder option.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = !busy, onClick = {
                 if (!liveAllowed() || busy || suggestion !== shown) return@OutlinedButton
@@ -184,7 +184,7 @@ internal fun CompanionReminderReview(
                         }
                     } finally { if (started == revision) busy = false }
                 }
-            }, modifier = Modifier.testTag("companion-open-approved-reminder")) { Text("Review title in Primary") }
+            }, modifier = Modifier.testTag("companion-open-approved-reminder")) { Text("Review title in Nova Space") }
             }
             TextButton(enabled = !busy, onClick = { retire() }) { Text("Dismiss suggestion") }
         }

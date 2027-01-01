@@ -46,7 +46,7 @@ internal fun TransferHistoryDialog(access:PrimaryCopyAccess,onDismiss:()->Unit) 
   Text(displayedHistory.message)
   LazyColumn(Modifier.heightIn(max=420.dp)) {items(displayedHistory.operations,key={it.id}) {op ->
    Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
-    Text("${if(op.move)"Move" else "Copy"} · ${if(op.direction=="PRIMARY_TO_HIDDEN")"Primary → Hidden" else "Hidden → Primary"}")
+    Text("${if(op.move)"Move" else "Copy"} · ${if(op.direction=="PRIMARY_TO_HIDDEN")"Nova Space → Hidden" else "Hidden → Nova Space"}")
     Text("${time.format(Instant.ofEpochMilli(op.started))} · ${op.items.size} items")
     Text("${op.status} · ${op.verified()} verified · ${op.failed()} failed")
     if(op.ended>0)Text("Ended ${time.format(Instant.ofEpochMilli(op.ended))}")

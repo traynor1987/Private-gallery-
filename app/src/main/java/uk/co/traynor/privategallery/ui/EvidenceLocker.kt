@@ -98,7 +98,7 @@ internal fun EvidenceLocker(controller:EvidenceController,onClose:()->Unit,onImp
       TextButton(onClick={more=true}){Text("More")}
       if(security==null)TextButton(onClick={close()}){Text("Close")}
      })
-    Text(if(controller.access.owner==EvidenceCatalog.Owner.PRIMARY)"Primary · encrypted local evidence"else"Hidden · encrypted local evidence",style=MaterialTheme.typography.labelLarge)
+    Text(if(controller.access.owner==EvidenceCatalog.Owner.PRIMARY)"Nova Space · encrypted local evidence"else"Hidden · encrypted local evidence",style=MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {listOf("Home","Evidence","Timeline","Nova AI").forEach{target->FilterChip(selected=page==target,onClick={page=target;evidenceId=null;incidentId=null},label={Text(target)})}}
     if(state.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(catalog==null){Text("Opening encrypted catalogue…");return@Column}

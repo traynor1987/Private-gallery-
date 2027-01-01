@@ -44,7 +44,7 @@ internal fun HiddenRestoreDialog(access:HiddenRestoreAccess,ids:List<String>,onC
             val target=destination
             if(target==HiddenRestoreAccess.Destination.PRIMARY && !authenticated) {
                 PasscodeKeypad(pin=pin,onPinChange={if(!busy)pin=it.take(12)},
-                    appTitle="Restore to Primary Space",action=if(busy)"Verifying…" else "Continue",
+                    appTitle="Restore to Nova Space",action=if(busy)"Verifying…" else "Continue",
                     message=error,enabled=!busy,
                     secondary={TextButton(onClick={finish("Restore cancelled; Hidden originals unchanged.")}){Text("Cancel")}},
                     onSubmit={
@@ -52,7 +52,7 @@ internal fun HiddenRestoreDialog(access:HiddenRestoreAccess,ids:List<String>,onC
                     val input=pin.toCharArray();pin="";busy=true
                     scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                         val result=try {withContext(Dispatchers.IO){runCatching {access.authenticate(input)}}} finally {input.fill('\u0000')}
-                        if(!terminal.get() && access.isActive()){busy=false;result.onSuccess {authenticated=true}.onFailure {error="Primary authentication failed. Check your PIN."}}
+                        if(!terminal.get() && access.isActive()){busy=false;result.onSuccess {authenticated=true}.onFailure {error="Nova Space authentication failed. Check your PIN."}}
                     }
                 })
             } else Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {

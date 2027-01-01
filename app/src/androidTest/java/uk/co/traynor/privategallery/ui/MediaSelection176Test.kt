@@ -29,7 +29,7 @@ class MediaSelection176Test {
  }
  @Test fun sizeSelectionUsesMetadataAndStrictPresetBoundary() {
   var selection=setOf<String>()
-  compose.setContent {PrivateGalleryTheme {MediaSelectionDialog(listOf(item("equal",100_000_000,1),item("larger",100_000_001,1),item("unknown",-1,1)),"Primary filtered results",{}, {selection=it})}}
+  compose.setContent {PrivateGalleryTheme {MediaSelectionDialog(listOf(item("equal",100_000_000,1),item("larger",100_000_001,1),item("unknown",-1,1)),"Nova Space filtered results",{}, {selection=it})}}
   compose.onNodeWithText("File size").performClick()
   compose.onNodeWithText("1 matching items").assertExists()
   compose.onNodeWithText("Select matches").performClick()

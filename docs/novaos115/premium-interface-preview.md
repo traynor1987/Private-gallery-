@@ -1,0 +1,8 @@
+# Build 115 premium interface preview (isolated development)
+The 114 release branch is not modified. This source remains an isolated UI preview with base version metadata 114; it cannot be production-certified. Keep passing 114 evidence independently.
+
+- Settings: navy/teal dashboard, actual installed metadata and update status, search across ordinary destinations; quick links to existing guarded launcher settings. Masked/authorized private rendering and existing version tap targets retain their original logic.
+- Notification Centre: compact cards grouped by real arrival time and source; All, Messages, Priority and pre-existing Android filter. Clear read only removes currently eligible dismissed preview receipts with authenticated read markers; it does not delete message history or dismiss live system notifications.
+- Home editor: selected page preview, page carousel/add/reorder, direct within-page app/folder placement, selected widget resize handles with existing placement and save guards, existing dialogs. Native widget footprints are rendered rather than mounting additional live widget hosts. Cross-page editing remains via existing controls. Cover/inner state remains separate using current data model.
+- Nova Space: display-only strings and corresponding expectations; internal keys, database schema, paths and auth boundaries unchanged. Public copy avoids advertising concealed spaces.
+- Existing and added synthetic tests and screenshots must pass; physical Fold acceptance, widget visual fidelity, real notification source observations and independent security review remain required. No certification, production signing, merge, publication or paid AI authorized.

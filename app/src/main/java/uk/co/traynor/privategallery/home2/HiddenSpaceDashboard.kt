@@ -114,7 +114,7 @@ internal fun HiddenSpaceDashboard(
                         }
                         PanicHomeDropdownMenu(menuOpen, { menuOpen = false }) {
                             onReturnToPrimary?.let { returnToPrimary ->
-                                DropdownMenuItem(text = { Text("Return to Primary") }, onClick = {
+                                DropdownMenuItem(text = { Text("Return to Nova Space") }, onClick = {
                                     menuOpen = false
                                     returnToPrimary()
                                 })

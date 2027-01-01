@@ -3,6 +3,8 @@ package uk.co.traynor.privategallery.launcher
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,7 +20,7 @@ import uk.co.traynor.privategallery.ui.BrowserViewportRule
 
 class LauncherVisualEdit102UiTest {
     private val compose = createAndroidComposeRule<ComponentActivity>()
-    @get:Rule val rules: TestRule = RuleChain.outerRule(BrowserViewportRule { 390 to 850 }).around(compose)
+    @get:Rule val rules: TestRule = RuleChain.outerRule(BrowserViewportRule { if (it.startsWith("inner")) 820 to 920 else 390 to 850 }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val store = NovaLauncherStore(instrumentation.targetContext)
     private val preferences = instrumentation.targetContext.getSharedPreferences(LAUNCHER_LAYOUT_PREFS, 0)
@@ -123,6 +125,71 @@ class LauncherVisualEdit102UiTest {
         editCell(destination.column, destination.row).assertContentDescriptionEquals(music.label)
     }
 
+    @Test fun directFolderDragCommitsOnlyValidDestination() {
+        val folder = LauncherItem.Folder("Essentials", listOf(phone.component, music.component))
+        val original = NovaLauncherState(configured = true,
+            cover = LauncherLayout(pages = listOf(listOf(folder, phoneItem)), dock = listOf(musicItem)),
+            inner = LauncherLayout(pages = listOf(listOf(musicItem))))
+        assertTrue(store.save(original))
+        openEditor(store.read())
+        val target = editCell(2, 0).fetchSemanticsNode().boundsInRoot.center
+        val source = editCell(0, 0)
+        val offset = target - source.fetchSemanticsNode().boundsInRoot.center
+        source.performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            moveTo(center + offset)
+            up()
+        }
+        compose.waitForIdle()
+        val reopened = store.read()
+        assertEquals(original.cover.pages, reopened.cover.pages)
+        assertEquals(original.cover.dock, reopened.cover.dock)
+        assertEquals(original.inner, reopened.inner)
+        assertEquals(listOf(LauncherCell(2, 0), LauncherCell(1, 0)), reopened.cover.pageCells.getValue(0))
+    }
+
+    @Test fun onPreviewWidgetHandleResizesWithoutChangingWidgetIdOrOtherDisplay() {
+        val original = NovaLauncherState(configured = true, cover = LauncherLayout(
+            pages = listOf(listOf(phoneItem)), pageCells = mapOf(0 to listOf(LauncherCell(3, 3))),
+        ), inner = LauncherLayout(pages = listOf(listOf(musicItem))),
+            widgets = listOf(widget.copy(footprint = LauncherCell(0, 0).rect(LauncherCellSpan(2, 1)))))
+        assertTrue(store.save(original))
+        openEditor(store.read(), widgetSizes = { listOf(LauncherCellSpan(2, 1), LauncherCellSpan(3, 1)) })
+        val tag = "launcher-edit-widget-${widget.id}"
+        editor().performScrollToNode(hasTestTag(tag))
+        val preview = compose.onNodeWithTag(tag)
+        val width = preview.fetchSemanticsNode().boundsInRoot.width
+        preview.performTouchInput { longClick() }
+        val grip = compose.onNodeWithTag("$tag-end")
+        grip.performTouchInput { swipe(center, center + Offset(width / 2, 0f), durationMillis = 500) }
+        compose.waitForIdle()
+        val reopened = store.read()
+        assertEquals(original.copy(widgets = listOf(widget.copy(footprint = LauncherCell(0, 0).rect(LauncherCellSpan(3, 1))))), reopened)
+    }
+
+    @Test fun coverPreviewScreenshot() = capturePreview(false)
+    @Test fun innerPreviewScreenshot() = capturePreview(true)
+
+    private fun capturePreview(inner: Boolean) {
+        val folder = LauncherItem.Folder("Essentials", listOf(phone.component, music.component))
+        val sample = LauncherLayout(pages = listOf(listOf(phoneItem, folder), listOf(musicItem)),
+            dock = listOf(phoneItem, musicItem))
+        val original = NovaLauncherState(configured = true, separateDisplays = true,
+            cover = sample, inner = sample, widgets = listOf(widget.copy(
+                footprint = LauncherCell(0, 1).rect(LauncherCellSpan(2, 1)))))
+        assertTrue(store.save(original))
+        openEditor(store.read(), widgetSizes = { listOf(LauncherCellSpan(2, 1), LauncherCellSpan(3, 1)) })
+        compose.onNodeWithText(if (inner) "Inner" else "Cover").performClick()
+        editor().assertIsDisplayed()
+        val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val folderOut = java.io.File(output, "nova115-updates-about").apply { check(isDirectory || mkdirs()) }
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        java.io.File(folderOut, "home-${if (inner) "inner" else "cover"}.png").outputStream().use {
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
     private fun openEditor(initial: NovaLauncherState, widgetSizes: ((LauncherWidget) -> List<LauncherCellSpan>)? = null) {
         val state = mutableStateOf(initial)
         compose.setContent {
@@ -147,3 +214,4 @@ class LauncherVisualEdit102UiTest {
         return compose.onNodeWithTag(tag)
     }
 }
+

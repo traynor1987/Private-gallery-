@@ -450,8 +450,8 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      ActionRow("Nova events",Icons.Default.NotificationsNone){editing=false;notifications=true}
      Row(verticalAlignment=Alignment.CenterVertically){Text("Original Home clock",Modifier.weight(1f));Switch(widgets.clockVisible(state.current),{widgets.clock(state.current,it)},modifier=Modifier.testTag("original-clock-visible"))}
      Text("Appearance & layout",style=MaterialTheme.typography.titleMedium);Text("${data.profileLabel} · Home ${currentPage+1}",color=MaterialTheme.colorScheme.primary)
-     if(workspaceProjection!=null)Text("Edit shared items in Nova Launcher. These settings edit your local Primary layout.",style=MaterialTheme.typography.bodySmall)
-     if(workspaceProjection==null&&data.hasPreviousWorkspaceLayout())ActionRow("Restore earlier Primary layout",Icons.Default.RestartAlt){restoreWorkspace=true}
+     if(workspaceProjection!=null)Text("Edit shared items in Nova Launcher. These settings edit your local Nova Space layout.",style=MaterialTheme.typography.bodySmall)
+     if(workspaceProjection==null&&data.hasPreviousWorkspaceLayout())ActionRow("Restore earlier Nova Space layout",Icons.Default.RestartAlt){restoreWorkspace=true}
      ActionRow("Choose wallpaper",Icons.Default.Wallpaper){editing=false;screen="wallpaper"}
      Text("Grid density · ${profile.columns}");Slider(profile.columns.toFloat(),{v->data.change{it.copy(columns=v.toInt())}},valueRange=3f..6f,steps=2,modifier=Modifier.testTag("grid-density"))
      Text("Icon size · ${profile.iconSize} dp");Slider(profile.iconSize.toFloat(),{v->data.change{it.copy(iconSize=v.toInt())}},valueRange=44f..76f)
@@ -470,7 +470,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       if (hidden) ActionRow("Theme · ${state.theme}",Icons.Default.Palette){data.setTheme(uk.co.traynor.privategallery.core.ui.NativeThemePolicy.next(state.theme))}
       else ActionRow("System appearance", Icons.Default.Palette) { screen = "system-appearance" }
      }
-     data.onSwitch?.takeIf{data.state.current=="hidden"}?.let{changeSpace->ActionRow("Return to Primary",Icons.Default.SwapHoriz){changeSpace()}}
+     data.onSwitch?.takeIf{data.state.current=="hidden"}?.let{changeSpace->ActionRow("Return to Nova Space",Icons.Default.SwapHoriz){changeSpace()}}
      ActionRow("Restore Home defaults",Icons.Default.RestartAlt){reset=true}
           }
          }
@@ -508,7 +508,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
          "health-mind"->(localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
           if (!hidden && space.current()) uk.co.traynor.privategallery.novaos2.HealthMindScreen(space, onBack=goHome)
          }
-         "chat","chat-inspector","chat-settings"->Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)){PreviewHeader("Nova Chat Lite · Beta","Not enabled in this integration",goHome);Text("Native Favourites integration remains disabled pending production session and privacy verification. Normal WhatsApp is available through Nova Store in Primary Space.")}
+         "chat","chat-inspector","chat-settings"->Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)){PreviewHeader("Nova Chat Lite · Beta","Not enabled in this integration",goHome);Text("Native Favourites integration remains disabled pending production session and privacy verification. Normal WhatsApp is available through Nova Store in Nova Space.")}
          "sanctuary"->if(sanctuaryStore==null) {
           SanctuaryScreen(data,audio,onMind={mindPage="home";mindLaunch++;screen="mind"},
            onCalm={mindPage=mind.preferred;mindLaunch++;screen="mind"},onLaunch=launch,
@@ -760,8 +760,8 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    if(rename!=null){var text by remember(rename){mutableStateOf(profile.folders.firstOrNull{it.id==rename}?.name?:data.app(rename!!)?.name?:"")};PanicHomeAlertDialog(onDismissRequest={rename=null},title={Text("Rename")},text={OutlinedTextField(text,{text=it.take(40)},label={Text("Name")})},confirmButton={TextButton(onClick={data.rename(rename!!,text);rename=null},enabled=text.isNotBlank()){Text("Save")}},dismissButton={TextButton(onClick={rename=null}){Text("Cancel")}})}
    if(restoreWorkspace)PanicHomeAlertDialog(
     onDismissRequest={restoreWorkspace=false},
-    title={Text("Restore earlier Primary layout?")},
-    text={Text("Restore the saved Primary shortcut layout and compatible appearance. Installed apps, personal wallpaper and widgets stay here.")},
+    title={Text("Restore earlier Nova Space layout?")},
+    text={Text("Restore the saved Nova Space shortcut layout and compatible appearance. Installed apps, personal wallpaper and widgets stay here.")},
     confirmButton={TextButton(onClick={
      restoreWorkspaceFailed=!data.restorePreviousWorkspaceLayout(widgets.slots(state.current).maxOfOrNull{it.page}?:-1)
      restoreWorkspace=false
@@ -810,7 +810,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      IconButton(onClick={onLaunch("search")}){Icon(Icons.Default.Search,"Open Nova Search")}
      IconButton(onClick={onLaunch("calm")}){Icon(Icons.Default.Spa,"Calm Now")}
      IconButton(onClick=onQuick){Icon(Icons.Default.Tune,"Open Quick Panel")}
-     Box{var menu by remember{mutableStateOf(false)};IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Home menu")};PanicHomeDropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Apps")},onClick={menu=false;onDrawer()});DropdownMenuItem(text={Text("Edit Home")},onClick={menu=false;onEdit()});DropdownMenuItem(text={Text("Widget Centre")},onClick={menu=false;onLaunch("widgets")});data.onSwitch?.takeIf{data.state.current=="hidden"}?.let{switch->DropdownMenuItem(text={Text("Hidden overview")},onClick={menu=false;onLaunch("hidden-overview")});DropdownMenuItem(text={Text("Lock Space")},onClick={menu=false;onLaunch("lock-now")});DropdownMenuItem(text={Text("Panic Exit")},onClick={menu=false;onLaunch("panic")});DropdownMenuItem(text={Text("Return to Primary")},onClick={menu=false;switch()})}}}
+     Box{var menu by remember{mutableStateOf(false)};IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Home menu")};PanicHomeDropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Apps")},onClick={menu=false;onDrawer()});DropdownMenuItem(text={Text("Edit Home")},onClick={menu=false;onEdit()});DropdownMenuItem(text={Text("Widget Centre")},onClick={menu=false;onLaunch("widgets")});data.onSwitch?.takeIf{data.state.current=="hidden"}?.let{switch->DropdownMenuItem(text={Text("Hidden overview")},onClick={menu=false;onLaunch("hidden-overview")});DropdownMenuItem(text={Text("Lock Space")},onClick={menu=false;onLaunch("lock-now")});DropdownMenuItem(text={Text("Panic Exit")},onClick={menu=false;onLaunch("panic")});DropdownMenuItem(text={Text("Return to Nova Space")},onClick={menu=false;switch()})}}}
     }
     }}
     widgets.recoveryNotice?.let{notice->Surface(color=MaterialTheme.colorScheme.secondaryContainer,contentColor=MaterialTheme.colorScheme.onSecondaryContainer){Column(Modifier.padding(12.dp)){Text(notice,style=MaterialTheme.typography.bodySmall);TextButton(onClick={widgets.dismissRecovery()}){Text("Dismiss recovery report")}}}}

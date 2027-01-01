@@ -26,7 +26,7 @@ class PrivateAppImmersiveControlsTest {
         compose.setContent {PrivateGalleryTheme {
             Box(Modifier.fillMaxSize().testTag("immersive-root")) {
                 Box(Modifier.align(Alignment.BottomCenter)) {
-                    PrivateAppControls(app(),"https://m.youtube.com/watch?v=fixture","Primary Space",true,true,true,false,
+                    PrivateAppControls(app(),"https://m.youtube.com/watch?v=fixture","Nova Space",true,true,true,false,
                         {backs++},{},{},{appStarts++},{},{},{},onCloseApp={closes++},onExitGallery={homes++},
                         immersive=true,onOpenInBrowser={browsers++})
                 }
@@ -49,7 +49,7 @@ class PrivateAppImmersiveControlsTest {
 
     @Test fun unrelatedOriginWarningRemainsVisibleWhileHistoryControlsStayDisabledAtRoot() {
         compose.setContent {PrivateGalleryTheme {
-            PrivateAppControls(app(),"https://unrelated.invalid/","Primary Space",true,false,false,false,
+            PrivateAppControls(app(),"https://unrelated.invalid/","Nova Space",true,false,false,false,
                 {},{},{},{},{},{},{},immersive=true,onOpenInBrowser={})
         }}
         compose.onNodeWithText("Browsing outside this app's saved scope").assertIsDisplayed()
@@ -62,7 +62,7 @@ class PrivateAppImmersiveControlsTest {
     }
     @Test fun blackScreenActionClosesSheetAndOldActionCannotInheritRevokedAuthority() {
         val saved=app();var current by mutableStateOf(true);var calls=0
-        compose.setContent {PrivateGalleryTheme {PrivateAppControls(saved,saved.startUrl(),"Primary Space",true,true,true,false,
+        compose.setContent {PrivateGalleryTheme {PrivateAppControls(saved,saved.startUrl(),"Nova Space",true,true,true,false,
             {},{},{},{},{},{},{},immersive=true,current={current},onBlackScreen={calls++})}}
         compose.onNodeWithContentDescription("App menu").performClick()
         val item=compose.onNodeWithText("Black Screen Mode").performScrollTo()
@@ -76,7 +76,7 @@ class PrivateAppImmersiveControlsTest {
     }
     @Test fun blackScreenIsAbsentOutsideImmersiveModeAndCannotRunWhileUnavailable() {
         val saved=app();var immersive by mutableStateOf(false);var calls=0
-        compose.setContent {PrivateGalleryTheme {PrivateAppControls(saved,saved.startUrl(),"Primary Space",false,false,false,false,
+        compose.setContent {PrivateGalleryTheme {PrivateAppControls(saved,saved.startUrl(),"Nova Space",false,false,false,false,
             {},{},{},{},{},{},{},immersive=immersive,onBlackScreen={calls++})}}
         compose.onNodeWithText("Black Screen Mode").assertDoesNotExist()
         compose.runOnIdle{immersive=true}
