@@ -188,7 +188,7 @@ internal class CompanionChat(
         val intent = state.value.localPrimaryIntent ?: return false
         if (!active() || visibleLocalResult() == null || data.primaryScopes(intent).none(data::enabled)) return false
         val revision = data.revision()
-        return uk.co.traynor.privategallery.home2.openCompanionPrimaryQuery(context, intent, revision) {
+        return uk.co.traynor.privategallery.home2.openCompanionPrimaryQuery(context, intent, revision, visibleLocalResult()?.question ?: return false) {
             active() && revision == data.revision()
         }
     }
@@ -203,11 +203,16 @@ internal class CompanionChat(
         val capturedRetired = if (access == CompanionLocalData.Access.LATEST_MESSAGE && !enabled)
             capturedConsent.replace(capturedConsent.read(), CompanionCloudConsentPolicy.Mode.REVOKED,
                 runCatching { providers.choice() }.getOrNull()) != null else true
+        val domainRetired = if (!enabled) access.domainCloudScope()?.let { domain ->
+            val store = CompanionCloudConsentStore(context, domain)
+            store.replace(store.read(), CompanionCloudConsentPolicy.Mode.REVOKED,
+                runCatching { providers.choice() }.getOrNull()) != null
+        } ?: true else true
         val saved = data.set(access, enabled)
         refreshCloudConsent()
         state.value = state.value.copy(localPermissionRevision = data.revision(), localResult = null,
-            localFailedAccess = if (saved && capturedRetired) null else access,
-            localAccessNotice = if (saved && capturedRetired) null else
+            localFailedAccess = if (saved && capturedRetired && domainRetired) null else access,
+            localAccessNotice = if (saved && capturedRetired && domainRetired) null else
                 "Permission change was not fully saved. Do not rely on it surviving a restart until you retry revocation.",
             capturedConsentNotice = if (!capturedRetired) "Message AI revocation could not be verified. Retry revocation." else state.value.capturedConsentNotice)
     }

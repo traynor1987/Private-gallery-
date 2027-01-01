@@ -71,7 +71,27 @@ class CompanionPrimaryQuery112Test {
                     val noteReply = q(CompanionLocalIntent.NOTES)
                     assertTrue(noteReply.contains(publicNote.title))
                     assertFalse(noteReply.contains(protectedNote.title) || noteReply.contains(publicNote.body))
+                    // Exact cloud projection requires separate user review, but the
+                    // encrypted record fixture proves protected notebooks are never selected.
+                    fun domain(intent: CompanionLocalIntent, access: CompanionLocalData.Access) =
+                        readCompanionDomainPayload(space, intent, data, access, "Summarise this domain") { allowed && space.current() }
+                    val notesPayload = checkNotNull(domain(CompanionLocalIntent.NOTES, CompanionLocalData.Access.NOTES))
+                    assertTrue(notesPayload.contains(publicNote.title) && notesPayload.contains(publicNote.body))
+                    assertFalse(notesPayload.contains(protectedNote.title) || notesPayload.contains(protectedNote.body))
+                    assertNull(domain(CompanionLocalIntent.NOTES, CompanionLocalData.Access.CALENDAR))
+                    assertTrue(checkNotNull(domain(CompanionLocalIntent.CALENDAR, CompanionLocalData.Access.CALENDAR)).contains(event.title))
+                    assertTrue(checkNotNull(domain(CompanionLocalIntent.REMINDERS, CompanionLocalData.Access.REMINDERS)).contains(reminder.title))
+                    assertFalse(checkNotNull(domain(CompanionLocalIntent.REMINDERS, CompanionLocalData.Access.REMINDERS)).contains(task.title))
                     assertTrue(q(CompanionLocalIntent.TOMORROW).contains(future.title))
+                    assertEquals(day.plusDays(1), companionDomainDay(CompanionLocalIntent.CALENDAR, "Analyse my calendar tomorrow", day))
+                    assertEquals(day, companionDomainDay(CompanionLocalIntent.TOMORROW, "Analyse calendar today", day))
+                    assertTrue(companionDomainDayQuery(CompanionLocalIntent.REMINDERS, "Analyse reminders tomorrow"))
+                    val tomorrowCalendar = readCompanionPrimaryQuery(space, CompanionLocalIntent.CALENDAR, data,
+                        "Analyse my calendar tomorrow") { allowed && space.current() }.joinToString("\n")
+                    assertFalse(tomorrowCalendar.contains(event.title))
+                    val tomorrowPayload = checkNotNull(readCompanionDomainPayload(space, CompanionLocalIntent.CALENDAR, data,
+                        CompanionLocalData.Access.CALENDAR, "Analyse my calendar tomorrow") { allowed && space.current() })
+                    assertFalse(tomorrowPayload.contains(event.title))
                     val changed = reminder.copy(title = "Synthetic changed reminder")
                     checkNotNull(tasks.save(tasks.read(), listOf(task, changed, future)))
                     val refresh = q(CompanionLocalIntent.REMINDERS)
@@ -79,7 +99,9 @@ class CompanionPrimaryQuery112Test {
                     assertFalse(refresh.contains(reminder.title))
                     data.set(CompanionLocalData.Access.REMINDERS, false)
                     assertTrue(q(CompanionLocalIntent.REMINDERS).contains("access off"))
+                    assertNull(domain(CompanionLocalIntent.REMINDERS, CompanionLocalData.Access.REMINDERS))
                     allowed = false
+                    assertNull(domain(CompanionLocalIntent.NOTES, CompanionLocalData.Access.NOTES))
                     assertTrue(runCatching { q(CompanionLocalIntent.TODAY) }.isFailure)
                 }
             }

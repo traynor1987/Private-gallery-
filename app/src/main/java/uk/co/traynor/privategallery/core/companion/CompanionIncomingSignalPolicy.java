@@ -6,7 +6,7 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 
-/** Bounded volatile candidates for the exact visible-surface lease at capture receipt.
+/** Bounded volatile candidates for the exact admitted surface/foreground-service lease at capture receipt.
  * No text, durable queue, replay or displayed count. Source IDs stay in the verifier.
  * Only one checked candidate can be presented; never replace an actionable card mid-lease.
  */
@@ -44,8 +44,22 @@ public final class CompanionIncomingSignalPolicy {
     public synchronized void revoke() { active = null; pending.clear(); }
     public synchronized boolean current(Lease lease) { return lease != null && active == lease; }
     public synchronized Capture capture(long now, boolean allowed) {
-        if (!allowed || active == null || now < 0) return null;
-        return new Capture(active, now);
+        return capture(active, now, allowed);
+    }
+    /** A worker may validate only the lease whose live admission it actually checked. */
+    public synchronized Capture capture(Lease expected,long now,boolean allowed) {
+        if (!allowed || !current(expected) || now < 0) return null;
+        return new Capture(expected, now);
+    }
+    /** Approved outside-app transition: do not replay a previously actionable card.
+     * Only unpresented exact candidates keep their original receipt deadlines.
+     * A changed/denied lease cannot inherit an event from an old surface. */
+    public synchronized boolean retainUnpresented(Lease lease,long now,boolean allowed) {
+        if (!current(lease)) return false;
+        if (!allowed) { close(lease); return false; }
+        expire(now);
+        pending.removeIf(candidate -> candidate.assessedForDisplay);
+        return true;
     }
     public synchronized boolean accepts(Capture capture,long now,boolean allowed) {
         return allowed && capture != null && !capture.offered && active == capture.lease && fresh(capture.started,now);
@@ -164,6 +178,11 @@ public final class CompanionIncomingSignalPolicy {
         Candidate live = candidate(lease,now,allowed);
         return live != null && live.assessedForDisplay ? live : null;
     }
+    /** A renderer must act on the exact candidate whose UI it actually published,
+     * even if a later refresh has already verified a different marker. */
+    public synchronized boolean matchesDisplayed(Lease lease,Candidate rendered,long now,boolean allowed) {
+        return rendered != null && displayed(lease,now,allowed) == rendered;
+    }
     public synchronized boolean consume(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
         if (!verify(lease,expected,now,allowed,eligible)) return false;
         pending.removeFirst();
@@ -177,3 +196,4 @@ public final class CompanionIncomingSignalPolicy {
         return true;
     }
 }
+

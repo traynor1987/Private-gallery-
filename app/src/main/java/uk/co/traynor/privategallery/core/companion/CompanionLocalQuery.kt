@@ -46,6 +46,19 @@ internal object CompanionLocalQuery {
         val localBase = localSuffix.replace(text, "")
         if (interpretation.matches(localBase) || localRead.matches(localBase) || conversation.matches(localBase))
             return CompanionLocalIntent.LATEST_MESSAGE
+        if (!explicitLocalOnly(raw)) {
+            // Explicit domain requests only. No fuzzy word match that would consume
+            // unrelated questions (e.g. "what is a calendar?") or reminder creation.
+            val domain = Regex("^(?:analys[ez]e|summari[sz]e|explain|review|help me (?:with|organise|organize)|what (?:is|are) important in|what do i need to know about) (?:my |the |recent )?(reminders|tasks|calendar|notes|guardian(?: warnings| assessments| summary)?)(?: today| tomorrow)?$")
+                .matchEntire(text)?.groupValues?.get(1)
+            when (domain) {
+                "reminders" -> return CompanionLocalIntent.REMINDERS
+                "tasks" -> return CompanionLocalIntent.TASKS
+                "calendar" -> return CompanionLocalIntent.CALENDAR
+                "notes" -> return CompanionLocalIntent.NOTES
+                "guardian", "guardian warnings", "guardian assessments", "guardian summary" -> return CompanionLocalIntent.GUARDIAN
+            }
+        }
         return when (text) {
             "now", "and now", "refresh", "check again", "what about now" -> previous
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",

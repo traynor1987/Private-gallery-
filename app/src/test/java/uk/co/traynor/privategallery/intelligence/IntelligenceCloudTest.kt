@@ -544,5 +544,51 @@ class IntelligenceCloudTest {
         assertFalse(question.bind(configuration.origin, later))
     }
 
+
+    @Test fun authorisedPrivateDomainExcerptsUseTheActualApprovedProviderBody() {
+        val domains = linkedMapOf(
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_REMINDERS to "Milk tomorrow at 10:00",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_TASKS to "Renew synthetic library card",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_CALENDAR to "Synthetic dentist appointment",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_NOTES to "Synthetic grocery note excerpt",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.GUARDIAN_SUMMARY to "Verified aggregate: one caution")
+        val gateway = configuration.copy(origin = "https://gateway.example")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        for ((domain, record) in domains) {
+            val question = IntelligenceQuestion("Summarise this permitted domain")
+            val exact = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionDomainPayload.build(
+                domain, question.text, listOf(record), ASSISTANT_CONTEXT_LIMIT))
+            var posts = 0
+            var current = true
+            fun ready() = status().put("assistant_context_max_chars", 4096).put("assistant_budget_only", true)
+                .put("cloud_teacher", JSONObject().put("manual_only", true)
+                    .put("automatic_uploads", false).put("automatic_analysis_enabled", false))
+                .apply { getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL) }
+            val client = IntelligenceCloud(get = { ready().http() },
+                gatewayHealth = { JSONObject().put("status", "ok").put("service", "nova-openai-gateway").http() },
+                post = { actual, bytes, authorize ->
+                    authorize()
+                    posts++
+                    assertEquals(gateway, actual)
+                    val json = JSONObject(bytes.decodeToString())
+                    val payload = json.getString("message")
+                    assertEquals(exact, payload)
+                    assertEquals(question.id, json.getString("request_id"))
+                    assertTrue(payload.contains(record))
+                    domains.filterKeys { it != domain }.values.forEach { assertFalse(payload.contains(it)) }
+                    ready().put("source", "assistant_prediction").put("provider_billing_verified", false)
+                        .put("request_id", question.id).put("answer", "Synthetic provider response").http()
+                })
+            val result = IntelligenceRequest(question, choice.provider, choice).execute(
+                { gateway }, { current }, client, exact)
+            assertTrue(result.cloud)
+            assertEquals(1, posts)
+            current = false
+            assertThrows(CancellationException::class.java) {
+                IntelligenceRequest(question, choice.provider, choice).execute({ gateway }, { current }, client, exact)
+            }
+            assertEquals(1, posts)
+        }
+    }
 }
 

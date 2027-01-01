@@ -272,84 +272,109 @@ internal fun NovaCompanion(
     var optedIn by remember(context) { mutableStateOf(CompanionIncomingSignal.optedIn(context)) }
     var lease by remember { mutableStateOf<CompanionIncomingSignalPolicy.Lease?>(null) }
     var signal by remember { mutableStateOf(CompanionIncomingAnalysis.NONE) }
+    var actionMarker by remember { mutableStateOf<CompanionIncomingSignalPolicy.Candidate?>(null) }
     var reminderAvailable by remember { mutableStateOf(false) }
     var normalPreviews by remember(context) { mutableStateOf(CompanionIncomingSignal.normalPreviews(context)) }
     var popupDetails by remember { mutableStateOf(CompanionPopupDetails.EMPTY) }
     var unreadAlerts by remember { mutableStateOf(0) }
     fun visibleSignalSurface() = attached && optedIn && window.isWindowFocused && liveSignalReview != null && liveSignalSurface()
-    DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = CompanionIncomingAnalysis.NONE } }
+    DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = CompanionIncomingAnalysis.NONE; actionMarker = null } }
     LaunchedEffect(context, optedIn, normalPreviews, window.isWindowFocused) {
         try {
             while (attached) {
                 if (!visibleSignalSurface() || !CompanionIncomingSignal.allowed(context)) {
                     CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE
+                    actionMarker = null
                     reminderAvailable = false
                     popupDetails = CompanionPopupDetails.EMPTY
                     unreadAlerts = 0
                 } else {
                     if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
                     val nextSignal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
+                    val nextMarker = if (nextSignal.reviewable)
+                        CompanionIncomingSignal.actionMarker(context, lease, ::visibleSignalSurface) else null
                     val nextReminder = nextSignal == CompanionIncomingAnalysis.LOWER &&
                         CompanionIncomingSignal.reminderAvailable(context, lease, ::visibleSignalSurface)
                     // Both hosts may show the same exact marker and separately authorised preview.
                     // Publish only after the exact practical suggestion has been revalidated.
-                    val nextCount = if (nextSignal.reviewable)
+                    val nextCount = if (nextSignal.visible())
                         CompanionIncomingSignal.unreadAlerts(context, lease, ::visibleSignalSurface) else 0
                     val nextDetails = if (nextSignal.warning || ((nextSignal == CompanionIncomingAnalysis.LOWER || nextSignal == CompanionIncomingAnalysis.EXCLUDED) && normalPreviews))
                         CompanionIncomingSignal.popupDetails(context, lease, nextSignal, ::visibleSignalSurface)
                         else CompanionPopupDetails.EMPTY
-                    signal = nextSignal
-                    reminderAvailable = nextReminder
-                    popupDetails = nextDetails
-                    unreadAlerts = nextCount
+                    if (!visibleSignalSurface() || !CompanionIncomingSignal.allowed(context) ||
+                        (nextSignal.reviewable && (nextMarker == null ||
+                            CompanionIncomingSignal.actionMarker(context, lease, ::visibleSignalSurface) !== nextMarker))) {
+                        actionMarker = null
+                        signal = CompanionIncomingAnalysis.NONE
+                        reminderAvailable = false
+                        popupDetails = CompanionPopupDetails.EMPTY
+                        unreadAlerts = 0
+                    } else {
+                        actionMarker = nextMarker
+                        signal = nextSignal
+                        reminderAvailable = nextReminder
+                        popupDetails = nextDetails
+                        unreadAlerts = nextCount
+                    }
                 }
                 delay(500)
             }
-        } finally { CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE }
+        } finally { CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE; actionMarker = null }
     }
     val incoming = signal.takeIf {
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
     val signalShown = incoming.visible() && (incoming != CompanionIncomingAnalysis.LOWER || (normalPreviews && !reminderAvailable))
-    val cardVisible = incoming.reviewable && incoming.popupVisible(normalPreviews, reminderAvailable)
+    val cardVisible = incoming.popupVisible(normalPreviews, reminderAvailable)
     val previewsAllowed = normalPreviews && CompanionIncomingSignal.normalPreviews(context)
     val safePreview = popupDetails.previewText(incoming, previewsAllowed)
     val showReminder = incoming.practicalReady(reminderAvailable)
     val signalWarning = incoming.warning
+    // Capture the marker (not its source ID) and lease that produced this
+    // composition. A new state update must not retarget an old UI callback.
+    val renderedMarker = actionMarker
+    val renderedLease = lease
+    fun stillRendered() = renderedMarker != null && actionMarker === renderedMarker &&
+        lease === renderedLease && visibleSignalSurface()
     fun reviewSignal(practical: Boolean = false) {
-        val expected = lease
         signalScope.launch {
-            if (practical && !CompanionIncomingSignal.reminderAvailable(context, expected, ::visibleSignalSurface)) return@launch
-            val token = CompanionIncomingSignal.reviewToken(context, expected, ::visibleSignalSurface)
-            signal = CompanionIncomingAnalysis.NONE
-            popupDetails = CompanionPopupDetails.EMPTY
-            unreadAlerts = 0
+            if (!stillRendered()) return@launch
+            if (practical && !CompanionIncomingSignal.reminderAvailable(context, renderedLease, ::stillRendered)) return@launch
+            val token = CompanionIncomingSignal.reviewToken(context, renderedLease, renderedMarker, ::stillRendered)
             if (token != null) {
-                val launched = visibleSignalSurface() && runCatching {
-                    if (practical) uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(context, token, ::visibleSignalSurface)
+                val launched = stillRendered() && runCatching {
+                    if (practical) uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(context, token, ::stillRendered)
                     else liveSignalReview?.invoke(token) == true
                 }.getOrDefault(false)
+                if (actionMarker === renderedMarker && lease === renderedLease) {
+                    actionMarker = null
+                    signal = CompanionIncomingAnalysis.NONE
+                    reminderAvailable = false
+                    popupDetails = CompanionPopupDetails.EMPTY
+                    unreadAlerts = 0
+                }
                 if (launched) collapse() else CompanionIncomingSignal.discardReview(token)
             }
         }
     }
     fun reviewSanctuary() {
-        val expected = lease
         signalScope.launch {
-            val token = CompanionIncomingSignal.sanctuaryReviewToken(context, expected, ::visibleSignalSurface)
+            if (!stillRendered()) return@launch
+            val token = CompanionIncomingSignal.sanctuaryReviewToken(context, renderedLease, renderedMarker, ::stillRendered)
             if (token != null) {
-                val launched = visibleSignalSurface() && runCatching {
-                    uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(context, token, ::visibleSignalSurface)
+                val launched = stillRendered() && runCatching {
+                    uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(context, token, ::stillRendered)
                 }.getOrDefault(false)
                 if (launched) collapse() else CompanionIncomingSignal.discardSanctuaryReview(token)
             }
         }
     }
     fun dismissSignal() {
-        val expected = lease
         signalScope.launch {
-            if (CompanionIncomingSignal.dismiss(context, expected, ::visibleSignalSurface)) {
-                if (lease == expected) {
+            if (stillRendered() && CompanionIncomingSignal.dismiss(context, renderedLease, renderedMarker, ::stillRendered)) {
+                if (lease === renderedLease && actionMarker === renderedMarker) {
+                    actionMarker = null
                     reminderAvailable = false
                     popupDetails = CompanionPopupDetails.EMPTY
                     unreadAlerts = 0
@@ -552,7 +577,7 @@ internal fun NovaCompanion(
                             Text("Nova Companion", color = Color.White, style = MaterialTheme.typography.titleSmall)
                             Text("Private message", color = Color(0xFF72E0CC), style = MaterialTheme.typography.labelSmall)
                         }
-                        IconButton(onClick = ::dismissSignal) {
+                        if (incoming.reviewable) IconButton(onClick = ::dismissSignal) {
                             Icon(Icons.Default.KeyboardArrowDown, "Dismiss this alert", tint = Color.White)
                         }
                     }

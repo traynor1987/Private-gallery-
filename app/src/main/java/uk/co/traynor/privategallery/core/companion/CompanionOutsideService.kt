@@ -42,20 +42,25 @@ class CompanionOutsideService : Service() {
     private var monitor:Job?=null
     @Volatile private var permit:Permit?=null
     @Volatile private var window:LinearLayout?=null
-    private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
+    @Volatile private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
+    @Volatile private var signalMarker:CompanionIncomingSignalPolicy.Candidate?=null
     private var signalButton:Button?=null
+    private var signalDismissButton:Button?=null
     private var signalSanctuaryButton:Button?=null
     private var signalCard:LinearLayout?=null
     private var signalReminderAvailable=false
-    private var compactSignal: LinearLayout? = null
+    @Volatile private var compactSignal: LinearLayout? = null
     private var compactBody: TextView? = null
     private var compactAction: Button? = null
+    private var compactDismiss: Button? = null
     private var compactSanctuary: Button? = null
     private var compactTitle: TextView? = null
     private var orbDrawable:CompanionOverlayOrb?=null
     private var orbButton:Button?=null
-    @Volatile private var foreground:String?=null
-    @Volatile private var observedAt=-1L
+    private data class ForegroundObservation(val app:String?,val at:Long)
+    @Volatile private var foregroundObservation=ForegroundObservation(null,-1L)
+    private val foreground get()=foregroundObservation.app
+    private fun clearForeground(){foregroundObservation=ForegroundObservation(null,-1L)}
     private var receiverRegistered=false
     // Shared display geometry is independent of the explicitly reviewed device-only Always-on grant.
     private var dockX=1f
@@ -136,7 +141,7 @@ class CompanionOutsideService : Service() {
                         // Resume requires fresh foreground evidence; never reuse pre-pause history.
                         observer.suspendTracking()
                         lastRevision=current.revision
-                        foreground=null;observedAt=-1L;cancelVoiceHandoff();hide()
+                        clearForeground();cancelVoiceHandoff();hide()
                     }
                     if(current.paused){
                         // Keep only the existing session lifetime checks; no usage query during pause.
@@ -155,16 +160,36 @@ class CompanionOutsideService : Service() {
                         suspendSession(current,true)
                         continue
                     }
-                    val changed=app!=foreground
-                    foreground=app;observedAt=SystemClock.elapsedRealtime()
+                    val previous=foregroundObservation
+                    val changed=app!=previous.app
+                    // A carried marker is only valid across continuously admitted,
+                    // freshly observed approved foreground apps in this service grant.
+                    val priorAdmitted=CompanionOutsidePolicy.canAct(after,grant.apps,previous.app,previous.at)
+                    foregroundObservation=ForegroundObservation(app,SystemClock.elapsedRealtime())
                     if(continueVoiceHandoff(app)){
                         delay(350)
                         continue
                     }
                     if(CompanionOutsidePolicy.canShow(after,grant.apps,app)&&CompanionSurfaceOwnership.canShowOutside()){
-                        if(changed){hide();loadPosition()}
+                        if(changed){
+                            val retain=priorAdmitted && CompanionIncomingSignal.retainUnpresented(this,signalLease)
+                            // Never carry chat or previously actioned/presented popup
+                            // across a foreground app change. Only still-unpresented
+                            // exact markers retain their original deadline.
+                            hide(keepSignal=retain,keepDialogue=false)
+                            loadPosition()
+                        }
+                        // Capture admission is independent of WindowManager attachment:
+                        // while our existing reviewed grant is live on this exact
+                        // approved foreground, a new exact capture may arrive during
+                        // view reconstruction. Rendering and actions still require
+                        // the actual attached secure window.
+                        if(!CompanionIncomingSignal.current(signalLease))
+                            signalLease=CompanionIncomingSignal.arm(this,::signalAdmissionAllowed)
                         if(window==null){loadPosition();show(false)}
-                        refreshIncomingSignal()
+                        if(window==null){
+                            CompanionIncomingSignal.close(signalLease);signalLease=null
+                        }else refreshIncomingSignal()
                     }else hide()
                     delay(350)
                 }
@@ -176,8 +201,10 @@ class CompanionOutsideService : Service() {
         val current=permit?:return false
         val status=session.value?:return false
         if(status.token!=current.token||status.expires!=current.expires||status.suspended)return false
+        val observation=foregroundObservation
         return CompanionSurfaceOwnership.canShowOutside()&&
-            CompanionOutsidePolicy.canAct(grantState(this,current,status.paused),current.apps,foreground,observedAt)
+            CompanionOutsidePolicy.canAct(grantState(this,current,status.paused),current.apps,observation.app,observation.at)&&
+            permit===current&&session.value==status&&foregroundObservation===observation&&CompanionSurfaceOwnership.canShowOutside()
     }
     private fun changePause(expected:SessionStatus,paused:Boolean){
         val current=permit?:return
@@ -189,7 +216,7 @@ class CompanionOutsideService : Service() {
         }
         cancelVoiceHandoff()
         hide()
-        foreground=null;observedAt=-1L
+        clearForeground()
         if(current.alwaysId!=null){
             val saved=CompanionAlwaysGrant.current(this)
             if(saved==null||saved.id!=current.alwaysId||saved.apps!=current.apps){endSession();return}
@@ -209,7 +236,7 @@ class CompanionOutsideService : Service() {
     }
     private fun suspendSession(expected:SessionStatus,suspended:Boolean){
         if(session.value!=expected)return
-        cancelVoiceHandoff();hide();foreground=null;observedAt=-1L
+        cancelVoiceHandoff();hide();clearForeground()
         if(expected.suspended==suspended)return
         val updated=expected.copy(suspended=suspended,revision=expected.revision+1L)
         sessionState.value=updated
@@ -226,10 +253,11 @@ class CompanionOutsideService : Service() {
     private fun endSession(){
         // A queued command must not revive a session after stop or a failed notice update.
         cancelVoiceHandoff()
-        permit=null;sessionState.value=null;foreground=null;observedAt=-1L
+        permit=null;sessionState.value=null;clearForeground()
         hide();stopSelf()
     }
-    private fun signalSurfaceAllowed()=window!=null&&permitted()
+    private fun signalAdmissionAllowed()=permitted()
+    private fun signalSurfaceAllowed()=window?.let { it.isAttachedToWindow && it.visibility == View.VISIBLE }==true&&permitted()
 
     /** The foreground Activity receives no outside-app privileges. It may only
      * produce a local transcript while this exact original service grant lives. */
@@ -293,6 +321,7 @@ class CompanionOutsideService : Service() {
     }
 
     private fun clearIncomingPresentation() {
+        signalMarker=null
         removeCompactSignal()
         signalButton?.apply {
             text = ""
@@ -301,36 +330,46 @@ class CompanionOutsideService : Service() {
         }
         signalCard?.visibility = View.GONE
         signalSanctuaryButton?.visibility = View.GONE
+        signalDismissButton?.visibility = View.GONE
         signalReminderAvailable = false
         orbDrawable?.attention(CompanionIncomingAnalysis.NONE)
         orbButton?.contentDescription = "Open or move Nova Companion"
     }
     private suspend fun refreshIncomingSignal(){
-        if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
+        if(!signalAdmissionAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
             clearIncomingPresentation()
             return
         }
+        if(!signalSurfaceAllowed()){
+            clearIncomingPresentation()
+            return
+        }
         if(!CompanionIncomingSignal.current(signalLease))
-            signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
+            signalLease=CompanionIncomingSignal.arm(this,::signalAdmissionAllowed)
         val expected = signalLease
         fun stillAdmitted() = expected != null && signalLease === expected &&
             CompanionIncomingSignal.current(expected) && signalSurfaceAllowed() && CompanionIncomingSignal.allowed(this)
         val incoming=CompanionIncomingSignal.check(this,expected,::stillAdmitted)
         if(!stillAdmitted()) { clearIncomingPresentation(); return }
+        val rendered=if(incoming.reviewable) CompanionIncomingSignal.actionMarker(this,expected,::stillAdmitted) else null
         val reminder=incoming.practicalReady(incoming==CompanionIncomingAnalysis.LOWER&&
             CompanionIncomingSignal.reminderAvailable(this,expected,::stillAdmitted))
         if(!stillAdmitted()) { clearIncomingPresentation(); return }
-        val alertCount = if (incoming.reviewable)
+        val alertCount = if (incoming.visible())
             CompanionIncomingSignal.unreadAlerts(this,expected,::stillAdmitted) else 0
         val details = if (incoming.warning || ((incoming == CompanionIncomingAnalysis.LOWER || incoming == CompanionIncomingAnalysis.EXCLUDED) && CompanionIncomingSignal.normalPreviews(this)))
             CompanionIncomingSignal.popupDetails(this,expected,incoming,::stillAdmitted) else CompanionPopupDetails.EMPTY
-        if(!stillAdmitted()) { clearIncomingPresentation(); return }
+        if(!stillAdmitted() || (incoming.reviewable &&
+            (rendered==null || CompanionIncomingSignal.actionMarker(this,expected,::stillAdmitted)!==rendered))) {
+            clearIncomingPresentation(); return
+        }
+        signalMarker=rendered
         // Recheck live preview consent after the last suspended verification; a
         // previous preference snapshot cannot authorise rendering ongoing text.
         val previewEnabled = CompanionIncomingSignal.normalPreviews(this)
         signalReminderAvailable=reminder
-        val cardVisible = incoming.reviewable && incoming.popupVisible(previewEnabled,reminder)
+        val cardVisible = incoming.popupVisible(previewEnabled,reminder)
         signalCard?.visibility=if(incoming.popupVisible(previewEnabled,reminder)) View.VISIBLE else View.GONE
         if (chatPanel == null && cardVisible) showCompactSignal(incoming,reminder,details)
         else removeCompactSignal()
@@ -346,6 +385,7 @@ class CompanionOutsideService : Service() {
             })
         }
         signalSanctuaryButton?.visibility=if(incoming.warning)View.VISIBLE else View.GONE
+        signalDismissButton?.visibility=if(incoming.reviewable)View.VISIBLE else View.GONE
         orbDrawable?.attention(incoming,reminder,cardVisible,alertCount)
         orbButton?.contentDescription=when(incoming){
             CompanionIncomingAnalysis.HARMFUL -> "Nova Companion · Potentially harmful message. Open to review"
@@ -375,29 +415,34 @@ class CompanionOutsideService : Service() {
             val action = Button(this).apply {
                 isAllCaps = false
                 setOnClickListener {
-                    if(!signalSurfaceAllowed()) { removeCompactSignal(); return@setOnClickListener }
+                    if(compactSignal!==card || !card.isAttachedToWindow || !signalSurfaceAllowed()) return@setOnClickListener
                     val expected = signalLease
+                    val rendered=signalMarker ?: return@setOnClickListener
                     val reminder = signalReminderAvailable
+                    fun stillRendered() = compactSignal===card&&card.isAttachedToWindow&&signalMarker===rendered&&signalSurfaceAllowed()
                     scope.launch {
-                        if (reminder && !CompanionIncomingSignal.reminderAvailable(this@CompanionOutsideService,expected,::signalSurfaceAllowed)) return@launch
-                        val token = CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,::signalSurfaceAllowed)
-                        if (token != null && signalSurfaceAllowed()) {
+                        if (reminder && !CompanionIncomingSignal.reminderAvailable(this@CompanionOutsideService,expected,::stillRendered)) return@launch
+                        val token = CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,rendered,::stillRendered)
+                        if (token != null && stillRendered()) {
                             val opened = if (reminder) {
                                 uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(
-                                    this@CompanionOutsideService,token,::signalSurfaceAllowed).also { if (it) hide() }
+                                    this@CompanionOutsideService,token,::stillRendered).also { if (it) hide() }
                             } else openPrivate { GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token) }
                             if (!opened) CompanionIncomingSignal.discardReview(token)
                         } else CompanionIncomingSignal.discardReview(token)
-                        removeCompactSignal()
+                        if(stillRendered())removeCompactSignal()
                     }
                 }
             }
             val dismiss = Button(this).apply {
                 text = "Dismiss"; isAllCaps = false
                 setOnClickListener {
+                    if(compactSignal!==card || !card.isAttachedToWindow || !signalSurfaceAllowed()) return@setOnClickListener
                     val expected = signalLease
+                    val rendered=signalMarker ?: return@setOnClickListener
+                    fun stillRendered() = compactSignal===card&&card.isAttachedToWindow&&signalMarker===rendered&&signalSurfaceAllowed()
                     scope.launch {
-                        if (CompanionIncomingSignal.dismiss(this@CompanionOutsideService,expected,::signalSurfaceAllowed))
+                        if (CompanionIncomingSignal.dismiss(this@CompanionOutsideService,expected,rendered,::stillRendered)&&stillRendered())
                             removeCompactSignal()
                     }
                 }
@@ -406,16 +451,19 @@ class CompanionOutsideService : Service() {
                 text = "Review Sanctuary"; isAllCaps = false
                 visibility = View.GONE
                 setOnClickListener {
+                    if(compactSignal!==card || !card.isAttachedToWindow || !signalSurfaceAllowed()) return@setOnClickListener
                     val expected = signalLease
+                    val rendered=signalMarker ?: return@setOnClickListener
+                    fun stillRendered() = compactSignal===card&&card.isAttachedToWindow&&signalMarker===rendered&&signalSurfaceAllowed()
                     scope.launch {
                         val token = CompanionIncomingSignal.sanctuaryReviewToken(
-                            this@CompanionOutsideService, expected, ::signalSurfaceAllowed)
-                        if (token != null && signalSurfaceAllowed()) {
+                            this@CompanionOutsideService, expected, rendered, ::stillRendered)
+                        if (token != null && stillRendered()) {
                             val opened = uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(
-                                this@CompanionOutsideService, token, ::signalSurfaceAllowed)
+                                this@CompanionOutsideService, token, ::stillRendered)
                             if (opened) hide() else CompanionIncomingSignal.discardSanctuaryReview(token)
                         } else CompanionIncomingSignal.discardSanctuaryReview(token)
-                        removeCompactSignal()
+                        if(stillRendered())removeCompactSignal()
                     }
                 }
             }
@@ -428,7 +476,8 @@ class CompanionOutsideService : Service() {
                 setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             }
             if (runCatching { wm.addView(card,params) }.isFailure) return
-            compactSignal = card; compactTitle = title; compactBody = body; compactAction = action; compactSanctuary = sanctuary
+            compactSignal = card; compactTitle = title; compactBody = body; compactAction = action
+            compactDismiss = dismiss; compactSanctuary = sanctuary
         }
         compactTitle?.setTextColor(when(status) {
             CompanionIncomingAnalysis.HARMFUL -> Color.rgb(255,104,104)
@@ -438,7 +487,11 @@ class CompanionOutsideService : Service() {
         val previewsAllowed = CompanionIncomingSignal.normalPreviews(this)
         compactBody?.text = details.body(status,previewsAllowed,practical)
         compactSanctuary?.visibility = if (details.offerSanctuary(status)) View.VISIBLE else View.GONE
+        // Pending is an honest attention state, never a reviewed actionable marker.
+        compactDismiss?.visibility = if (status.reviewable) View.VISIBLE else View.GONE
         compactAction?.apply {
+            visibility = if (status.reviewable) View.VISIBLE else View.GONE
+            isEnabled = status.reviewable
             text = details.action(status,previewsAllowed,practical)
             backgroundTintList = android.content.res.ColorStateList.valueOf(when(status) {
                 CompanionIncomingAnalysis.HARMFUL -> Color.rgb(173,55,49)
@@ -451,7 +504,8 @@ class CompanionOutsideService : Service() {
     private fun removeCompactSignal() {
         val card = compactSignal ?: return
         compactBody?.text = ""; card.visibility = View.GONE
-        compactSignal = null; compactBody = null; compactAction = null; compactTitle = null; compactSanctuary = null
+        compactSignal = null; compactBody = null; compactAction = null; compactDismiss = null
+        compactTitle = null; compactSanctuary = null
         runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(card) }
     }
 
@@ -565,12 +619,14 @@ class CompanionOutsideService : Service() {
         var drawable:CompanionOverlayOrb?=null
         var marker:Button?=null
         var sanctuaryMarker:Button?=null
+        var dismissMarker:Button?=null
         var markerCard:LinearLayout?=null
         if(open){
             val current=permit?:return
             val status=session.value?:return
+            val observation=foregroundObservation
             val label=CompanionOutsidePolicy.foregroundContextLabel(
-                grantState(this,current,status.paused),current.apps,foreground,observedAt)?:return
+                grantState(this,current,status.paused),current.apps,observation.app,observation.at)?:return
             marker=Button(this).apply {
                 text="Review captured notification privately"
                 isAllCaps=false
@@ -581,23 +637,25 @@ class CompanionOutsideService : Service() {
                     setStroke(dp(1),Color.rgb(64,100,130))
                 }
                 setOnClickListener{
-                    if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
+                    if(window!==content||!signalSurfaceAllowed())return@setOnClickListener
                     val expected=signalLease
+                    val rendered=signalMarker?:return@setOnClickListener
                     val practical=signalReminderAvailable
+                    fun stillRendered()=window===content&&signalMarker===rendered&&signalSurfaceAllowed()
                     scope.launch {
-                        if(practical&&!CompanionIncomingSignal.reminderAvailable(this@CompanionOutsideService,expected,::signalSurfaceAllowed))return@launch
-                        val token=CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,::signalSurfaceAllowed)
-                        if(token!=null&&signalSurfaceAllowed()){
+                        if(practical&&!CompanionIncomingSignal.reminderAvailable(this@CompanionOutsideService,expected,::stillRendered))return@launch
+                        val token=CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,rendered,::stillRendered)
+                        if(token!=null&&stillRendered()){
                             val opened=if(practical){
                                 val launched=uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(
-                                    this@CompanionOutsideService,token,::signalSurfaceAllowed)
+                                    this@CompanionOutsideService,token,::stillRendered)
                                 if(launched)hide()
                                 launched
                             }else openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token)}
                             if(!opened)CompanionIncomingSignal.discardReview(token)
                         }else{
                             CompanionIncomingSignal.discardReview(token)
-                            signalCard?.visibility=View.GONE
+                            if(stillRendered())signalCard?.visibility=View.GONE
                         }
                     }
                 }
@@ -609,14 +667,16 @@ class CompanionOutsideService : Service() {
                 contentDescription="Review a short Sanctuary cooldown privately"
                 setTextColor(Color.rgb(114,224,204))
                 setOnClickListener{
-                    if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
+                    if(window!==content||!signalSurfaceAllowed())return@setOnClickListener
                     val expected=signalLease
+                    val rendered=signalMarker?:return@setOnClickListener
+                    fun stillRendered()=window===content&&signalMarker===rendered&&signalSurfaceAllowed()
                     scope.launch {
                         val token=CompanionIncomingSignal.sanctuaryReviewToken(
-                            this@CompanionOutsideService,expected,::signalSurfaceAllowed)
-                        if(token!=null&&signalSurfaceAllowed()){
+                            this@CompanionOutsideService,expected,rendered,::stillRendered)
+                        if(token!=null&&stillRendered()){
                             val opened=uk.co.traynor.privategallery.home2.openCompanionIncomingSanctuary(
-                                this@CompanionOutsideService,token,::signalSurfaceAllowed)
+                                this@CompanionOutsideService,token,::stillRendered)
                             if(opened)hide() else CompanionIncomingSignal.discardSanctuaryReview(token)
                         }else CompanionIncomingSignal.discardSanctuaryReview(token)
                     }
@@ -627,8 +687,9 @@ class CompanionOutsideService : Service() {
                 visibility=View.GONE
                 addView(marker,LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT))
                 addView(sanctuaryMarker,LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT))
-                addView(Button(this@CompanionOutsideService).apply {
+                dismissMarker=Button(this@CompanionOutsideService).apply {
                     text="Dismiss"
+                    visibility=View.GONE
                     isAllCaps=false
                     contentDescription="Dismiss this private attention marker"
                     setTextColor(Color.rgb(114,224,204))
@@ -636,14 +697,17 @@ class CompanionOutsideService : Service() {
                         setColor(Color.TRANSPARENT);cornerRadius=dp(15).toFloat()
                     }
                     setOnClickListener{
-                        if(!signalSurfaceAllowed()){hide();return@setOnClickListener}
+                        if(window!==content||!signalSurfaceAllowed())return@setOnClickListener
                         val expected=signalLease
+                        val rendered=signalMarker?:return@setOnClickListener
+                        fun stillRendered()=window===content&&signalMarker===rendered&&signalSurfaceAllowed()
                         scope.launch {
-                            if(CompanionIncomingSignal.dismiss(this@CompanionOutsideService,expected,::signalSurfaceAllowed)&&
-                                signalSurfaceAllowed())signalCard?.visibility=View.GONE
+                            if(CompanionIncomingSignal.dismiss(this@CompanionOutsideService,expected,rendered,::stillRendered)&&
+                                stillRendered())signalCard?.visibility=View.GONE
                         }
                     }
-                },LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,dp(48)))
+                }
+                addView(dismissMarker,LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,dp(48)))
             }
             val chat=CompanionChat(this,scope){window===content&&permitted()}
             chatPanel=CompanionChatPanel(this,content,panelWidth,
@@ -722,7 +786,7 @@ class CompanionOutsideService : Service() {
             if(!permitted()){chatPanel?.retire();chatPanel=null;return}
             window=content
             CompanionSurfaceOwnership.outsideWindow(this,true)
-            wm.addView(content,params);signalButton=marker;signalSanctuaryButton=sanctuaryMarker;signalCard=markerCard;orbDrawable=drawable;orbButton=dragHandle
+            wm.addView(content,params);signalButton=marker;signalSanctuaryButton=sanctuaryMarker;signalDismissButton=dismissMarker;signalCard=markerCard;orbDrawable=drawable;orbButton=dragHandle
             if(open){content.requestFocus();chatPanel?.restore(minimizedDialogue,voiceDraft);minimizedDialogue=emptyList()}
         }catch(_:Exception){endSession()}
     }
@@ -732,13 +796,13 @@ class CompanionOutsideService : Service() {
         // Existing entry points reauthenticate; no private data in this window.
         return runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.isSuccess
     }
-    private fun hide(keepSignal:Boolean=false){
+    private fun hide(keepSignal:Boolean=false,keepDialogue:Boolean=keepSignal){
         clearIncomingPresentation()
         val snapshot=chatPanel?.retire();chatPanel=null
-        if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
+        if(keepDialogue){if(snapshot!=null)minimizedDialogue=snapshot}
         else minimizedDialogue=emptyList()
         if(!keepSignal){CompanionIncomingSignal.close(signalLease);signalLease=null}
-        signalButton=null;signalSanctuaryButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable?.stopPulse();orbDrawable=null;orbButton=null
+        signalButton=null;signalSanctuaryButton=null;signalDismissButton=null;signalCard=null;signalReminderAvailable=false;orbDrawable?.stopPulse();orbDrawable=null;orbButton=null
         val old=window;window=null
         if(old!=null){
             // Hide immediately even if WindowManager removal errors; Home cannot

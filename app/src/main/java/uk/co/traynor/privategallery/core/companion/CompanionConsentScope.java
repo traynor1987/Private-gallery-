@@ -5,7 +5,12 @@ public enum CompanionConsentScope {
     CHAT("owner-entered-question-and-exact-provider-approved-cloud-context-v1",
          "companion-cloud-consent-v1", "nova_companion_cloud_consent"),
     CAPTURED_CONTEXT("owner-requested-authorised-captured-conversation-context-v1",
-         "companion-captured-context-consent-v1", "nova_companion_captured_context_consent");
+         "companion-captured-context-consent-v1", "nova_companion_captured_context_consent"),
+    GUARDIAN_SUMMARY("companion-guardian-summary-only-v1", "companion-guardian-cloud-v1", "nova_companion_guardian_cloud"),
+    PRIMARY_REMINDERS("companion-primary-reminders-review-v1", "companion-reminders-cloud-v1", "nova_companion_reminders_cloud"),
+    PRIMARY_TASKS("companion-primary-tasks-review-v1", "companion-tasks-cloud-v1", "nova_companion_tasks_cloud"),
+    PRIMARY_NOTES("companion-primary-notes-review-v1", "companion-notes-cloud-v1", "nova_companion_notes_cloud"),
+    PRIMARY_CALENDAR("companion-primary-calendar-review-v1", "companion-calendar-cloud-v1", "nova_companion_calendar_cloud");
 
     public final String id;
     public final String credentialId;
@@ -16,6 +21,11 @@ public enum CompanionConsentScope {
 
     public String bindingMaterial(String authority) {
         if (this == CHAT) return id;
+        if (this != CAPTURED_CONTEXT) {
+            // Domain permission is independent of capture; exact signed-in Primary authority
+            // and record equality must additionally be checked at every transport boundary.
+            return authority != null && authority.matches("[0-9]{1,19}") ? id + "|" + authority : null;
+        }
         // Local grant revision, durable capture-policy revision and hashed current source identity.
         if (authority == null || !authority.matches("[0-9]{1,19}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{64}")) return null;
         // The record ID stays decodable, but old latest-only bindings can no longer

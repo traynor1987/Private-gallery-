@@ -33,7 +33,7 @@ internal class CompanionCloudConsentStore(context: Context,
         val current = read()
         if (current != expected || (!current.available && mode != Mode.REVOKED)) return@synchronized null
         val exactAuthority = runCatching(authority).getOrNull()
-        if (scope == CompanionConsentScope.CAPTURED_CONTEXT &&
+        if (scope != CompanionConsentScope.CHAT &&
             mode in setOf(Mode.ALLOW_ONE_HOUR, Mode.ALWAYS_ALLOW) &&
             (reviewedAuthority == null || exactAuthority != reviewedAuthority)) return@synchronized null
         val record = CompanionCloudConsentPolicy.newRecord(mode, choice, elapsed(), boot(), scope, exactAuthority)
@@ -47,7 +47,7 @@ internal class CompanionCloudConsentStore(context: Context,
         val recordSaved = try {
             runCatching { credentials.save(scope.credentialId, bytes) }.isSuccess
         } finally { bytes.fill(0) }
-        val sameAuthority = scope != CompanionConsentScope.CAPTURED_CONTEXT ||
+        val sameAuthority = scope == CompanionConsentScope.CHAT ||
             mode !in setOf(Mode.ALLOW_ONE_HOUR, Mode.ALWAYS_ALLOW) ||
             runCatching(authority).getOrNull() == reviewedAuthority
         if (markerSaved && recordSaved && sameAuthority && readRaw() == next) {

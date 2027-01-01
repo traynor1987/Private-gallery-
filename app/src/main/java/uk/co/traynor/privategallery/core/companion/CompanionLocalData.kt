@@ -23,7 +23,16 @@ internal class CompanionLocalData(private val context: Context, private val acti
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
         REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
         HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
-        LATEST_MESSAGE("Read permitted captured messages (AI sharing permission is separate)"),
+        LATEST_MESSAGE("Read permitted captured messages (AI sharing permission is separate)");
+
+        fun domainCloudScope(): CompanionConsentScope? = when (this) {
+            GUARDIAN -> CompanionConsentScope.GUARDIAN_SUMMARY
+            REMINDERS -> CompanionConsentScope.PRIMARY_REMINDERS
+            TASKS -> CompanionConsentScope.PRIMARY_TASKS
+            NOTES -> CompanionConsentScope.PRIMARY_NOTES
+            CALENDAR -> CompanionConsentScope.PRIMARY_CALENDAR
+            else -> null
+        }
     }
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
@@ -92,7 +101,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
             pause == GuardianWhatsUpPause.current(app) && concealed == store.whatsUpConcealedConversations() &&
             (!todayOnly || (zone == ZoneId.systemDefault() && day == LocalDate.now(zone))) }
     }.getOrNull()
-    private fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
+    internal fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
         // This separate local opt-in does not create a Guardian preview grant. Use
         // the existing exact, unlocked attention admission and metadata-only projection.
         fun allowed() = permitted(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app)
@@ -168,6 +177,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
         CompanionLocalIntent.TASKS -> listOf(Access.TASKS)
         CompanionLocalIntent.CALENDAR -> listOf(Access.CALENDAR)
         CompanionLocalIntent.NOTES -> listOf(Access.NOTES)
+        CompanionLocalIntent.GUARDIAN -> listOf(Access.GUARDIAN)
         else -> emptyList()
     }
     /** Only an explicit, separate latest-message grant can return a transient safe preview. Never cloud-ready context. */
