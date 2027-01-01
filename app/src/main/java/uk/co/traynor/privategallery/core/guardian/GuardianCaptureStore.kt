@@ -2275,7 +2275,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val source = row.captureAccount ?: return@synchronized null
         if (stored.getString("text").length > 1024) return@synchronized null
         companionPreviewBody(row, stored, days, now, 1024, allowed)?.let { body ->
-            uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage(source, body).takeIf { allowed() }
+            uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage(row.id, source, body).takeIf { allowed() }
         }
     }
 
@@ -3067,6 +3067,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     }
 
     fun clear() = synchronized(lock) {
+        if (contacts || whatsUpConceal || whatsUpTrust || messengerTrust) companionVisibilityRevision.value += 1
         if (alias == KEY_ALIAS) {
             check(!recoveryDirectory.exists() || recoveryDirectory.deleteRecursively())
             GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
@@ -3193,6 +3194,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     private fun writeArchive(rows: List<JSONObject>) {
         val blob = encode(rows)
+        // Retire context visibility before any separate eligibility archive mutation, even a failed write.
+        if (contacts || whatsUpConceal || whatsUpTrust || messengerTrust) companionVisibilityRevision.value += 1
         writeBlob(atomic, blob)
         verifyCommittedArchive(blob)
     }
@@ -3255,6 +3258,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         private val lock = Any()
         private val archiveRevision = MutableStateFlow(0L)
         val archiveChanges = archiveRevision.asStateFlow()
+        private val companionVisibilityRevision = MutableStateFlow(0L)
+        internal val companionVisibilityChanges = companionVisibilityRevision.asStateFlow()
         private val knowledgeRevision = MutableStateFlow(0L)
         val knowledgeChanges = knowledgeRevision.asStateFlow()
     }

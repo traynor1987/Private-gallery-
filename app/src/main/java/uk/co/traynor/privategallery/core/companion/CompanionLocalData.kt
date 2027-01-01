@@ -11,7 +11,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
 
-internal class CompanionCapturedMessage(val source: String, val body: String) {
+internal class CompanionCapturedMessage(val receipt: String, val source: String, val body: String) {
     override fun toString() = "CompanionCapturedMessage(redacted)"
 }
 
@@ -42,14 +42,16 @@ internal class CompanionLocalData(private val context: Context, private val acti
     /** Count replies are ephemeral and invalidated when the underlying protection/data revision changes. */
     data class Epoch(val permission: Long, val archive: Long, val notifications: Long,
                      val generation: Int, val paused: Any?, val retainedDays: Int, val localDay: LocalDate,
-                     val guardianAllowed: Boolean, val latestMessageAllowed: Boolean, val providerRevisions: Map<String, *>?)
+                     val guardianAllowed: Boolean, val latestMessageAllowed: Boolean, val providerRevisions: Map<String, *>?,
+                     val contextVisibility: Long = 0L)
     fun epoch() = Epoch(revision(), GuardianCaptureStore.archiveChanges.value,
         GuardianNotificationListener.launcherNotificationChanges.value,
         GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value,
         GuardianCapture.retention(app), LocalDate.now(),
         enabled(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app),
         enabled(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) && GuardianNotificationListener.hasConnectedAccess(app),
-        if (enabled(Access.GUARDIAN) || enabled(Access.LATEST_MESSAGE)) providerRevisions.all.toMap() else null)
+        if (enabled(Access.GUARDIAN) || enabled(Access.LATEST_MESSAGE)) providerRevisions.all.toMap() else null,
+        GuardianCaptureStore.companionVisibilityChanges.value)
 
     private fun captureCount(access: Access, todayOnly: Boolean = false): Int? = runCatching {
         fun allowed() = permitted(access) && GuardianCapture.isEnabled(app)

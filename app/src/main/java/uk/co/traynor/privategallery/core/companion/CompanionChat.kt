@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.core.companion
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import java.util.Locale
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -58,7 +59,8 @@ internal class CompanionChat(
 ) {
     data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String,
         val consent: CompanionCloudConsentPolicy.Snapshot, val consentStatus: CompanionCloudConsentPolicy.Status,
-        val messageEpoch: CompanionLocalData.Epoch? = null) {
+        val messageEpoch: CompanionLocalData.Epoch? = null, val messageReceipt: String? = null,
+        val messageReviewDeadline: Long = 0L) {
         override fun toString() = "CompanionReview(redacted)"
     }
     data class State(
@@ -117,8 +119,10 @@ internal class CompanionChat(
     private var localEpoch: CompanionLocalData.Epoch? = null
     private var localVisibility: Job? = null
     private var contextRequestEpoch: CompanionLocalData.Epoch? = null
+    private var contextRequestDeadline = 0L
+    private var contextResultDeadline = 0L
     private fun contextReviewCurrent(review: Review) = review.messageEpoch?.let { snapshot ->
-        active() && data.latestContextAllowed(snapshot) &&
+        active() && SystemClock.elapsedRealtime() < review.messageReviewDeadline && data.latestContextAllowed(snapshot) &&
             runCatching { providers.choice() == review.choice &&
                 cloudConsent.read() == review.consent &&
                 cloudConsent.status(review.consent, review.choice) == review.consentStatus }.getOrDefault(false)
@@ -127,7 +131,8 @@ internal class CompanionChat(
     fun visibleReview(): Review? = state.value.review?.takeIf { contextReviewCurrent(it) }
     fun visibleLocalResult(): IntelligenceExchange? = state.value.localResult?.takeIf {
         active() && state.value.localPermissionRevision == data.revision() &&
-            (localEpoch == null || localEpoch == data.epoch())
+            (localEpoch == null || localEpoch == data.epoch()) &&
+            (contextResultDeadline == 0L || SystemClock.elapsedRealtime() < contextResultDeadline)
     }
     fun openLocalPrimary(): Boolean {
         val intent = state.value.localPrimaryIntent ?: return false
@@ -148,6 +153,7 @@ internal class CompanionChat(
     }
     private fun cancelLocal() {
         localToken++
+        contextResultDeadline = 0L
         localEpoch = null
         localOperation?.cancel()
         if (localOperation != null) state.value = state.value.copy(busy = false)
@@ -206,26 +212,28 @@ internal class CompanionChat(
         if (!CompanionCloudConsentPolicy.canReview(status)) return false
         val snapshot = data.epoch()
         if (!data.latestContextAllowed(snapshot)) return false
+        val deadline = SystemClock.elapsedRealtime() + 120_000L
         previousLocalIntent = CompanionLocalIntent.LATEST_MESSAGE
         val token = ++localToken
         localEpoch = snapshot
         state.value = state.value.copy(busy = true, localPermissionRevision = data.revision(),
             cloudConsentStatus = status)
-        fun current() = active() && localToken == token && data.latestContextAllowed(snapshot) &&
+        fun current() = active() && localToken == token && SystemClock.elapsedRealtime() < deadline && data.latestContextAllowed(snapshot) &&
             runCatching { providers.choice() == choice && cloudConsent.read() == consent &&
                 cloudConsent.status(consent, choice) == status }.getOrDefault(false)
         localOperation = scope.launch {
             try {
-                val payload = withContext(Dispatchers.IO) {
+                val review = withContext(Dispatchers.IO) {
                     if (!current() || NovaBrainConnectionStore(context, choice.provider).read() == null)
                         return@withContext null
                     val captured = data.latestContext(snapshot, ::current) ?: return@withContext null
-                    CompanionMessageContextPayload.build(question, captured.source, captured.body, ASSISTANT_QUESTION_LIMIT)
-                        ?.takeIf { current() }
+                    val payload = CompanionMessageContextPayload.build(question, captured.source, captured.body, ASSISTANT_CONTEXT_LIMIT)
+                        ?: return@withContext null
+                    Review(IntelligenceQuestion(question), choice, payload, consent, status, snapshot,
+                        captured.receipt, deadline).takeIf { current() }
                 }
                 if (current()) {
-                    if (payload != null) state.value = state.value.copy(review =
-                        Review(IntelligenceQuestion(question), choice, payload, consent, status, snapshot))
+                    if (review != null) state.value = state.value.copy(review = review)
                     else state.value = state.value.copy(localResult = IntelligenceExchange(question,
                         "No eligible message context is available for AI review. Protected, unverified and oversized messages stay private. No request was sent."))
                 }
@@ -322,10 +330,17 @@ internal class CompanionChat(
                 state.value.review?.takeIf { it.messageEpoch != null && !contextReviewCurrent(it) }?.let {
                     state.value = state.value.copy(review = null)
                 }
-                contextRequestEpoch?.let { if (!data.latestContextAllowed(it)) cancelCloudRequest() }
+                contextRequestEpoch?.let {
+                    if (!data.latestContextAllowed(it) || SystemClock.elapsedRealtime() >= contextRequestDeadline) cancelCloudRequest()
+                }
+                if (contextResultDeadline != 0L && SystemClock.elapsedRealtime() >= contextResultDeadline) cancelLocal()
                 delay(100L)
             }
-            state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
+            // The controller cannot resurrect previously reviewed capture text after an observed lock/authority loss.
+            cancelLocal()
+            if (contextRequestEpoch != null) cancelCloudRequest()
+            state.value = state.value.copy(localResult = null, localPrimaryIntent = null,
+                review = state.value.review?.takeIf { it.messageEpoch == null })
         }
         refreshCloudConsent()
         checkConnection(authenticate = false)
@@ -381,6 +396,7 @@ internal class CompanionChat(
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
+        contextResultDeadline = 0L
         state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
         // A short follow-up belongs to the displayed draft. Never turn it into a
         // paid question, implicitly approve the task, or reconstruct a retired draft.
@@ -558,10 +574,24 @@ internal class CompanionChat(
         // Consent expiry, revocation, provider changes and storage failures cancel the authority.
         fun currentConsent() = cloudConsent.read() == expected &&
             cloudConsent.status(expected, review.choice) == expectedStatus &&
-            (review.messageEpoch?.let(data::latestContextAllowed) ?: true)
+            (review.messageEpoch?.let {
+                SystemClock.elapsedRealtime() < review.messageReviewDeadline && data.latestContextAllowed(it)
+            } ?: true)
+        // Only called on Dispatchers.IO by the request transport. Verify the exact receipt,
+        // present eligibility and exact sanitized payload again, including before the POST,
+        // not just a possibly stale epoch or a newer message with identical wording.
+        fun currentCapturedMessage(): Boolean {
+            val snapshot = review.messageEpoch ?: return true
+            val current = data.latestContext(snapshot) { active() && currentConsent() &&
+                providers.choice() == review.choice } ?: return false
+            return current.receipt == review.messageReceipt &&
+                CompanionMessageContextPayload.build(review.question.text, current.source, current.body,
+                    ASSISTANT_CONTEXT_LIMIT) == review.payload && currentConsent()
+        }
         val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
         request = call
         contextRequestEpoch = review.messageEpoch
+        contextRequestDeadline = review.messageReviewDeadline
         state.value = state.value.copy(review = null, busy = true, cloudConsentStatus = expectedStatus, cloudConsentNotice = null)
         operation = scope.launch {
             try {
@@ -571,13 +601,14 @@ internal class CompanionChat(
                         check(review.choice.provider != AssistantProvider.NOVA_BRAIN || !preview.isEnabled())
                         store.read()
                     }, allowed = {
-                        active() && providers.choice() == review.choice && currentConsent()
+                        active() && providers.choice() == review.choice && currentConsent() && currentCapturedMessage()
                     }, approvedText = review.payload)
                 }
                 if (active() && request === call && call.active && providers.choice() == review.choice && currentConsent()) {
                     if (review.messageEpoch == null) append(reply)
                     else {
                         localEpoch = review.messageEpoch
+                        contextResultDeadline = review.messageReviewDeadline
                         state.value = state.value.copy(localResult = reply,
                             localPermissionRevision = data.revision())
                     }
@@ -591,6 +622,7 @@ internal class CompanionChat(
                     if (review.messageEpoch == null) append(failure)
                     else {
                         localEpoch = review.messageEpoch
+                        contextResultDeadline = review.messageReviewDeadline
                         state.value = state.value.copy(localResult = failure, localPermissionRevision = data.revision())
                     }
                 }
@@ -598,6 +630,7 @@ internal class CompanionChat(
                 if (request === call) {
                     request = null
                     contextRequestEpoch = null
+                    contextRequestDeadline = 0L
                     state.value = state.value.copy(busy = false)
                 }
             }
@@ -613,6 +646,7 @@ internal class CompanionChat(
         request?.cancel()
         request = null
         contextRequestEpoch = null
+        contextRequestDeadline = 0L
         operation?.cancel()
         operation = null
         state.value = state.value.copy(busy = false)
