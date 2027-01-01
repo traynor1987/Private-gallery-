@@ -1,0 +1,482 @@
+{
+  "schema": "novaos114-source-delta-identity-DRAFT-v1",
+  "status": "GITHUB_COMPARE_PATH_INVENTORY_ONLY_NOT_INDEPENDENT_PROTECTED_REVIEW",
+  "base": "13d4b78edb06244cdb654b8061a9ac16323f5fd9",
+  "head": "4af1455fd9b3e91ba5f116d8b681e63357b43bc3",
+  "ahead_by": 22,
+  "behind_by": 0,
+  "files": [
+    {
+      "filename": ".github/workflows/hidden-space-development.yml",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 3,
+      "changes": 41,
+      "previous_filename": null
+    },
+    {
+      "filename": ".github/workflows/novaos114-companion-android.yml",
+      "status": "added",
+      "additions": 247,
+      "deletions": 0,
+      "changes": 247,
+      "previous_filename": null
+    },
+    {
+      "filename": ".github/workflows/novaos114-development.yml",
+      "status": "added",
+      "additions": 92,
+      "deletions": 0,
+      "changes": 92,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/build.gradle.kts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "changes": 4,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionCapturedContextConsent114AndroidTest.kt",
+      "status": "added",
+      "additions": 115,
+      "deletions": 0,
+      "changes": 115,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel111Test.kt",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 2,
+      "changes": 9,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionContinuity111Test.kt",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 3,
+      "changes": 18,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionNotificationPipeline114Test.kt",
+      "status": "added",
+      "additions": 157,
+      "deletions": 0,
+      "changes": 157,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionNamedArchive114Test.kt",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "changes": 85,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianDurableAnalysis111Test.kt",
+      "status": "modified",
+      "additions": 44,
+      "deletions": 1,
+      "changes": 45,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery112Test.kt",
+      "status": "modified",
+      "additions": 44,
+      "deletions": 0,
+      "changes": 44,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionSurfaceComparison114Test.kt",
+      "status": "added",
+      "additions": 177,
+      "deletions": 0,
+      "changes": 177,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt",
+      "status": "modified",
+      "additions": 440,
+      "deletions": 31,
+      "changes": 471,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel.kt",
+      "status": "modified",
+      "additions": 106,
+      "deletions": 41,
+      "changes": 147,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentPolicy.kt",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 12,
+      "changes": 28,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentStore.kt",
+      "status": "modified",
+      "additions": 30,
+      "deletions": 19,
+      "changes": 49,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionConsentScope.java",
+      "status": "added",
+      "additions": 40,
+      "deletions": 0,
+      "changes": 40,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionDomainIntent.java",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "changes": 31,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionDomainPayload.java",
+      "status": "added",
+      "additions": 57,
+      "deletions": 0,
+      "changes": 57,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt",
+      "status": "modified",
+      "additions": 101,
+      "deletions": 16,
+      "changes": 117,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java",
+      "status": "modified",
+      "additions": 59,
+      "deletions": 8,
+      "changes": 67,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalData.kt",
+      "status": "modified",
+      "additions": 70,
+      "deletions": 11,
+      "changes": 81,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQuery.kt",
+      "status": "modified",
+      "additions": 60,
+      "deletions": 9,
+      "changes": 69,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContextPayload.java",
+      "status": "added",
+      "additions": 116,
+      "deletions": 0,
+      "changes": 116,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget.java",
+      "status": "added",
+      "additions": 146,
+      "deletions": 0,
+      "changes": 146,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt",
+      "status": "modified",
+      "additions": 149,
+      "deletions": 62,
+      "changes": 211,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOverlayOrb.kt",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 4,
+      "changes": 11,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPopupDetails.java",
+      "status": "added",
+      "additions": 83,
+      "deletions": 0,
+      "changes": 83,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPresentation.kt",
+      "status": "added",
+      "additions": 78,
+      "deletions": 0,
+      "changes": 78,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt",
+      "status": "modified",
+      "additions": 138,
+      "deletions": 35,
+      "changes": 173,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+      "status": "modified",
+      "additions": 197,
+      "deletions": 6,
+      "changes": 203,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 7,
+      "changes": 21,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryDomainCloud.kt",
+      "status": "added",
+      "additions": 342,
+      "deletions": 0,
+      "changes": 342,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery.kt",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 14,
+      "changes": 46,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 4,
+      "changes": 16,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt",
+      "status": "modified",
+      "additions": 171,
+      "deletions": 64,
+      "changes": 235,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClientTest.kt",
+      "status": "modified",
+      "additions": 52,
+      "deletions": 0,
+      "changes": 52,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentPolicy112Test.kt",
+      "status": "modified",
+      "additions": 54,
+      "deletions": 0,
+      "changes": 54,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextConsent114Host.java",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "changes": 33,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextConsent114Test.java",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "changes": 7,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationContext114Host.java",
+      "status": "added",
+      "additions": 69,
+      "deletions": 0,
+      "changes": 69,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationContext114Test.java",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "changes": 7,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionDomainIntent114Test.java",
+      "status": "added",
+      "additions": 25,
+      "deletions": 0,
+      "changes": 25,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionDomainPayload114Test.java",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "changes": 38,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicyTest.java",
+      "status": "modified",
+      "additions": 128,
+      "deletions": 0,
+      "changes": 128,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQueryTest.kt",
+      "status": "modified",
+      "additions": 70,
+      "deletions": 1,
+      "changes": 71,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContext114Host.java",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "changes": 33,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContextPayload114Test.java",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "changes": 7,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget114Test.java",
+      "status": "added",
+      "additions": 129,
+      "deletions": 0,
+      "changes": 129,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionPopup114Test.java",
+      "status": "added",
+      "additions": 42,
+      "deletions": 0,
+      "changes": 42,
+      "previous_filename": null
+    },
+    {
+      "filename": "app/src/test/java/uk/co/traynor/privategallery/intelligence/IntelligenceCloudTest.kt",
+      "status": "modified",
+      "additions": 187,
+      "deletions": 0,
+      "changes": 187,
+      "previous_filename": null
+    },
+    {
+      "filename": "docs/novaos114/companion-1.0-acceptance-ledger.md",
+      "status": "added",
+      "additions": 84,
+      "deletions": 0,
+      "changes": 84,
+      "previous_filename": null
+    },
+    {
+      "filename": "docs/novaos114/companion-ai-acceptance.md",
+      "status": "added",
+      "additions": 24,
+      "deletions": 0,
+      "changes": 24,
+      "previous_filename": null
+    },
+    {
+      "filename": "docs/novaos114/hidden-space-scope-modernisation.md",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "changes": 54,
+      "previous_filename": null
+    },
+    {
+      "filename": "docs/novaos114/live-ai-verification.md",
+      "status": "added",
+      "additions": 34,
+      "deletions": 0,
+      "changes": 34,
+      "previous_filename": null
+    },
+    {
+      "filename": "scripts/check_home2_host.sh",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "previous_filename": null
+    },
+    {
+      "filename": "scripts/tests/test_hidden_space_current_scope.py",
+      "status": "added",
+      "additions": 261,
+      "deletions": 0,
+      "changes": 261,
+      "previous_filename": null
+    },
+    {
+      "filename": "scripts/verify_hidden_space_current_scope.py",
+      "status": "added",
+      "additions": 338,
+      "deletions": 0,
+      "changes": 338,
+      "previous_filename": null
+    },
+    {
+      "filename": "tests/home2/verify_space_preferences.py",
+      "status": "modified",
+      "additions": 65,
+      "deletions": 16,
+      "changes": 81,
+      "previous_filename": null
+    }
+  ]
+}
