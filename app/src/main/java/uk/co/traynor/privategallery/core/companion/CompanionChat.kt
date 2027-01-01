@@ -64,7 +64,8 @@ internal class CompanionChat(
         val capturedConsent: CompanionCloudConsentPolicy.Snapshot? = null,
         val capturedConsentStatus: CompanionCloudConsentPolicy.Status? = null,
         val includeConversation: Boolean = false, val contextReceipts: List<String> = emptyList(),
-        val conversationId: String? = null, val previousQuestion: String? = null, val previousAnswer: String? = null) {
+        val conversationId: String? = null, val previousQuestion: String? = null, val previousAnswer: String? = null,
+        val capturedAuthority: String? = null, val capturedSources: List<String> = emptyList()) {
         override fun toString() = "CompanionReview(redacted)"
     }
     data class State(
@@ -148,7 +149,8 @@ internal class CompanionChat(
     private var contextRequestDeadline = 0L
     private var contextResultDeadline = 0L
     private class LiveContext(val receipt: String, val epoch: CompanionLocalData.Epoch, val deadline: Long,
-        val question: String, val answer: String, val choice: AssistantProviderChoice) {
+        val question: String, val answer: String, val choice: AssistantProviderChoice,
+        val includeConversation: Boolean, val contextReceipts: List<String>, val conversationId: String?) {
         override fun toString() = "LiveContext(redacted)"
     }
     private var liveContext: LiveContext? = null
@@ -157,6 +159,8 @@ internal class CompanionChat(
             runCatching { providers.choice() == review.choice &&
                 cloudConsent.read() == review.consent &&
                 cloudConsent.status(review.consent, review.choice) == review.consentStatus &&
+                review.capturedAuthority != null && data.messageConsentAuthority() == review.capturedAuthority &&
+                data.messageConsentSources() == review.capturedSources &&
                 review.capturedConsent != null && capturedConsent.read() == review.capturedConsent &&
                 capturedConsent.status(review.capturedConsent, review.choice) == review.capturedConsentStatus
             }.getOrDefault(false)
@@ -247,6 +251,9 @@ internal class CompanionChat(
         val consent = cloudConsent.read()
         val status = cloudConsent.status(consent, choice)
         if (!CompanionCloudConsentPolicy.canReview(status)) return false
+        val authority = data.messageConsentAuthority() ?: return false
+        val sources = data.messageConsentSources()
+        if (sources.isEmpty() || data.messageConsentAuthority() != authority) return false
         val captured = capturedConsent.read()
         val capturedStatus = capturedConsent.status(captured, choice)
         if (!CompanionCloudConsentPolicy.canReview(capturedStatus)) return false
@@ -263,7 +270,8 @@ internal class CompanionChat(
         fun current() = active() && localToken == token && SystemClock.elapsedRealtime() < deadline && data.latestContextAllowed(snapshot) &&
             runCatching { providers.choice() == choice && cloudConsent.read() == consent &&
                 cloudConsent.status(consent, choice) == status && capturedConsent.read() == captured &&
-                capturedConsent.status(captured, choice) == capturedStatus }.getOrDefault(false)
+                capturedConsent.status(captured, choice) == capturedStatus &&
+                data.messageConsentAuthority() == authority && data.messageConsentSources() == sources }.getOrDefault(false)
         localOperation = scope.launch {
             var autoReview: Review? = null
             try {
@@ -271,7 +279,10 @@ internal class CompanionChat(
                     if (!current() || NovaBrainConnectionStore(context, choice.provider).read() == null)
                         return@withContext null
                     val message = data.latestContext(snapshot, includeConversation, ::current) ?: return@withContext null
-                    if (continuation != null && continuation.receipt != message.receipt) return@withContext null
+                    if (message.source !in sources || continuation != null &&
+                        (continuation.receipt != message.receipt || continuation.includeConversation &&
+                            (continuation.contextReceipts != message.contextReceipts ||
+                                continuation.conversationId != message.conversationId))) return@withContext null
                     val previousQuestion = continuation?.question?.take(300)?.trimEnd(Char::isHighSurrogate)
                     val previousAnswer = continuation?.answer?.take(600)?.trimEnd(Char::isHighSurrogate)
                     val payload = (if (includeConversation)
@@ -283,7 +294,7 @@ internal class CompanionChat(
                         message.receipt, deadline, capturedConsent = captured, capturedConsentStatus = capturedStatus,
                         includeConversation = includeConversation, contextReceipts = message.contextReceipts,
                         conversationId = message.conversationId, previousQuestion = previousQuestion,
-                        previousAnswer = previousAnswer).takeIf { current() }
+                        previousAnswer = previousAnswer, capturedAuthority = authority, capturedSources = sources).takeIf { current() }
                 }
                 if (current()) {
                     if (review != null) {
@@ -657,7 +668,7 @@ internal class CompanionChat(
             }
             if (grant == null) current else {
                 if (!canGrantCapturedContext(review, grant)) return
-                capturedConsent.replace(current, grant, review.choice) ?: run {
+                capturedConsent.replace(current, grant, review.choice, review.capturedAuthority) ?: run {
                     refreshCloudConsent()
                     state.value = state.value.copy(review = null, capturedConsentNotice = "Message sharing grant could not be saved. Nothing was sent.")
                     return
@@ -666,7 +677,10 @@ internal class CompanionChat(
         }
         val expectedCapturedStatus = expectedCaptured?.let { capturedConsent.status(it, review.choice) }
         if (expectedCapturedStatus != null && !CompanionCloudConsentPolicy.canReview(expectedCapturedStatus) ||
-            automatic && !CompanionConsentScope.CAPTURED_CONTEXT.allowsAutomatic(expectedCapturedStatus?.name, true)) {
+            automatic && !CompanionConsentScope.CAPTURED_CONTEXT.allowsAutomatic(expectedCapturedStatus?.name, true) ||
+            review.messageEpoch != null && (data.messageConsentAuthority() != review.capturedAuthority ||
+                data.messageConsentSources() != review.capturedSources ||
+                grant != null && !CompanionConsentScope.CAPTURED_CONTEXT.allowsAutomatic(expectedCapturedStatus?.name, true))) {
             state.value = state.value.copy(review = null)
             return
         }
@@ -676,6 +690,8 @@ internal class CompanionChat(
             cloudConsent.status(expected, review.choice) == expectedStatus &&
             (review.messageEpoch?.let {
                 SystemClock.elapsedRealtime() < review.messageReviewDeadline && data.latestContextAllowed(it) &&
+                    data.messageConsentAuthority() == review.capturedAuthority &&
+                    data.messageConsentSources() == review.capturedSources &&
                     expectedCaptured != null && capturedConsent.read() == expectedCaptured &&
                     capturedConsent.status(expectedCaptured, review.choice) == expectedCapturedStatus &&
                     (!automatic || CompanionConsentScope.CAPTURED_CONTEXT.allowsAutomatic(expectedCapturedStatus?.name, true))
@@ -691,7 +707,8 @@ internal class CompanionChat(
                 CompanionMessageContextPayload.buildConversation(review.question.text, current.source, current.contextBodies,
                     current.contextComplete, review.previousQuestion, review.previousAnswer, ASSISTANT_CONTEXT_LIMIT)
             else CompanionMessageContextPayload.build(review.question.text, current.source, current.body, ASSISTANT_CONTEXT_LIMIT)
-            return current.receipt == review.messageReceipt && current.contextReceipts == review.contextReceipts &&
+            return current.source in review.capturedSources && current.receipt == review.messageReceipt &&
+                current.contextReceipts == review.contextReceipts &&
                 current.conversationId == review.conversationId && payload == review.payload && currentConsent()
         }
         val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
@@ -718,7 +735,8 @@ internal class CompanionChat(
                         contextResultDeadline = review.messageReviewDeadline
                         if (reply.cloud && review.messageReceipt != null)
                             liveContext = LiveContext(review.messageReceipt, review.messageEpoch,
-                                review.messageReviewDeadline, review.question.text, reply.answer, review.choice)
+                                review.messageReviewDeadline, review.question.text, reply.answer, review.choice,
+                                review.includeConversation, review.contextReceipts, review.conversationId)
                         state.value = state.value.copy(localResult = reply,
                             localPermissionRevision = data.revision())
                     }

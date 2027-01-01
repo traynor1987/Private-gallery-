@@ -41,18 +41,22 @@ class CompanionCloudConsentPolicy112Test {
     }
     @Test fun capturedConsentIsEncryptedUnderSeparateDisclosureScopeAndAuthorityBinding() {
         val scope = CompanionConsentScope.CAPTURED_CONTEXT
+        val authority = "3:31aa0d42-7b4a-4c98-8a22-f09f4e93e120:" + "a".repeat(64)
+        val changedPolicy = authority.replace("f09f4e93e120", "f09f4e93e121")
+        val changedSources = authority.substringBeforeLast(':') + ":" + "b".repeat(64)
         val legacy = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7)!!
-        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(Snapshot(legacy), choice, 100L, 7, scope, "3:7"))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(Snapshot(legacy), choice, 100L, 7, scope, authority))
         assertEquals(p.unavailable, p.decode(p.encode(legacy), legacy.revision, scope))
         assertNull(p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, scope))
-        val scoped = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, scope, "3:7")!!
+        val scoped = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, scope, authority)!!
         val encoded = p.encode(scoped, scope)
         val saved = p.decode(encoded, scoped.revision, scope)
         assertEquals(Snapshot(scoped), saved)
         assertEquals(p.unavailable, p.decode(encoded, scoped.revision))
-        assertEquals(Status.ALWAYS_ALLOW, p.status(saved, choice, 100L, 7, scope, "3:7"))
-        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, "4:7"))
-        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, "3:8"))
+        assertEquals(Status.ALWAYS_ALLOW, p.status(saved, choice, 100L, 7, scope, authority))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, authority.replaceFirst("3:", "4:")))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, changedPolicy))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, changedSources))
         assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, null))
     }
 

@@ -101,12 +101,15 @@ internal class CompanionLocalData(private val context: Context, private val acti
     }.getOrNull()
 
     /** This only admits a local review candidate, not a cloud request. */
-    /** Recurring message permission is tied to local access and capture consent, not a stable contact identifier. */
+    /** Recurring scope survives an ordinary restart, but not local consent or durable source-policy changes. */
     fun messageConsentAuthority(): String? = runCatching {
-        if (!permitted(Access.LATEST_MESSAGE) || !GuardianCapture.isEnabled(app) ||
-            !GuardianNotificationListener.hasConnectedAccess(app)) null
-        else "${revision()}:${GuardianCapture.messageAnalysisCaptureGeneration()}"
+        if (!permitted(Access.LATEST_MESSAGE)) null
+        else GuardianCapture.messageContextPolicy(app)?.let { "${revision()}:${it.authority}" }
     }.getOrNull()
+    fun messageConsentSources(): List<String> = runCatching {
+        if (!permitted(Access.LATEST_MESSAGE)) emptyList()
+        else GuardianCapture.messageContextPolicy(app)?.sources.orEmpty()
+    }.getOrDefault(emptyList())
 
     fun latestContextAllowed(snapshot: Epoch): Boolean = runCatching {
         permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&

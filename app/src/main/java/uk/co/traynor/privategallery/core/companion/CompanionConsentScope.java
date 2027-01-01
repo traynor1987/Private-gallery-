@@ -16,8 +16,8 @@ public enum CompanionConsentScope {
 
     public String bindingMaterial(String authority) {
         if (this == CHAT) return id;
-        // Local grant revision and capture-consent generation, not a message or contact identifier.
-        if (authority == null || !authority.matches("[0-9]{1,19}:[0-9]{1,10}")) return null;
+        // Local grant revision, durable capture-policy revision and hashed current source identity.
+        if (authority == null || !authority.matches("[0-9]{1,19}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{64}")) return null;
         return id + "|" + authority;
     }
 

@@ -338,11 +338,18 @@ internal class CompanionChatPanel(
                 text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
             else {
                 text("Message-context permission: ${review.capturedConsentStatus?.label ?: "Unavailable"}. Ordinary chat consent cannot approve captured messages.", confirmation, muted)
-                text("Recurring message permission covers only your explicit requests for eligible captured messages and bounded same-conversation context. It does not authorise background analysis, other accounts, concealed chats, or Hidden Space. Revoke in AI & memory.", confirmation, muted)
+                val sourceNames = review.capturedSources.map { source -> when (source) {
+                    "MAIN_WHATSAPP" -> "Main WhatsApp"
+                    "DUAL_MESSENGER" -> "Friends WhatsApp"
+                    "FACEBOOK_MESSENGER" -> "Messenger"
+                    "DEVICE_MESSAGES" -> "SMS"
+                    else -> "Unknown source"
+                } }.joinToString(", ")
+                text("Recurring permission covers explicit requests across your currently authorised sources: $sourceNames. Only eligible retained captures from one conversation are included, not the original app's full history. No background analysis, unapproved accounts, concealed chats, or Hidden Space. Revoke in AI & memory.", confirmation, muted)
                 if (chat.canGrantCapturedContext(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
                     button("Allow message AI for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
                 if (chat.canGrantCapturedContext(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
-                    button("Always allow message AI & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
+                    button("Always allow these message sources & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
             }
             button("Cancel send", confirmation) { chat.cancelReview() }
         }

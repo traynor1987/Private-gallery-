@@ -28,10 +28,16 @@ internal class CompanionCloudConsentStore(context: Context,
     fun supports(mode: Mode, choice: AssistantProviderChoice) = CompanionCloudConsentPolicy.newRecord(mode, choice, elapsed(), boot(), scope, runCatching(authority).getOrNull()) != null
 
     /** Compare-and-set the exact reviewed permission state. A broken record may only be repaired by explicit revoke. */
-    fun replace(expected: Snapshot, mode: Mode, choice: AssistantProviderChoice?): Snapshot? = synchronized(lock) {
+    fun replace(expected: Snapshot, mode: Mode, choice: AssistantProviderChoice?,
+                reviewedAuthority: String? = null): Snapshot? = synchronized(lock) {
         val current = read()
         if (current != expected || (!current.available && mode != Mode.REVOKED)) return@synchronized null
-        val record = CompanionCloudConsentPolicy.newRecord(mode, choice, elapsed(), boot(), scope, runCatching(authority).getOrNull()) ?: return@synchronized null
+        val exactAuthority = runCatching(authority).getOrNull()
+        if (scope == CompanionConsentScope.CAPTURED_CONTEXT &&
+            mode in setOf(Mode.ALLOW_ONE_HOUR, Mode.ALWAYS_ALLOW) &&
+            (reviewedAuthority == null || exactAuthority != reviewedAuthority)) return@synchronized null
+        val record = CompanionCloudConsentPolicy.newRecord(mode, choice, elapsed(), boot(), scope, exactAuthority)
+            ?: return@synchronized null
         val next = Snapshot(record)
         val bytes = CompanionCloudConsentPolicy.encode(record, scope)
         // Publish an independently stored random marker first. Never accept a partially written grant.
@@ -41,7 +47,10 @@ internal class CompanionCloudConsentStore(context: Context,
         val recordSaved = try {
             runCatching { credentials.save(scope.credentialId, bytes) }.isSuccess
         } finally { bytes.fill(0) }
-        if (markerSaved && recordSaved && readRaw() == next) {
+        val sameAuthority = scope != CompanionConsentScope.CAPTURED_CONTEXT ||
+            mode !in setOf(Mode.ALLOW_ONE_HOUR, Mode.ALWAYS_ALLOW) ||
+            runCatching(authority).getOrNull() == reviewedAuthority
+        if (markerSaved && recordSaved && sameAuthority && readRaw() == next) {
             failedClosedScopes.remove(scope)
             return@synchronized next
         }
