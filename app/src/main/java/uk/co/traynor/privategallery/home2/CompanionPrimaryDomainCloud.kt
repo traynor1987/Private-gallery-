@@ -32,19 +32,13 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceQuestion
 import uk.co.traynor.privategallery.intelligence.OwnerPreviewStore
 
 internal fun companionDomainDay(intent: CompanionLocalIntent, question: String, today: LocalDate = LocalDate.now()): LocalDate {
-    val temporal = question.trim().lowercase(java.util.Locale.ROOT).trimEnd('?', '.', '!')
-    return when {
-        temporal.endsWith(" tomorrow") -> today.plusDays(1)
-        temporal.endsWith(" today") -> today
-        intent == CompanionLocalIntent.TOMORROW -> today.plusDays(1)
-        else -> today
-    }
+    return today.plusDays(CompanionLocalQuery.explicitDomainDayOffset(question)
+        ?: if (intent == CompanionLocalIntent.TOMORROW) 1L else 0L)
 }
 
 internal fun companionDomainDayQuery(intent: CompanionLocalIntent, question: String): Boolean {
-    val temporal = question.trim().lowercase(java.util.Locale.ROOT).trimEnd('?', '.', '!')
     return intent in setOf(CompanionLocalIntent.TODAY, CompanionLocalIntent.TOMORROW) ||
-        temporal.endsWith(" today") || temporal.endsWith(" tomorrow")
+        CompanionLocalQuery.explicitDomainDayOffset(question) != null
 }
 
 /** No response or private payload crosses back into launcher chat. Only the
@@ -55,10 +49,14 @@ internal fun readCompanionDomainPayload(space: SpaceContext, intent: CompanionLo
     authorized: () -> Boolean): String? = runCatching {
     fun current() = space.spaceId == "primary" && space.current() && authorized() &&
         data.enabled(access) && access in data.primaryScopes(intent)
-    if (!current()) return@runCatching null
+    if (!current() || CompanionLocalQuery.explicitLocalOnly(question)) return@runCatching null
     val domain = access.domainCloudScope() ?: return@runCatching null
     val day = companionDomainDay(intent, question)
     val dayQuery = companionDomainDayQuery(intent, question)
+    // These two sources have no day-specific read contract; never silently
+    // widen a dated request to all notes or the retained Guardian aggregate.
+    if (dayQuery && access in setOf(CompanionLocalData.Access.NOTES, CompanionLocalData.Access.GUARDIAN))
+        return@runCatching null
     val records = when (access) {
         CompanionLocalData.Access.GUARDIAN -> {
             // Existing verified, source-free, eligibility-checked assessments only.
@@ -301,7 +299,14 @@ internal fun CompanionPrimaryDomainCloud(space: SpaceContext, intent: CompanionL
         runCatching { store.status(store.read(), providers.choice()) }.getOrDefault(CompanionCloudConsentPolicy.Status.UNAVAILABLE)
     }
     Text("${selected.label} AI sharing: ${status.label}")
-    if (selected == CompanionLocalData.Access.CALENDAR ||
+    val localOnlyQuestion = CompanionLocalQuery.explicitLocalOnly(question)
+    val unsupportedDay = companionDomainDayQuery(intent, question) &&
+        selected in setOf(CompanionLocalData.Access.NOTES, CompanionLocalData.Access.GUARDIAN)
+    if (localOnlyQuestion)
+        Text("Local-only question. No AI records will be selected.")
+    else if (unsupportedDay)
+        Text("Date-specific selection is unavailable for this domain. Edit the question if you want an undated review. No records have been selected.")
+    else if (selected == CompanionLocalData.Access.CALENDAR ||
         (selected in setOf(CompanionLocalData.Access.TASKS, CompanionLocalData.Access.REMINDERS) &&
             companionDomainDayQuery(intent, question)))
         Text("AI record selection date: ${companionDomainDay(intent, question)}")
@@ -311,7 +316,7 @@ internal fun CompanionPrimaryDomainCloud(space: SpaceContext, intent: CompanionL
     OutlinedTextField(value = question, onValueChange = { raw ->
         clear(); question = raw.take(ASSISTANT_QUESTION_LIMIT); message = null
     }, enabled = !busy && review == null, label = { Text("Question about this domain") }, modifier = Modifier.fillMaxWidth())
-    Button(enabled = !busy && review == null && current(selected) && question.isNotBlank() &&
+    Button(enabled = !busy && review == null && current(selected) && question.isNotBlank() && !unsupportedDay && !localOnlyQuestion &&
         CompanionCloudConsentPolicy.canReview(status), onClick = ::prepare) { Text("Review AI request") }
     TextButton(enabled = current(selected), onClick = { changeConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }) { Text("Revoke domain AI sharing") }
     if (status in setOf(CompanionCloudConsentPolicy.Status.REVOKED, CompanionCloudConsentPolicy.Status.UNAVAILABLE))

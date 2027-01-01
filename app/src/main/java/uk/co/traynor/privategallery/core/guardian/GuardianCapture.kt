@@ -37,6 +37,11 @@ internal data class GuardianDurableNotification(
     val messengerDuplicate: GuardianInboxRow? = null,
 )
 
+/** A recovery read cannot acquire the current popup lease, even if an admitted
+ * outside surface is already attached. The encrypted archive remains independent. */
+internal inline fun <T> guardianLiveNotificationSignal(liveNotification: Boolean, capture: () -> T?): T? =
+    if (liveNotification) capture() else null
+
 /** Serialises settings, archive writes and deletion without blocking Android's listener callbacks. */
 internal object GuardianCapture {
     private val worker = Executors.newSingleThreadExecutor()
@@ -311,12 +316,22 @@ internal object GuardianCapture {
         }
     }
 
+    /** Reconciliation, explicit capture and compatibility callers retain the archive
+     * behavior but cannot manufacture a new foreground Companion arrival. */
     fun record(context: Context, event: GuardianCaptureEvent, monitored: GuardianConversationKey, trace: Long? = null,
-        onDurable: ((GuardianDurableNotification) -> Unit)? = null) {
+        onDurable: ((GuardianDurableNotification) -> Unit)? = null) =
+        record(context, event, monitored, trace, liveNotification = false, onDurable = onDurable)
+
+    /** The listener distinguishes actual Android callbacks from its own reads of
+     * active notifications. Only the former may bind a new volatile popup lease. */
+    fun record(context: Context, event: GuardianCaptureEvent, monitored: GuardianConversationKey, trace: Long?,
+        liveNotification: Boolean, onDurable: ((GuardianDurableNotification) -> Unit)? = null) {
         if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         val app = context.applicationContext
         val expected = generation.get()
-        val signalCapture = uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.capture(app)
+        val signalCapture = guardianLiveNotificationSignal(liveNotification) {
+            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.capture(app)
+        }
         val isWhatsApp = event.app == GUARDIAN_WHATSAPP
         val mainMessage = isWhatsApp && !event.requiresContactConsent
         fun captureStage(stage: GuardianCaptureStage) {

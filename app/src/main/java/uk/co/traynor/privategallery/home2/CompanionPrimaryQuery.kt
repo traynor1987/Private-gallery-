@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.companion.CompanionLocalData
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntent
+import uk.co.traynor.privategallery.core.companion.CompanionLocalQuery
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.novaos2.openNovaPrimaryPresentation
 
@@ -46,6 +47,8 @@ private fun CompanionPrimaryQueryPresentation(space: SpaceContext, intent: Compa
         liveAuthorized() && space.spaceId == "primary" && companionOwnerReviewAllowed(space) &&
             data.revision() == revision && data.primaryScopes(intent).any(data::enabled)
     }.getOrDefault(false)
+    val domainAi = CompanionLocalQuery.primaryDomainAiIntent(question) == intent
+    val localOnly = CompanionLocalQuery.explicitLocalOnly(question)
     var results by remember { mutableStateOf<List<String>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(space, intent) {
@@ -55,6 +58,10 @@ private fun CompanionPrimaryQueryPresentation(space: SpaceContext, intent: Compa
     }
     LaunchedEffect(space, intent, reload) {
         results = null
+        // Explicit analysis starts with the exact selected-provider review, not
+        // an unsolicited local record projection. The existing review action
+        // reads only its enabled domain, after both consent checks.
+        if (domainAi) return@LaunchedEffect
         val answer = withContext(Dispatchers.IO) {
             try {
                 check(current())
@@ -68,15 +75,19 @@ private fun CompanionPrimaryQueryPresentation(space: SpaceContext, intent: Compa
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Nova Companion", style = MaterialTheme.typography.titleLarge)
-        Text("Authenticated Primary · on-device review", style = MaterialTheme.typography.labelMedium)
-        if (CompanionLocalData.Access.CALENDAR in data.primaryScopes(intent) || companionDomainDayQuery(intent, question))
-            Text("Local record selection date: ${companionDomainDay(intent, question)}")
-        Text("Records remain on this device unless you explicitly review and send an AI request below. AI responses and local records are not added to launcher chat memory.")
-        results?.forEach { Text(it, modifier = Modifier.testTag("companion-primary-query-result")) }
-            ?: Text("Reading permitted local records…")
-        CompanionPrimaryDomainCloud(space, intent, revision, question, data, ::current)
+        Text(if (domainAi) "Authenticated Primary · AI request review" else "Authenticated Primary · on-device review",
+            style = MaterialTheme.typography.labelMedium)
+        if (!domainAi) {
+            if (CompanionLocalData.Access.CALENDAR in data.primaryScopes(intent) || companionDomainDayQuery(intent, question))
+                Text("Local record selection date: ${companionDomainDay(intent, question)}")
+            Text(if (localOnly) "Local-only request. No AI request will be prepared here."
+                else "Records remain on this device unless you explicitly review and send an AI request below. AI responses and local records are not added to launcher chat memory.")
+            results?.forEach { Text(it, modifier = Modifier.testTag("companion-primary-query-result")) }
+                ?: Text("Reading permitted local records…")
+        }
+        if (!localOnly) CompanionPrimaryDomainCloud(space, intent, revision, question, data, ::current)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { reload++ }) { Text("Refresh now") }
+            if (!domainAi) TextButton(onClick = { reload++ }) { Text("Refresh now") }
             Button(onClick = liveClose) { Text("Back to Companion") }
         }
     }
@@ -94,6 +105,10 @@ internal fun readCompanionPrimaryQuery(space: SpaceContext, intent: CompanionLoc
             check(admitted())
             if (!data.enabled(scope)) {
                 add("${scope.label}: access off.")
+                continue
+            }
+            if (dayQuery && scope in setOf(CompanionLocalData.Access.NOTES, CompanionLocalData.Access.GUARDIAN)) {
+                add("${scope.label}: date-specific selection unavailable. No records selected.")
                 continue
             }
             val lines = runCatching {

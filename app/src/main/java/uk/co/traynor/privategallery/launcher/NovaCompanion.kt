@@ -839,7 +839,8 @@ private fun FloatingCompanionConversation(
                         Text("How can I help?", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                (state.exchanges + listOfNotNull(chat.visibleLocalResult())).forEach { exchange ->
+                val visibleLocal = chat.visibleLocalResult()
+                (state.exchanges + listOfNotNull(visibleLocal)).forEach { exchange ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(CompanionPresentation.bubbleRadius.dp),
                             modifier = Modifier.fillMaxWidth(.82f)) {
@@ -855,8 +856,11 @@ private fun FloatingCompanionConversation(
                         }
                     }
                 }
-                if (state.localPrimaryIntent != null && chat.visibleLocalResult() != null)
-                    TextButton(onClick = { if (chat.openLocalPrimary()) onTransferred() }) { Text("Review in authenticated Primary") }
+                visibleLocal?.let { exact ->
+                    chat.localPrimaryReviewLabel(exact)?.let { label ->
+                        TextButton(onClick = { if (chat.openLocalPrimary(exact)) onTransferred() }) { Text(label) }
+                    }
+                }
                 contextualOffers()
                 state.reminder?.let { draft ->
                     CompanionScheduleForm(draft, canConfirm = { chat.active() && !chat.current.value.memorySaving &&

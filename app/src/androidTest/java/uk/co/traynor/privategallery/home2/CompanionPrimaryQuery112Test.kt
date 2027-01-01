@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.traynor.privategallery.core.companion.CompanionLocalData
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntent
+import uk.co.traynor.privategallery.core.companion.CompanionLocalQuery
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 
@@ -92,6 +93,27 @@ class CompanionPrimaryQuery112Test {
                     val tomorrowPayload = checkNotNull(readCompanionDomainPayload(space, CompanionLocalIntent.CALENDAR, data,
                         CompanionLocalData.Access.CALENDAR, "Analyse my calendar tomorrow") { allowed && space.current() })
                     assertFalse(tomorrowPayload.contains(event.title))
+                    // Natural owner questions, not synthetic generic placeholders,
+                    // select the exact enabled domain in the authenticated fixture.
+                    val natural = "Can you summarise my reminders for tomorrow please?"
+                    val intended = checkNotNull(CompanionLocalQuery.primaryDomainAiIntent(natural))
+                    assertEquals(CompanionLocalIntent.REMINDERS, intended)
+                    assertEquals(day.plusDays(1), companionDomainDay(intended, natural, day))
+                    val naturalPayload = checkNotNull(readCompanionDomainPayload(space, intended, data,
+                        CompanionLocalData.Access.REMINDERS, natural) { allowed && space.current() })
+                    assertFalse(naturalPayload.contains(reminder.title) || naturalPayload.contains(task.title))
+                    assertNull(readCompanionDomainPayload(space, intended, data,
+                        CompanionLocalData.Access.NOTES, natural) { allowed && space.current() })
+                    assertNull(readCompanionDomainPayload(space, CompanionLocalIntent.NOTES, data,
+                        CompanionLocalData.Access.NOTES, "Summarise my notes offline") { allowed && space.current() })
+                    assertNull(readCompanionDomainPayload(space, CompanionLocalIntent.NOTES, data,
+                        CompanionLocalData.Access.NOTES, "Summarise my notes today") { allowed && space.current() })
+                    val naturalNotes = "Give me an overview of my notes"
+                    val notesIntent = checkNotNull(CompanionLocalQuery.primaryDomainAiIntent(naturalNotes))
+                    val naturalNotesPayload = checkNotNull(readCompanionDomainPayload(space, notesIntent, data,
+                        CompanionLocalData.Access.NOTES, naturalNotes) { allowed && space.current() })
+                    assertTrue(naturalNotesPayload.contains(publicNote.body))
+                    assertFalse(naturalNotesPayload.contains(protectedNote.body) || naturalNotesPayload.contains(protectedNote.title))
                     val changed = reminder.copy(title = "Synthetic changed reminder")
                     checkNotNull(tasks.save(tasks.read(), listOf(task, changed, future)))
                     val refresh = q(CompanionLocalIntent.REMINDERS)

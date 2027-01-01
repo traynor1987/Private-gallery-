@@ -56,7 +56,8 @@ public final class CompanionMessageTarget {
     public static CompanionMessageTarget parse(String raw) {
         if (raw == null) return null;
         String text = raw.trim().replaceAll(" +", " ").replaceFirst("[?.!]+$", "").trim()
-                .replaceFirst("(?i)^please ", "").replaceFirst("(?i) please$", "");
+                .replaceFirst("(?i)^please ", "").replaceFirst("(?i) please$", "")
+                .replaceFirst("(?i)^(?:can|could|would) you (?:please )?", "");
         boolean offline = OFFLINE.matcher(text).find();
         if (offline) text = OFFLINE.matcher(text).replaceFirst("");
         // Do not let unusual formatting turn a likely explicit target into a cloud question.

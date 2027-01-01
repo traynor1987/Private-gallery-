@@ -184,11 +184,18 @@ internal class CompanionChat(
             (localEpoch == null || localEpoch == data.epoch()) &&
             (contextResultDeadline == 0L || SystemClock.elapsedRealtime() < contextResultDeadline)
     }
-    fun openLocalPrimary(): Boolean {
+    fun localPrimaryReviewLabel(expected: IntelligenceExchange): String? {
+        val intent = state.value.localPrimaryIntent ?: return null
+        if (visibleLocalResult() !== expected) return null
+        val question = expected.question
+        return if (CompanionLocalQuery.primaryDomainAiIntent(question) == intent)
+            "Unlock Primary to review AI request" else "Review in authenticated Primary"
+    }
+    fun openLocalPrimary(expected: IntelligenceExchange): Boolean {
         val intent = state.value.localPrimaryIntent ?: return false
-        if (!active() || visibleLocalResult() == null || data.primaryScopes(intent).none(data::enabled)) return false
+        if (!active() || visibleLocalResult() !== expected || data.primaryScopes(intent).none(data::enabled)) return false
         val revision = data.revision()
-        return uk.co.traynor.privategallery.home2.openCompanionPrimaryQuery(context, intent, revision, visibleLocalResult()?.question ?: return false) {
+        return uk.co.traynor.privategallery.home2.openCompanionPrimaryQuery(context, intent, revision, expected.question) {
             active() && revision == data.revision()
         }
     }
@@ -231,6 +238,10 @@ internal class CompanionChat(
         val revision = data.revision()
         val token = ++localToken
         val epoch = data.epoch()
+        // Analysis requests transfer a question and a scope, not a floating
+        // record projection. Nothing is read here (including Guardian metadata).
+        val domainReview = CompanionLocalQuery.primaryDomainIntent(question) == intent
+        val domainAi = CompanionLocalQuery.primaryDomainAiIntent(question) == intent
         localEpoch = epoch
         state.value = state.value.copy(busy = true, localResult = null, localPermissionRevision = revision)
         val memoryId = state.value.memoryId
@@ -241,7 +252,13 @@ internal class CompanionChat(
                         check(active() && localToken == token && data.revision() == revision)
                         memory.saveLocalRefresh(memoryId, intent)
                     }.isSuccess
-                    data.answer(intent) to saved
+                    val answer = if (domainReview) {
+                        if (data.primaryScopes(intent).any(data::enabled))
+                            if (domainAi) "Unlock Primary to review permitted records for this AI question. I won't read records here or send anything without your exact approval."
+                            else "Unlock Primary for a local-only review of permitted records. Nothing was read or sent."
+                        else "The requested domain access is off. Grant the individual access in Companion options. Nothing was read or sent."
+                    } else data.answer(intent)
+                    answer to saved
                 }
                 if (active() && localToken == token && data.revision() == revision && data.epoch() == epoch)
                     state.value = state.value.copy(localResult = IntelligenceExchange(question,

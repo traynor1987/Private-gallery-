@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 80
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#durableGrantIsScopedAndChangedAuthorityCannotBeSubstitutedDuringWrite,uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#failedLocalAccessWriteIsNotReportedAsDurableAndCanBeRetried,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#initialPanelShowsConversationAndCompactComposerNotPermanentSettingsAndReminderButtons,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#deferredIncomingQueueReopensWithoutDroppingWorkOrRepeatingReservedSources,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#oldConsentDoesNotExpandAndExplicitNewScopePreservesEveryEncryptedReceipt,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#exactDurableAdvisoryCanFinalizeInterruptedReceiptAfterReopenWithoutSendingAgain,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#secondaryCaptureWithoutStableConversationStaysIsolatedAndFiltersOtp,uk.co.traynor.privategallery.core.companion.CompanionContinuity111Test#optInReopensOnlyCompletedDialogueWithoutRestoringActionAuthority,uk.co.traynor.privategallery.launcher.CompanionSurfaceComparison114Test#captureSameRememberedLocalTurnOnHomeAndNativeOutsidePanel,uk.co.traynor.privategallery.home2.CompanionPrimaryQuery112Test#scopedPrimaryRecordsRefreshAndProtectedNotesNeverLeaveTheirNotebook'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#durableGrantIsScopedAndChangedAuthorityCannotBeSubstitutedDuringWrite,uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#failedLocalAccessWriteIsNotReportedAsDurableAndCanBeRetried,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#initialPanelShowsConversationAndCompactComposerNotPermanentSettingsAndReminderButtons,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#deferredIncomingQueueReopensWithoutDroppingWorkOrRepeatingReservedSources,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#oldConsentDoesNotExpandAndExplicitNewScopePreservesEveryEncryptedReceipt,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#exactDurableAdvisoryCanFinalizeInterruptedReceiptAfterReopenWithoutSendingAgain,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#secondaryCaptureWithoutStableConversationStaysIsolatedAndFiltersOtp,uk.co.traynor.privategallery.core.companion.CompanionContinuity111Test#optInReopensOnlyCompletedDialogueWithoutRestoringActionAuthority,uk.co.traynor.privategallery.launcher.CompanionSurfaceComparison114Test#captureSameRememberedLocalTurnOnHomeAndNativeOutsidePanel,uk.co.traynor.privategallery.home2.CompanionPrimaryQuery112Test#scopedPrimaryRecordsRefreshAndProtectedNotesNeverLeaveTheirNotebook,uk.co.traynor.privategallery.core.companion.CompanionNotificationPipeline114Test#notificationPayloadsPreserveFourSourceIdentitiesAndExactNonreplayedMarkers,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#invalidDurationAndAbsentSessionCannotStartOrResume,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#notificationControlsHaveExactSessionIntentIdentity,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#androidBindsAndRevokesAnExplicitlyGrantedListener,uk.co.traynor.privategallery.core.guardian.CompanionNamedArchive114Test#encryptedArchiveTargetsExactPrivateNameWithoutExposingProjectionOrSubstitutingNewerThread'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -213,9 +213,35 @@ jobs:
           path: ${{ runner.temp }}/companion-114-receipt/
           retention-days: 7
           if-no-files-found: error
+      - name: Prepare one owner-approved isolated APK
+        if: success() && github.run_attempt == 1 && github.event.before == '6b828c5be62d35cdd71f529abd17e2cc4df49af3'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXACT_SOURCE"
+          out="$RUNNER_TEMP/companion-114-receipt"
+          sha256sum -c "$out/debug-apk-sha256.txt"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["exact"] and r["pass"]' "$out/android-inventory.json"
+          owner="$RUNNER_TEMP/companion-114-owner-apk"
+          mkdir -m 700 "$owner"
+          app=app/build/outputs/apk/debug/app-debug.apk
+          filename=NovaOS-2.6.11-B114-Isolated-Test.apk
+          cp -- "$app" "$owner/$filename"
+          cmp -- "$app" "$owner/$filename"
+          cp -- "$out/provenance.txt" "$out/app-debug.apk.debug-certs.txt" "$out/version-code.txt" "$out/version-name.txt" "$out/android-inventory.json" "$owner/"
+          (cd "$owner" && sha256sum "$filename" > SHA256SUMS)
+          printf '%s\n' 'Owner-approved isolated diagnostic; source-only debug package; not production, not model-certified and not an updater release.' 'Application ID: uk.co.traynor.privategallery.hiddenprototype. Separate from the production app and its data.' 'No production keys, personal data or debug key material are included.' 'If an existing isolated package conflicts, stop; do not remove an app or its data without owner approval.' > "$owner/README.txt"
+      - name: Retain the one owner-approved isolated APK
+        if: success() && github.run_attempt == 1 && github.event.before == '6b828c5be62d35cdd71f529abd17e2cc4df49af3'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-companion-owner-isolated-test
+          path: ${{ runner.temp }}/companion-114-owner-apk/
+          retention-days: 7
+          if-no-files-found: error
       - name: Clean runner-local package and debug signer
         if: always()
         shell: bash
         run: |
           rm -f "$HOME/.android/debug.keystore"
-          rm -rf app/build/outputs/apk
+          rm -rf app/build/outputs/apk "$RUNNER_TEMP/companion-114-owner-apk"
