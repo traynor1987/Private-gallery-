@@ -1,0 +1,1132 @@
+{
+  "failed_lane_original_receipt": 18420343702,
+  "focused_android_count": 186,
+  "lanes": [
+    {
+      "artifact_id": 18421356221,
+      "inventory": {
+        "count": 48,
+        "exact": true,
+        "expected": [
+          "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerEightRestoresAllExpandedTurnsWithoutReplacingOrCrossingSpaces",
+          "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces",
+          "uk.co.traynor.privategallery.core.backup.BackupUi62Test#recoveryInputDoesNotSurviveActualActivityRecreation",
+          "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#changedOrMissingSignerRetiresRestorationAndLiveGrant",
+          "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#durablePauseAndRevokeSurviveReopenedStore",
+          "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#failedPauseWriteRetiresOldUnpausedGrant",
+          "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#failedRevocationReportsUncertaintyAndImmediatelyRetiresCache",
+          "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#legacyBackupCannotRestoreWithoutExactAdmission",
+          "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer",
+          "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#initialPanelShowsConversationAndCompactComposerNotPermanentSettingsAndReminderButtons",
+          "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity",
+          "uk.co.traynor.privategallery.core.companion.CompanionLocalUnread112Test#consentAndFreshCountsMatchTheEncryptedUnreadProjectionWithoutLeakingText",
+          "uk.co.traynor.privategallery.core.guardian.GuardianContextConsent110Test#legacyGrantsCannotSendContextAndEncryptedReceiptsSurviveReconsent",
+          "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications",
+          "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp",
+          "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#secondaryCaptureWithoutStableConversationStaysIsolatedAndFiltersOtp",
+          "uk.co.traynor.privategallery.core.guardian.WhatsUpIndexAuthority113Test#notificationListenerGrantAndRevocationInvalidateIndex",
+          "uk.co.traynor.privategallery.core.guardian.WhatsUpIndexAuthority113Test#scopeAndRestoredCiphertextInvalidateIndexAndReadSession",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoGrid111Test#boundedThumbnailIsMutableAndPreservesAspectRatio",
+          "uk.co.traynor.privategallery.home2.CompanionPrimaryQuery112Test#scopedPrimaryRecordsRefreshAndProtectedNotesNeverLeaveTheirNotebook",
+          "uk.co.traynor.privategallery.launcher.AssistantProvider105UiTest#selectsGatewayChecksStatusWithoutSendingAndReturnsToLocalOnly",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#contextualOfferRequiresMatchingSavedLowerAssessmentAndFreshExactSource",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#messageReminderRequiresExactDateTimeAndSeparateAuthenticatedHandoff",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns",
+          "uk.co.traynor.privategallery.launcher.LauncherPageCarousel112UiTest#coverEmptyHomeLongPressCarouselMovesPagesWithoutChangingInner",
+          "uk.co.traynor.privategallery.launcher.LauncherPageCarousel112UiTest#innerCarouselRetiresPageMutationsOnLockOrProtection",
+          "uk.co.traynor.privategallery.launcher.LauncherPremiumSettings111UiTest#coverSearchOpensExistingCategoryAndDoesNotChangePreferences",
+          "uk.co.traynor.privategallery.launcher.LauncherPremiumSettings111UiTest#protectedLayoutRetiresFoldSetupAndLeavesResetDockDisabled",
+          "uk.co.traynor.privategallery.launcher.LauncherPremiumSettings111UiTest#unfoldedGridDropdownSavesOnlyTheChosenDisplayAndLockStillBlocksEdit",
+          "uk.co.traynor.privategallery.launcher.LauncherSanctuaryControls70Test#coverEarlyExitDropsPinPhraseAndHoldOnPauseAndKeepsPhoneAvailable",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#minimizingKeepsCompletedDialogueOnlyInRamUntilNewChatOrPermissionLoss",
+          "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#coverLauncherSettingsReturnsFromNestedScreensWithoutChangingHome",
+          "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#innerLauncherSettingsEditPreservesStoredPreferencesAndLayouts",
+          "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverModernWorkspaceUsesItsChosenToneForInheritedTextAndIcons",
+          "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverSystemsSearchOpensAllowedUtilitiesAndExcludesBlockedOnes",
+          "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverUtilityCardsDispatchExistingEntry",
+          "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap",
+          "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerUtilityCardsKeepBothColumnsAccessible",
+          "uk.co.traynor.privategallery.ui.NovaCompactDesign111UiTest#coverDarkLargeTextKeepsCompactRoutesAndSwitchSeparate",
+          "uk.co.traynor.privategallery.ui.NovaCompactDesign111UiTest#unfoldedLightLargeTextKeepsCompactRoutesAndSwitchSeparate"
+        ],
+        "observed": [
+          {
+            "case": "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerEightRestoresAllExpandedTurnsWithoutReplacingOrCrossingSpaces",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSevenRestoresOptInNovaConversationWithoutReplacingOrCrossingSpaces",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.backup.BackupUi62Test#recoveryInputDoesNotSurviveActualActivityRecreation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#changedOrMissingSignerRetiresRestorationAndLiveGrant",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#durablePauseAndRevokeSurviveReopenedStore",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#failedPauseWriteRetiresOldUnpausedGrant",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#failedRevocationReportsUncertaintyAndImmediatelyRetiresCache",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#legacyBackupCannotRestoreWithoutExactAdmission",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#initialPanelShowsConversationAndCompactComposerNotPermanentSettingsAndReminderButtons",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionLocalUnread112Test#consentAndFreshCountsMatchTheEncryptedUnreadProjectionWithoutLeakingText",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianContextConsent110Test#legacyGrantsCannotSendContextAndEncryptedReceiptsSurviveReconsent",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#secondaryCaptureWithoutStableConversationStaysIsolatedAndFiltersOtp",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.WhatsUpIndexAuthority113Test#notificationListenerGrantAndRevocationInvalidateIndex",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.WhatsUpIndexAuthority113Test#scopeAndRestoredCiphertextInvalidateIndexAndReadSession",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoGrid111Test#boundedThumbnailIsMutableAndPreservesAspectRatio",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.CompanionPrimaryQuery112Test#scopedPrimaryRecordsRefreshAndProtectedNotesNeverLeaveTheirNotebook",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.AssistantProvider105UiTest#selectsGatewayChecksStatusWithoutSendingAndReturnsToLocalOnly",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#contextualOfferRequiresMatchingSavedLowerAssessmentAndFreshExactSource",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#messageReminderRequiresExactDateTimeAndSeparateAuthenticatedHandoff",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherPageCarousel112UiTest#coverEmptyHomeLongPressCarouselMovesPagesWithoutChangingInner",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherPageCarousel112UiTest#innerCarouselRetiresPageMutationsOnLockOrProtection",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherPremiumSettings111UiTest#coverSearchOpensExistingCategoryAndDoesNotChangePreferences",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherPremiumSettings111UiTest#protectedLayoutRetiresFoldSetupAndLeavesResetDockDisabled",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherPremiumSettings111UiTest#unfoldedGridDropdownSavesOnlyTheChosenDisplayAndLockStillBlocksEdit",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherSanctuaryControls70Test#coverEarlyExitDropsPinPhraseAndHoldOnPauseAndKeepsPhoneAvailable",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#minimizingKeepsCompletedDialogueOnlyInRamUntilNewChatOrPermissionLoss",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#coverLauncherSettingsReturnsFromNestedScreensWithoutChangingHome",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#innerLauncherSettingsEditPreservesStoredPreferencesAndLayouts",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverModernWorkspaceUsesItsChosenToneForInheritedTextAndIcons",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverSystemsSearchOpensAllowedUtilitiesAndExcludesBlockedOnes",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverUtilityCardsDispatchExistingEntry",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerUtilityCardsKeepBothColumnsAccessible",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.ui.NovaCompactDesign111UiTest#coverDarkLargeTextKeepsCompactRoutesAndSwitchSeparate",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.ui.NovaCompactDesign111UiTest#unfoldedLightLargeTextKeepsCompactRoutesAndSwitchSeparate",
+            "status": "pass"
+          }
+        ],
+        "pass": true,
+        "required_count": 48,
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY"
+      },
+      "provenance": {
+        "attempt": "1",
+        "product": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+        "product_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+        "run": "53186128266",
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY",
+        "workflow_commit": "3b85b61fbbf2e54ef0806b33231079a49a968c97"
+      },
+      "sha256": "fd02a23784c34b28f08e868932436ac58fabcb3757b2c7baeed1b3d6639d9378"
+    },
+    {
+      "artifact_id": 18421275992,
+      "inventory": {
+        "count": 47,
+        "exact": true,
+        "expected": [
+          "uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#rendered_original_version_sequence_opens_only_the_independent_hidden_pin_entry",
+          "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernDeviceGalleryAndVaultRemainDistinctWithinAuthenticatedHiddenSpace",
+          "uk.co.traynor.privategallery.NovaHomePresentation17101Test#coverInnerLandscapeSplitAndLargeTextRemainUsableInBothThemes",
+          "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment",
+          "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut",
+          "uk.co.traynor.privategallery.core.companion.CompanionOutsideVoicePrivate111Test#activityIsPrivateAndIntentCarriesOnlyOpaqueGrant",
+          "uk.co.traynor.privategallery.core.companion.CompanionOverlayOrb113Test#sharedArtworkKeepsTransparentEdgesAndMatchingAttentionStates",
+          "uk.co.traynor.privategallery.core.companion.CompanionUnifiedOverlay111Test#canonicalPlacementSurvivesReloadAndMigration",
+          "uk.co.traynor.privategallery.core.companion.CompanionUnifiedOverlay111Test#homeClaimSynchronouslyRetiresOutsideAndStaleReleaseCannotDuplicate",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoGrid111UiTest#opensFromGridSwipesAndSelectsExactPhoto",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#hiddenVaultReviewHasNoSelectionOrTransferActions",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#primaryVaultReviewClosesWhenSeparateAuthorityRevoked",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#quickSearchPresetAndSemanticInitialView",
+          "uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy70Test#deviceCredentialAuthorisesOnlyTheWorkspacePause",
+          "uk.co.traynor.privategallery.launcher.CompanionIncoming110UiTest#pendingDoesNotPreviewAndSavedLowerConcernIsNeutral",
+          "uk.co.traynor.privategallery.launcher.LauncherFolder80UiTest#sanctuaryHidesExcludedAppsAndLeavesTheFolderReadOnly",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverGuardianIsLeftOfHomeAndDoesNotExposeAnInboxOrDock",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverHomeVerticalGesturesStillOpenDrawerAndWorkspace",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#foldGuardianDisplaysTheRealPanicSnapshotAndCanBeDisabled",
+          "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#foldLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe",
+          "uk.co.traynor.privategallery.launcher.LauncherNotificationBadge111UiTest#coverAlphabeticalLibraryRendersNomiDotAndMessengerNumber",
+          "uk.co.traynor.privategallery.launcher.LauncherNotificationBadge111UiTest#coverHomeFolderDockShareNumericAndDotBadgesAndDismissalWithoutChangingLaunch",
+          "uk.co.traynor.privategallery.launcher.LauncherNotificationBadge111UiTest#dockMatchesEligibleProviderUnreadWithoutExposingProtectedOrPendingText",
+          "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences",
+          "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity",
+          "uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#coverVisualSearchPlacesOnlyTheExactSelectedWidgetAndFreeCell",
+          "uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#innerExpandableProviderNeverPlacesUnsupportedOrNonmatchingWidgets",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#allHistoryDrainsAcrossConversationsAndDoesNotResendAnUnconfirmedClaim",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#individualHistoryNeverGrantsOrRevealsAndNeedsBothConsents",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#restoredInFlightClaimSettlesWithoutRepeatingIt",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#stopDuringInFlightReviewRetainsJournalWhenClearFailsAndAllowsExplicitRetry",
+          "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverContentProjectionExcludesMessagesAndPrivateBodies",
+          "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverDefaultSwipeOpensNotificationsAndDashboardStillOpensControls",
+          "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverFooterNotificationActionIsDistinctFromControlCentre",
+          "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt",
+          "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt",
+          "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#innerPreviouslySavedWorkspaceSwipeOpensNotifications",
+          "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#coverDiagnosticsCopiesOnlyPublicStatusAndMasksClipboardPreview",
+          "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#coverPermissionDenialUsesExistingSystemSettings",
+          "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#innerReadOnlyStatusKeepsUnknownSignalsExplicit",
+          "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#permissionsSectionRoutesAndroidGrantsAndHealthToTheirOwnControls"
+        ],
+        "observed": [
+          {
+            "case": "uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#rendered_original_version_sequence_opens_only_the_independent_hidden_pin_entry",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernDeviceGalleryAndVaultRemainDistinctWithinAuthenticatedHiddenSpace",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.NovaHomePresentation17101Test#coverInnerLandscapeSplitAndLargeTextRemainUsableInBothThemes",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#outsideCompanionRequiresNormalHomeEnvironment",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#serviceIsPrivateAndCannotStartWithOwnerOptOut",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideVoicePrivate111Test#activityIsPrivateAndIntentCarriesOnlyOpaqueGrant",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOverlayOrb113Test#sharedArtworkKeepsTransparentEdgesAndMatchingAttentionStates",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionUnifiedOverlay111Test#canonicalPlacementSurvivesReloadAndMigration",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionUnifiedOverlay111Test#homeClaimSynchronouslyRetiresOutsideAndStaleReleaseCannotDuplicate",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoGrid111UiTest#opensFromGridSwipesAndSelectsExactPhoto",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#hiddenVaultReviewHasNoSelectionOrTransferActions",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#primaryVaultReviewClosesWhenSeparateAuthorityRevoked",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#quickSearchPresetAndSemanticInitialView",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy70Test#deviceCredentialAuthorisesOnlyTheWorkspacePause",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionIncoming110UiTest#pendingDoesNotPreviewAndSavedLowerConcernIsNeutral",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolder80UiTest#sanctuaryHidesExcludedAppsAndLeavesTheFolderReadOnly",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverGuardianIsLeftOfHomeAndDoesNotExposeAnInboxOrDock",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverHomeVerticalGesturesStillOpenDrawerAndWorkspace",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#foldGuardianDisplaysTheRealPanicSnapshotAndCanBeDisabled",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#foldLastHomeGridAndPagerHeightStayFixedDuringLibrarySwipe",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherNotificationBadge111UiTest#coverAlphabeticalLibraryRendersNomiDotAndMessengerNumber",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherNotificationBadge111UiTest#coverHomeFolderDockShareNumericAndDotBadgesAndDismissalWithoutChangingLaunch",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherNotificationBadge111UiTest#dockMatchesEligibleProviderUnreadWithoutExposingProtectedOrPendingText",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#coverVisualSearchPlacesOnlyTheExactSelectedWidgetAndFreeCell",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#innerExpandableProviderNeverPlacesUnsupportedOrNonmatchingWidgets",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#allHistoryDrainsAcrossConversationsAndDoesNotResendAnUnconfirmedClaim",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#individualHistoryNeverGrantsOrRevealsAndNeedsBothConsents",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#restoredInFlightClaimSettlesWithoutRepeatingIt",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#stopDuringInFlightReviewRetainsJournalWhenClearFailsAndAllowsExplicitRetry",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverContentProjectionExcludesMessagesAndPrivateBodies",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverDefaultSwipeOpensNotificationsAndDashboardStillOpensControls",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverFooterNotificationActionIsDistinctFromControlCentre",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#innerPreviouslySavedWorkspaceSwipeOpensNotifications",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#coverDiagnosticsCopiesOnlyPublicStatusAndMasksClipboardPreview",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#coverPermissionDenialUsesExistingSystemSettings",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#innerReadOnlyStatusKeepsUnknownSignalsExplicit",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest#permissionsSectionRoutesAndroidGrantsAndHealthToTheirOwnControls",
+            "status": "pass"
+          }
+        ],
+        "pass": true,
+        "required_count": 47,
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY"
+      },
+      "provenance": {
+        "attempt": "1",
+        "product": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+        "product_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+        "run": "53186128266",
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY",
+        "workflow_commit": "3b85b61fbbf2e54ef0806b33231079a49a968c97"
+      },
+      "sha256": "f5823511f6e35f0bdfca23daa645797c93352de8ed8c8ae28e8f20d477ad91cc"
+    },
+    {
+      "artifact_id": 18421096647,
+      "inventory": {
+        "count": 9,
+        "exact": true,
+        "expected": [
+          "uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#durableGrantIsScopedAndChangedAuthorityCannotBeSubstitutedDuringWrite",
+          "uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#failedLocalAccessWriteIsNotReportedAsDurableAndCanBeRetried",
+          "uk.co.traynor.privategallery.core.companion.CompanionNotificationPipeline114Test#notificationPayloadsPreserveFourSourceIdentitiesAndExactNonreplayedMarkers",
+          "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#invalidDurationAndAbsentSessionCannotStartOrResume",
+          "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#notificationControlsHaveExactSessionIntentIdentity",
+          "uk.co.traynor.privategallery.core.guardian.CompanionNamedArchive114Test#encryptedArchiveTargetsExactPrivateNameWithoutExposingProjectionOrSubstitutingNewerThread",
+          "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#deferredIncomingQueueReopensWithoutDroppingWorkOrRepeatingReservedSources",
+          "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#androidBindsAndRevokesAnExplicitlyGrantedListener",
+          "uk.co.traynor.privategallery.launcher.CompanionSurfaceComparison114Test#captureSameRememberedLocalTurnOnHomeAndNativeOutsidePanel"
+        ],
+        "observed": [
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#durableGrantIsScopedAndChangedAuthorityCannotBeSubstitutedDuringWrite",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#failedLocalAccessWriteIsNotReportedAsDurableAndCanBeRetried",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionNotificationPipeline114Test#notificationPayloadsPreserveFourSourceIdentitiesAndExactNonreplayedMarkers",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#invalidDurationAndAbsentSessionCannotStartOrResume",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#notificationControlsHaveExactSessionIntentIdentity",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.CompanionNamedArchive114Test#encryptedArchiveTargetsExactPrivateNameWithoutExposingProjectionOrSubstitutingNewerThread",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#deferredIncomingQueueReopensWithoutDroppingWorkOrRepeatingReservedSources",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#androidBindsAndRevokesAnExplicitlyGrantedListener",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionSurfaceComparison114Test#captureSameRememberedLocalTurnOnHomeAndNativeOutsidePanel",
+            "status": "pass"
+          }
+        ],
+        "pass": true,
+        "required_count": 9,
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY"
+      },
+      "provenance": {
+        "attempt": "1",
+        "product": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+        "product_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+        "run": "53186128266",
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY",
+        "workflow_commit": "3b85b61fbbf2e54ef0806b33231079a49a968c97"
+      },
+      "sha256": "6647fcffb853f2e558b457d535395ebb6ab6de01ba84ffcd1309ee5db2503325"
+    },
+    {
+      "artifact_id": 18421086885,
+      "inventory": {
+        "count": 34,
+        "exact": true,
+        "expected": [
+          "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#actualMatchedActivityResultIsRequiredAndFreshAuthenticationCannotRenewOldPrompt",
+          "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#hiddenResultNeverFallsBackToPrimaryAndRejectedBytesAreWiped",
+          "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#measuredPopulatedFullRestorePreservesOriginalsAndReportsOnlyRealWork",
+          "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#retirementDuringMeasuredDestinationWriteNeverPublishesVerification",
+          "uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+          "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+          "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDialogIsExplicitAndKeepsSavedNoteAndTasksUnchanged",
+          "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible",
+          "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenNotebookProtectionChangesWhileVisible",
+          "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSavedSourceChangesWhileVisible",
+          "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSpaceRetiresWhileVisible",
+          "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryRequiresExactSavedOrdinarySourceAndNoDraftOrReplay",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexEnrollmentOwnerAndroidTest#wrongOwnerAndDeviceFactoryAreDeniedBeforeIndexAccess",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexQualifiedEnrollmentJourneyTest#realHiddenControllerCreateReuseClearAndLock",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexQualifiedEnrollmentJourneyTest#realPrimaryControllerCreateReuseClearAndRevoke",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedHiddenReviewRejectsTamperedOriginalOnReuse",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedScopeRetirementInvalidatesRetainedReview",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#hiddenOriginalIsReadOnlyAndOldEpochCannotReviewAfterUnlock",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#primaryReviewRequiresSeparateCurrentAuthentication",
+          "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#realModelReviewedPrimarySelectionMovesOnlyVerifiedEncryptedCopy",
+          "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#durableHourAndAlwaysRequireForegroundExactReadsAndRevokeAcrossReopen",
+          "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#restrictiveMigrationExactReadReopenRevokeAndReplay",
+          "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation",
+          "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage"
+        ],
+        "observed": [
+          {
+            "case": "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#actualMatchedActivityResultIsRequiredAndFreshAuthenticationCannotRenewOldPrompt",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.ExternalEditingLifecycle176Test#hiddenResultNeverFallsBackToPrimaryAndRejectedBytesAreWiped",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#measuredPopulatedFullRestorePreservesOriginalsAndReportsOnlyRealWork",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#retirementDuringMeasuredDestinationWriteNeverPublishesVerification",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDialogIsExplicitAndKeepsSavedNoteAndTasksUnchanged",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenNotebookProtectionChangesWhileVisible",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSavedSourceChangesWhileVisible",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSpaceRetiresWhileVisible",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.home2.NovaNotesPresentation107Test#localSummaryRequiresExactSavedOrdinarySourceAndNoDraftOrReplay",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexEnrollmentOwnerAndroidTest#wrongOwnerAndDeviceFactoryAreDeniedBeforeIndexAccess",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexQualifiedEnrollmentJourneyTest#realHiddenControllerCreateReuseClearAndLock",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexQualifiedEnrollmentJourneyTest#realPrimaryControllerCreateReuseClearAndRevoke",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedHiddenReviewRejectsTamperedOriginalOnReuse",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#exactModelIndexedScopeRetirementInvalidatesRetainedReview",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#hiddenOriginalIsReadOnlyAndOldEpochCannotReviewAfterUnlock",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#primaryReviewRequiresSeparateCurrentAuthentication",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSourceTest#realModelReviewedPrimarySelectionMovesOnlyVerifiedEncryptedCopy",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#durableHourAndAlwaysRequireForegroundExactReadsAndRevokeAcrossReopen",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.TaskLocalRead107AndroidTest#restrictiveMigrationExactReadReopenRevokeAndReplay",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#dragUsesBothAxesWithoutLaunchingAnyDestination",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage",
+            "status": "pass"
+          }
+        ],
+        "pass": true,
+        "required_count": 34,
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY"
+      },
+      "provenance": {
+        "attempt": "1",
+        "product": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+        "product_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+        "run": "53186128266",
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY",
+        "workflow_commit": "3b85b61fbbf2e54ef0806b33231079a49a968c97"
+      },
+      "sha256": "b8a51a30c7fb2f722604fafc37696d60d3eb7fb44d02834f929c2d06135f7eeb"
+    },
+    {
+      "artifact_id": 18423557542,
+      "inventory": {
+        "count": 48,
+        "exact": true,
+        "expected": [
+          "uk.co.traynor.privategallery.core.companion.CompanionContinuity111Test#optInReopensOnlyCompletedDialogueWithoutRestoringActionAuthority",
+          "uk.co.traynor.privategallery.core.companion.CompanionLocalRefresh112Test#optedInRefreshRestoresIntentNotResultAndRechecksScope",
+          "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#exactDurableAdvisoryCanFinalizeInterruptedReceiptAfterReopenWithoutSendingAgain",
+          "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#oldConsentDoesNotExpandAndExplicitNewScopePreservesEveryEncryptedReceipt",
+          "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation",
+          "uk.co.traynor.privategallery.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages",
+          "uk.co.traynor.privategallery.core.guardian.WhatsUpPerformance113Test#populatedIndexAuthorityInvalidationAndTimings",
+          "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#dueReminderSnoozeAndCompleteThroughActualTasksUi",
+          "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder",
+          "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#undoCannotDeleteEditedReminderAndRevocationRetiresReceipt",
+          "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#unreadableDeliveryIndexIsNotAbsence",
+          "uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverCloudDisconnectedLeavesOfflineCommandsAvailable",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected",
+          "uk.co.traynor.privategallery.launcher.CompanionOutsideCatalogue111UiTest#approvedReadingAndAudioLabelsReviewExactlyAndStaleConfirmationIsDisabled",
+          "uk.co.traynor.privategallery.launcher.CompanionOutsideCatalogue111UiTest#sensitiveAndUnknownPackageIdsAreNotOfferedEvenIfInstalled",
+          "uk.co.traynor.privategallery.launcher.ConversationSpectrum110UiTest#aggregateReaderRetriesTemporaryUnavailabilityAndDiscardsOnRevocation",
+          "uk.co.traynor.privategallery.launcher.ConversationSpectrum110UiTest#needleStatesExposeNoEvidenceEmpathyNeutralAndAccumulatedHarm",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#coverDenseFolderPreviewKeepsNineBadgesWithinEveryMask",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#coverFolderPreviewKeepsEveryBadgeWithinTheOuterMask",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#coverTinyDensePreviewFallsBackToTwoByTwo",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerDenseFolderPreviewKeepsNineBadgesWithinEveryMask",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerFolderPreviewKeepsEveryBadgeWithinTheOuterMask",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerFolderTileAppearanceEditorAppliesToNormalAndSmartHomeTiles",
+          "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerThemePreviewRendersTheSameDraftFolderShapeAndFinish",
+          "uk.co.traynor.privategallery.launcher.LauncherThemesStudioUiTest#innerPreviewAndDefaultRestoreKeepBothDisplaysIntact",
+          "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#capturedBadgeDefaultsOnButPreservesAnExplicitOwnerOptOut",
+          "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable",
+          "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+          "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+          "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#dashboardShowsRealFixtureTotalsAndBudgetWithoutGrantingOrSending",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion111UiTest#coverBottomPanelKeepsComposerPinnedAndRestoresBubble",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion111UiTest#coverEditableReminderNeverClaimsSaveBeforeConfirmation",
+          "uk.co.traynor.privategallery.launcher.NovaCompanion111UiTest#innerBottomPanelKeepsComposerPinnedAndRestoresBubble",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLocalHistory111UiTest#coverLocalRangeRequiresFreshConfirmation",
+          "uk.co.traynor.privategallery.launcher.WhatsUpLocalHistory111UiTest#innerLocalRangeRequiresFreshConfirmation",
+          "uk.co.traynor.privategallery.novaos2.NovaPremiumSystem111UiTest#permissionsDetailsExpandWithoutGrantingAndExistingAndroidRouteRemains",
+          "uk.co.traynor.privategallery.novaos2.NovaPremiumSystem111UiTest#premiumPaletteKeepsReadableLightAndDarkPairs"
+        ],
+        "observed": [
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionContinuity111Test#optInReopensOnlyCompletedDialogueWithoutRestoringActionAuthority",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.companion.CompanionLocalRefresh112Test#optedInRefreshRestoresIntentNotResultAndRechecksScope",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#exactDurableAdvisoryCanFinalizeInterruptedReceiptAfterReopenWithoutSendingAgain",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#oldConsentDoesNotExpandAndExplicitNewScopePreservesEveryEncryptedReceipt",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.core.guardian.WhatsUpPerformance113Test#populatedIndexAuthorityInvalidationAndTimings",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#dueReminderSnoozeAndCompleteThroughActualTasksUi",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#undoCannotDeleteEditedReminderAndRevocationRetiresReceipt",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#unreadableDeliveryIndexIsNotAbsence",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverCloudDisconnectedLeavesOfflineCommandsAvailable",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionOutsideCatalogue111UiTest#approvedReadingAndAudioLabelsReviewExactlyAndStaleConfirmationIsDisabled",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.CompanionOutsideCatalogue111UiTest#sensitiveAndUnknownPackageIdsAreNotOfferedEvenIfInstalled",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.ConversationSpectrum110UiTest#aggregateReaderRetriesTemporaryUnavailabilityAndDiscardsOnRevocation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.ConversationSpectrum110UiTest#needleStatesExposeNoEvidenceEmpathyNeutralAndAccumulatedHarm",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#coverDenseFolderPreviewKeepsNineBadgesWithinEveryMask",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#coverFolderPreviewKeepsEveryBadgeWithinTheOuterMask",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#coverTinyDensePreviewFallsBackToTwoByTwo",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerDenseFolderPreviewKeepsNineBadgesWithinEveryMask",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerFolderPreviewKeepsEveryBadgeWithinTheOuterMask",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerFolderTileAppearanceEditorAppliesToNormalAndSmartHomeTiles",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherFolderPreview107UiTest#innerThemePreviewRendersTheSameDraftFolderShapeAndFinish",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherThemesStudioUiTest#innerPreviewAndDefaultRestoreKeepBothDisplaysIntact",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#capturedBadgeDefaultsOnButPreservesAnExplicitOwnerOptOut",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#dashboardShowsRealFixtureTotalsAndBudgetWithoutGrantingOrSending",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion111UiTest#coverBottomPanelKeepsComposerPinnedAndRestoresBubble",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion111UiTest#coverEditableReminderNeverClaimsSaveBeforeConfirmation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.NovaCompanion111UiTest#innerBottomPanelKeepsComposerPinnedAndRestoresBubble",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#compactRowsUseExactPreviewStatesAndKeepProtectedTextPrivate",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLocalHistory111UiTest#coverLocalRangeRequiresFreshConfirmation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.launcher.WhatsUpLocalHistory111UiTest#innerLocalRangeRequiresFreshConfirmation",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaPremiumSystem111UiTest#permissionsDetailsExpandWithoutGrantingAndExistingAndroidRouteRemains",
+            "status": "pass"
+          },
+          {
+            "case": "uk.co.traynor.privategallery.novaos2.NovaPremiumSystem111UiTest#premiumPaletteKeepsReadableLightAndDarkPairs",
+            "status": "pass"
+          }
+        ],
+        "pass": true,
+        "required_count": 48,
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY"
+      },
+      "provenance": {
+        "attempt": "1",
+        "product": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+        "product_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+        "run": "53192250742",
+        "scope": "PUBLIC_ADMITTED_MODEL_EQUIPPED_FOCUSED_DIAGNOSTIC_ONLY",
+        "workflow_commit": "1053a250e58e64969d898d727452c69be39a26ed"
+      },
+      "sha256": "45855f5870d1a63be3693f09d414f37bbc0528986575212f1b3944b09a896648"
+    }
+  ],
+  "privacy_blocker": "Captured result remains visible after general cloud consent revoke or captured grant expiry. Requires corrected source and new verification; no certification/signing authority.",
+  "product": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+  "product_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+  "red_regression_run": 53194308898,
+  "status": "PRE_CORRECTION_BASELINE_NOT_FINAL_CERTIFICATION",
+  "unsigned": {
+    "artifact_id": 18422843528,
+    "jvm_inventory": {
+      "cases": [
+        "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#crashWindowsQuarantineInsteadOfRevivingAnOlderApproval",
+        "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#currentIndependentMarkerRetiresReplayedAndMissingAppFilesAcrossFreshObjects",
+        "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#exactRouteBindingSurvivesReopenAcknowledgementAndRevocation",
+        "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#explicitPendingRetryReceiptAndTerminalMetadataSurviveReopen",
+        "uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#legacyUnboundOutboxCannotAcquireNewRouteIdentity",
+        "uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#boundsPreserveUnicodeAndRejectOversizedBodies",
+        "uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#excerptsAreVerbatimAndNoMoreThanThree",
+        "uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#whitespaceAndEmptyNoteDoNotCreateContent",
+        "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#alwaysGrantRequiresFreshExplicitChoiceAndRevocationWitness",
+        "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#hourGrantExactScopeClockExpiryAndReplayFailClosed",
+        "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#missingCorruptAndInterruptedStatesNeverReset",
+        "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#oneExactDispatchExpiresRevokesAndCannotSurviveRestart",
+        "uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#onlyRestrictiveEnrollmentThenExactExplicitAskAndRevoke"
+      ],
+      "count": 13,
+      "errors": 0,
+      "failures": 0,
+      "report_sha256": {
+        "jvm-TEST-uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest.xml": "ce7ad27018c8577f4c53c1b3f90ab67fa98e947727862b2fb6d7ae993a93d23f",
+        "jvm-TEST-uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest.xml": "ab1b26efa79d0a5b945c232c30dd7f136b81890a27713f52ec4d6a187c9d59b0",
+        "jvm-TEST-uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest.xml": "462ee84a176ec9660f938d76e6bb5589a08f534fd4c793ef74f767c819b07bdb"
+      },
+      "skipped": 0
+    },
+    "provenance": {
+      "attempt": "1",
+      "derivative": "6255447570495773520d5edf54a681f3bc9b0f56",
+      "run": "53192680798",
+      "scope": "EXACT_BUILD114_UNSIGNED_PRODUCTION_EQUIVALENT_CANDIDATE_NO_SIGNING_OR_PUBLICATION",
+      "source": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+      "source_tree": "2c4e75db50bb5308c5b73b6175fec7b481dfc80c",
+      "wrapper": "50ef2b34f3584746797ce195a0df6a538ab2c627"
+    },
+    "receipt": {
+      "apk_retained": false,
+      "checks": [
+        "compile",
+        "lint",
+        "classpath-and-assets",
+        "merged-manifest",
+        "unsigned-zip",
+        "no-signer",
+        "backup-exclusions",
+        "pinned-model-and-runtime",
+        "Tor-native",
+        "OCR-two-64-bit-ABI",
+        "16KiB-alignment"
+      ],
+      "derivative_commit": "6255447570495773520d5edf54a681f3bc9b0f56",
+      "identity": {
+        "bytes": 224598308,
+        "expected_manifest_sha256": "8a589eaabc9ff4bc971395d53d6e5d49cd68eb548e6de1dcca2aa5b0628baca5",
+        "merged_manifest_contract_sha256": "74f1961ab0770e1226bdb7b6fcfe7ed999ce4bd093c3d6418e6ee6176560b115",
+        "native_abis": [
+          "arm64-v8a",
+          "armeabi-v7a",
+          "x86",
+          "x86_64"
+        ],
+        "package": "uk.co.traynor.privategallery",
+        "sha256": "980fd3f8abdf391860667049138f3c4271572ed782fbc7b4b064cec8f9174e82",
+        "signed": false,
+        "source_manifest_declarations_checked": 77,
+        "versionCode": 114,
+        "versionName": "2.6.11"
+      },
+      "product_commit": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+      "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+      "status": "unsigned-candidate-verified-not-retained"
+    },
+    "sha256": "87b0628e74f4a164eca8fd754b137ac253f434485cb45be402b4bae9e8914714"
+  }
+}
