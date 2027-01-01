@@ -449,7 +449,8 @@ private fun VaultFixture() {
 @Composable
 internal fun SettingsFixture(theme: AppTheme, allowSecretPin: Boolean = false,
     onHiddenChanged: (Boolean) -> Unit = {}, onBiometricRequest: (((Boolean) -> Unit) -> Unit)? = null,
-    initialDiscovered:Boolean=false, initialHidden:Boolean=false, storagePanel:(@Composable ()->Unit)?=null, onTimeout: (AutoLockTimeout) -> Unit) {
+    initialDiscovered:Boolean=false, initialHidden:Boolean=false, storagePanel:(@Composable ()->Unit)?=null,
+    onCheckForUpdates: () -> Unit = {}, onTimeout: (AutoLockTimeout) -> Unit) {
     var discovered by remember { mutableStateOf(initialDiscovered) }
     var hidden by remember { mutableStateOf(initialHidden) }
     var screenshots by remember { mutableStateOf(false) }
@@ -457,7 +458,7 @@ internal fun SettingsFixture(theme: AppTheme, allowSecretPin: Boolean = false,
         updateStatus = "Up to date", updateLastChecked = "Today", updateAvailable = false, biometricEnabled = true,
         recoveryKeyConfigured = true, browserSearchEngine = BrowserSearchEngine.GOOGLE, clearBrowserDataOnLock = true,
         onAutoLockTimeoutChanged = onTimeout, onThemeChanged = {}, onAllowScreenshotsChanged = { screenshots = it }, onBrowserSearchEngineChanged = {},
-        onClearBrowserDataOnLockChanged = {}, onClearBrowserData = {}, onCheckForUpdates = {}, onDownloadUpdate = {},
+        onClearBrowserDataOnLockChanged = {}, onClearBrowserData = {}, onCheckForUpdates = onCheckForUpdates, onDownloadUpdate = {},
         onChangePin = { _, _ -> Result.success(Unit) }, onLock = {}, browserAutoConnectVpn = true, browserRequireVpn = true,
         onBrowserAutoConnectVpnChanged = {}, onBrowserRequireVpnChanged = {}, onImportWireGuardProfile = {},
         vpnProfileStatus = "", vpnConnectionState = VpnConnectionState.DISCONNECTED, vpnProfiles = emptyList(), onSelectVpnProfile = {}, onRemoveVpnProfile = {},

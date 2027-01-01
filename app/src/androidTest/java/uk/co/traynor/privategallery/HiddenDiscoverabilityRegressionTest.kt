@@ -51,6 +51,15 @@ class HiddenDiscoverabilityRegressionTest {
     owner.hidden.leave();activity.openHiddenFromSettings(completed)
     assertFalse("A completed sequence is one use",owner.hidden.selected)
     primary(Route.VAULT);activity.openHiddenFromSettings(completeSequence());assertFalse(owner.hidden.selected)
+    primary(Route.SETTINGS);state<Boolean>("hideContent").value=false
+    var time=0L
+    val expired=HiddenEntrySequence {time}
+    repeat(5){assertFalse(expired.tap(false))};assertFalse(expired.tap(true));repeat(3){assertFalse(expired.tap(false))};assertTrue(expired.tap(false))
+    time=30_000L
+    activity.openHiddenFromSettings(expired);assertFalse("Expired completion cannot select the private space",owner.hidden.selected)
+    assertFalse(owner.hidden.session.isUnlocked)
+    time=0L
+    activity.openHiddenFromSettings(expired);assertFalse("Rejected completion cannot be revived",owner.hidden.selected)
     primary(Route.SETTINGS);state<Boolean>("hideContent").value=true
     activity.openHiddenFromSettings(completeSequence());assertFalse(owner.hidden.selected)
    }finally{state<Boolean>("hideContent").value=oldHide;cleanup()}
@@ -104,6 +113,20 @@ class HiddenDiscoverabilityRegressionTest {
    compose.runOnIdle { assertFalse(owner.hidden.selected); assertFalse(owner.hidden.session.isUnlocked) }
    compose.onNodeWithContentDescription("Clear search").performClick()
    compose.onNodeWithTag("space-settings-search").performTextInput("Updates")
+   compose.onNodeWithText("Updates & About").performScrollTo().performClick()
+   val installedTarget=compose.onNodeWithTag("settings-installed-version").performScrollTo().assertHasClickAction()
+   val aboutTarget=compose.onNodeWithTag("settings-about-version").performScrollTo().assertHasClickAction()
+   val installedBounds=installedTarget.fetchSemanticsNode().boundsInRoot
+   val aboutBounds=aboutTarget.fetchSemanticsNode().boundsInRoot
+   assertTrue("Distinct version controls must remain physically separate",installedBounds.right<=aboutBounds.left ||
+       aboutBounds.right<=installedBounds.left || installedBounds.bottom<=aboutBounds.top || aboutBounds.bottom<=installedBounds.top)
+   // Touch the visible controls, not a test-only entry callback.
+   repeat(5){compose.onNodeWithText("Installed").performScrollTo().performClick()}
+   compose.onNodeWithText("Installed").performScrollTo().performClick()
+   compose.onNodeWithText("NovaOS ${BuildConfig.VERSION_NAME}").performScrollTo().performClick()
+   repeat(4){compose.onNodeWithText("Installed").performScrollTo().performClick()}
+   compose.runOnIdle{assertFalse(owner.hidden.selected);assertFalse(owner.hidden.session.isUnlocked)}
+   compose.onNodeWithContentDescription("Back to Settings").performClick()
    compose.onNodeWithText("Updates & About").performScrollTo().performClick()
    repeat(5){compose.onNodeWithText("Installed").performScrollTo().performClick()}
    compose.runOnIdle{assertFalse(owner.hidden.selected)}

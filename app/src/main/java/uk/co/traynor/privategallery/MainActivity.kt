@@ -6115,6 +6115,7 @@ internal fun SettingsHome(
     var discovery by remember { mutableStateOf(uk.co.traynor.privategallery.core.security.SecretDiscoveryState()) }
     var hiddenOpen by remember { mutableStateOf(false) }
     val hiddenEntry = remember { uk.co.traynor.privategallery.core.hidden.HiddenEntrySequence(android.os.SystemClock::elapsedRealtime) }
+    var aboutComponentId by remember { mutableStateOf<String?>(null) }
     var hiddenPickerActive by remember { mutableStateOf(false) }
     if (hiddenOpen && BuildConfig.HIDDEN_ENABLED) uk.co.traynor.privategallery.ui.HiddenVaultDialog(
         onPickerActive = { hiddenPickerActive = it }, onDismiss = { hiddenOpen = false },
@@ -6126,6 +6127,7 @@ internal fun SettingsHome(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 settingsQuery = ""
+                aboutComponentId = null
                 if (!hiddenPickerActive) hiddenOpen = false
                 hiddenEntry.reset()
                 diagnosticsGate.reset()
@@ -6139,18 +6141,33 @@ internal fun SettingsHome(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { hiddenEntry.reset(); lifecycleOwner.lifecycle.removeObserver(observer); onCancelSensitiveAuthentication() }
     }
+    fun resetAboutNavigation() { discovery = discovery.reset(); hiddenEntry.reset(); diagnosticsGate.reset() }
+    fun leaveAboutComponent() { resetAboutNavigation(); aboutComponentId = null }
     androidx.activity.compose.BackHandler(category != null || secretOpen) {
-        if (secretOpen) secretOpen = false else category = null
+        if (secretOpen) secretOpen = false
+        else if (aboutComponentId != null) leaveAboutComponent()
+        else category = null
     }
     LaunchedEffect(category, secretDiscovered) {
         if (category != SettingsCategory.SECURITY || !secretDiscovered) secretOpen = false
-        if (category != SettingsCategory.ABOUT) { discovery = discovery.reset(); hiddenEntry.reset(); diagnosticsGate.reset() }
+        if (category != SettingsCategory.ABOUT) { aboutComponentId = null; resetAboutNavigation() }
         if (category != SettingsCategory.DEBUG) diagnosticsAuthenticated = false
     }
+    LaunchedEffect(hideContent, showHiddenSettings) { if (hideContent || showHiddenSettings) leaveAboutComponent() }
     var changingPin by remember { mutableStateOf(false) }
     var showingLicences by remember { mutableStateOf(false) }
+    val onInstalledTap: () -> Unit = {
+        discovery = discovery.tapInstalled()
+        if (hiddenEntry.tap(false) && BuildConfig.HIDDEN_ENABLED) { if (onOpenHidden != null) onOpenHidden(hiddenEntry) else if(hiddenEntry.consumeCompletion()) hiddenOpen = true }
+        if (discovery.discovered && !secretDiscovered) onSecretDiscoveryChanged(true)
+    }
+    val onAboutVersionTap: () -> Unit = {
+        discovery = discovery.tapVersion()
+        hiddenEntry.tap(true)
+        if (diagnosticsGate.tap()) authAction = java.util.UUID.randomUUID().toString() to "diagnostics"
+    }
     val settingsModifier = if (SettingsLayoutPolicy.isVerticallyScrollable) {
-        modifier.verticalScroll(androidx.compose.runtime.key(category) { rememberScrollState() })
+        modifier.verticalScroll(androidx.compose.runtime.key(category, aboutComponentId) { rememberScrollState() })
     } else {
         modifier
     }
@@ -6237,6 +6254,14 @@ internal fun SettingsHome(
                     Text("Secret", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
             }
+        } else if (category == SettingsCategory.ABOUT && !hideContent && !showHiddenSettings) {
+            val componentTitle = uk.co.traynor.privategallery.core.ui.NovaBundledComponents.entries
+                .firstOrNull { it.id == aboutComponentId }?.title
+            uk.co.traynor.privategallery.ui.NovaUpdatesAboutHeader(
+                title = if (componentTitle != null) "Component information" else category!!.title,
+                backLabel = if (componentTitle != null) "Back to Updates & About" else "Back to Settings",
+                onBack = { if (aboutComponentId != null) leaveAboutComponent() else category = null },
+            )
         } else {
             NovaCompactCard {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -6435,12 +6460,39 @@ internal fun SettingsHome(
         if (category == SettingsCategory.AI && !showHiddenSettings) {
             uk.co.traynor.privategallery.ui.AiEditingSettings()
         }
-        if (category == SettingsCategory.ABOUT) SettingsSection(SettingsSections.UPDATES) {
-            androidx.compose.material3.Surface(onClick = {
-                discovery = discovery.tapInstalled()
-                if (hiddenEntry.tap(false) && BuildConfig.HIDDEN_ENABLED) { if (onOpenHidden != null) onOpenHidden(hiddenEntry) else if(hiddenEntry.consumeCompletion()) hiddenOpen = true }
-                if (discovery.discovered && !secretDiscovered) onSecretDiscoveryChanged(true)
-            }, shape = GalleryTokens.RowShape, modifier = Modifier.testTag("settings-installed-version"),
+        if (category == SettingsCategory.ABOUT && !hideContent && !showHiddenSettings) {
+            val archiveContent: (@Composable () -> Unit)? = if (liveUpdater != null) ({
+                uk.co.traynor.privategallery.core.update.UpdateArchiveSettings(liveUpdater,
+                    onOpen = ::resetAboutNavigation,
+                    trigger = { enabled, open ->
+                        uk.co.traynor.privategallery.ui.NovaUpdatesActionRow("Review older update packages",
+                            Icons.Default.Backup, enabled = enabled, onClick = open)
+                    })
+            }) else null
+            val progressContent: (@Composable () -> Unit)? = if (liveUpdate != null) ({
+                uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface(
+                    liveUpdate, onCancel = { liveUpdater?.cancel() }, onRetry = { resetAboutNavigation(); onDownloadUpdate() })
+            }) else null
+            uk.co.traynor.privategallery.ui.NovaUpdatesAboutHub(
+                installedVersion = BuildConfig.VERSION_NAME,
+                installedBuild = BuildConfig.VERSION_CODE.toLong(),
+                state = liveUpdate, updateStatus = updateStatus,
+                lastChecked = liveUpdater?.lastChecked ?: updateLastChecked,
+                testEdition = BuildConfig.NOVAOS_TEST_EDITION, updateAvailable = updateAvailable,
+                canBackup = updateOwner?.canCreatePreUpdateBackup() == true,
+                selectedId = aboutComponentId,
+                onInstalled = onInstalledTap, onVersion = onAboutVersionTap,
+                onCheck = { resetAboutNavigation(); onCheckForUpdates() },
+                onDownload = { resetAboutNavigation(); onDownloadUpdate() },
+                onBackup = { resetAboutNavigation(); onOpenNovaBackup() },
+                onComponent = { resetAboutNavigation(); aboutComponentId = it },
+                onLicences = { resetAboutNavigation(); showingLicences = true },
+                archive = archiveContent, downloadProgress = progressContent,
+                discoveryNotice = discovery.discovered && secretDiscovered,
+            )
+        }
+        if (category == SettingsCategory.ABOUT && (hideContent || showHiddenSettings)) SettingsSection(SettingsSections.UPDATES) {
+            androidx.compose.material3.Surface(onClick = onInstalledTap, shape = GalleryTokens.RowShape, modifier = Modifier.testTag("settings-installed-version"),
                 color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("Installed", style = MaterialTheme.typography.titleMedium)
@@ -6476,12 +6528,8 @@ internal fun SettingsHome(
                 } else if (liveUpdate==null && updateAvailable) Button(onClick=onDownloadUpdate,modifier=Modifier.fillMaxWidth()){Text("Download & Install")}
             }
         }
-        if (category == SettingsCategory.ABOUT) SettingsSection(SettingsSections.ABOUT) {
-            androidx.compose.material3.Surface(onClick = {
-                discovery = discovery.tapVersion()
-                hiddenEntry.tap(true)
-                if (diagnosticsGate.tap()) authAction = java.util.UUID.randomUUID().toString() to "diagnostics"
-            }, shape = GalleryTokens.RowShape, modifier = Modifier.testTag("settings-about-version"),
+        if (category == SettingsCategory.ABOUT && (hideContent || showHiddenSettings)) SettingsSection(SettingsSections.ABOUT) {
+            androidx.compose.material3.Surface(onClick = onAboutVersionTap, shape = GalleryTokens.RowShape, modifier = Modifier.testTag("settings-about-version"),
                 color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Text(versionPresentation.about(), Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.titleMedium)
             }

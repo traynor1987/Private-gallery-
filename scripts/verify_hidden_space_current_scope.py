@@ -22,7 +22,8 @@ BASELINE = "13d4b78edb06244cdb654b8061a9ac16323f5fd9"
 BASELINE_TREE = "29cda9f4fa685f9a3411fb7c51c04c6de0e3140f"
 BASELINE_SCOPE_SHA256 = "1e470033ebe27015a524b29ae638cb981b9260976e2f8058865e1bc8615970f5"
 BUILD113_GRADLE_BLOB = "07f45fa0abc85af039adb862d44fce90addc7aeb"
-# These are exact draft source pins from 7f72a625f7a060356e190b2d3e8aeff4f02601ed,
+# Isolated next-build preview based on 6499369; version metadata deliberately remains 114 until integration.
+# Never admit this preview as the certified Build114 release. Exact source pins,
 # not a claim of final independent Build114 certification. A changed candidate
 # must be re-reviewed and the exact pins updated, never approved by directory.
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
@@ -95,9 +96,17 @@ DRAFT_SOURCE_PINS = {
         None, "4e0721c9c95bc6432d1a87e5ed2adf1259097cd6",
         "bc9734fedc0a5a16826f778f8dd873dbd44bc505c9e3e93dce75f7ecdfc36be7",
     ),
+    "ui/NovaBundledComponents.java": (
+        None, "512605e89703c29e5e21c6abdb9d318343a49efe",
+        "9887ccfc601c72b36d15f3d98b1b23eb9c2f5e5c958358e314e973714d3746e5",
+    ),
+    "update/UpdateArchiveSettings.kt": (
+        '0a2be67ebf96ae10aa9105db6364a0c73fa64ce0', "8149f73cade36c5f708dd9b5c08ca4820ac62fb3",
+        "51868ea3bdfb8adcaa14babc1ea6fa5c44936a5977920172401ee14acda0cee2",
+    ),
 }
 
-# Narrow reviewed presentation/memory changes; exact before and after bytes only.
+# Narrow reviewed presentation/memory and isolated next-build About changes; exact before and after bytes only.
 EXACT_SURFACE_PINS = {
     "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt": (
         '7a02830301d9deeb9f8c0da5ece6ae6813db0245', "71766229bf8c0fcc50ca9bc9722b22f715252e1d",
@@ -106,6 +115,14 @@ EXACT_SURFACE_PINS = {
     "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": (
         '01065821df6c706bb97984608be3ab2262576e34', "7106260d883d2b3b6528df7041307134a8ccb384",
         "185007e745ffd4e3de088f8cb221678bba75d3df27305c18fa1da9fcbaf05f39",
+    ),
+    "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": (
+        'f3a4eee390804ba1c4d58a3b7c0f3a950203055c', "dbad1155112ef2ca08436fb23fddc66fbf7813f8",
+        "e6d39f8384e4d0a45fe2dd7e3639d31393951a9da4388b97a4bdc6e3d7f6079e",
+    ),
+    "app/src/main/java/uk/co/traynor/privategallery/ui/NovaUpdatesAboutHub.kt": (
+        None, "e0264e0856c15acfe664660e292980d99c620644",
+        "d7bd3c517f3fbd2b5817ebc0cf37fc804a97e9de0bf440ddb8090d70474a7b24",
     ),
 }
 HEX40 = re.compile(r"[0-9a-f]{40}")

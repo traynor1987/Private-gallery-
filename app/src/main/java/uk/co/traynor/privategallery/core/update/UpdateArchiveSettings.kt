@@ -23,16 +23,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun UpdateArchiveSettings(model: NovaUpdateModel) {
+internal fun UpdateArchiveSettings(model: NovaUpdateModel,
+    onOpen: () -> Unit = {},
+    trigger: (@Composable (Boolean, () -> Unit) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val review = model.archiveReview
     var selected by remember(review, open) { mutableStateOf(emptySet<UpdateArchive>()) }
     val available = !model.archiveBusy && !model.state.busy
-    OutlinedButton(
-        onClick = { open = true; model.reviewArchives() },
-        enabled = available,
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("Review older update packages") }
+    val openReview: () -> Unit = { onOpen(); open = true; model.reviewArchives() }
+    if (trigger != null) trigger(available, openReview)
+    else OutlinedButton(onClick = openReview, enabled = available,
+        modifier = Modifier.fillMaxWidth()) { Text("Review older update packages") }
     model.archiveCleanupMessage?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (open) AlertDialog(
         onDismissRequest = { open = false },
