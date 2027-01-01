@@ -1,0 +1,55 @@
+name: NovaOS Build 113 staged rehearsal controls host verification
+on:
+  push:
+    branches: [review/novaos113-rehearsal-controls-v1]
+permissions: {}
+jobs:
+  host:
+    if: >-
+      github.repository == 'traynor1987/Private-gallery-' &&
+      github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+      github.event.sender.id == 16270479 && github.event_name == 'push' &&
+      github.ref == 'refs/heads/review/novaos113-rehearsal-controls-v1' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Verify isolated staging has not changed live controls or added approval
+        run: |
+          git merge-base --is-ancestor ee9fe50cbcae7a1063a845927ca9b4a531a6b9bf HEAD
+          test "$(git diff --name-only ee9fe50cbcae7a1063a845927ca9b4a531a6b9bf HEAD -- .github/workflows/novaos-release-approval.yml .novaos-build113-rehearsal-approval docs/novaos2/release-controls/build104-active-policy.json)" = ""
+      - name: Run rehearsal host regressions without keys or device
+        env:
+          NOVAOS113_DRAFT_REVIEW: '1'
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_build113_rehearsal*.py'
+      - name: Reauthenticate all pinned inputs and existing controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: '1'
+          PYTHONOPTIMIZE: '0'
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json, os
+          from collect_novaos_whats_up_pr_first import GitHub, ref
+          from novaos_build104_admission import protected_controls
+          from novaos_build113_rehearsal_inputs import authenticate_evidence
+          from novaos_build113_rehearsal_pins import BASELINE, CANDIDATE, CANDIDATE_TREE
+          from novaos_build113_release_assets import baseline_state,require_unused_tag
+          api=GitHub(os.environ["GH_TOKEN"])
+          ref(api,"main",BASELINE)
+          ref(api,"build-113-stability",CANDIDATE)
+          pr=api.get("pulls/158")
+          if pr["id"] != 6178556017 or pr["state"] != "open" or pr["merged"] is not False or pr["head"]["sha"] != CANDIDATE or pr["base"]["sha"] != BASELINE or api.get(f"git/commits/{CANDIDATE}")["tree"]["sha"] != CANDIDATE_TREE:
+              raise ValueError("Frozen product or PR changed")
+          with open("docs/novaos2/release-controls/build104-active-policy.json") as stream:
+              protected_controls(api,json.load(stream),"ee9fe50cbcae7a1063a845927ca9b4a531a6b9bf")
+          baseline_state(api)
+          require_unused_tag(api)
+          print("READ_ONLY_STAGED_REHEARSAL_EVIDENCE_SHA256="+authenticate_evidence(api))
+          PY
