@@ -28,8 +28,8 @@ BUILD113_GRADLE_BLOB = "07f45fa0abc85af039adb862d44fce90addc7aeb"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
     "companion/CompanionChat.kt": (
-        '891717ef5afffe69a8eaabcb239eff094c84a9e5', "1c3dc270c249d929dfdb5b96cfd4380fb4403ef5",
-        "fa907a11439800bc4f277fee87f915dacaba5b6680fe9e1207bb8f71fdd8a675",
+        '891717ef5afffe69a8eaabcb239eff094c84a9e5', "bc16e079d9251a24bd6aa25ffb3d7777dab7d12a",
+        "510198c3558e7d319d734b60bb5045e21cd19082bd30735dc3df649f697c8c4e",
     ),
     "companion/CompanionChatPanel.kt": (
         'ea888c2bcb93c4cfea35411aa7113b374e653023', "670caaa592eb0a68a8123bde234cc74df8640870",

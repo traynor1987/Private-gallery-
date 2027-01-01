@@ -53,6 +53,19 @@ internal class CompanionConversationLease {
 }
 private val companionConversationLease = CompanionConversationLease()
 
+/** Metadata only: exact reviewed grant revisions and effective statuses. A result
+ * cannot survive a grant change, expiry, unavailable state, or new review. */
+internal data class CompanionResultConsent(
+    val general: CompanionCloudConsentPolicy.Snapshot,
+    val generalStatus: CompanionCloudConsentPolicy.Status,
+    val captured: CompanionCloudConsentPolicy.Snapshot,
+    val capturedStatus: CompanionCloudConsentPolicy.Status,
+) {
+    fun matches(current: CompanionResultConsent): Boolean =
+        CompanionCloudConsentPolicy.canReview(generalStatus) &&
+            CompanionCloudConsentPolicy.canReview(capturedStatus) && this == current
+}
+
 /** Owner-entered dialogue and transient, permission-scoped local results.
  * Explicitly opted-in launcher history is separate from Primary. Local query results
  * never enter memory or ordinary cloud context; a separate exact message-context review is permitted. Only a recognised query kind may be
@@ -103,6 +116,7 @@ internal class CompanionChat(
     private val cloudConsent = CompanionCloudConsentStore(context)
     fun refreshCloudConsent() {
         if (!active()) return
+        if (contextResultDeadline != 0L && !contextResultCurrent()) cancelLocal()
         val choice = runCatching { providers.choice() }.getOrNull()
         state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice),
             capturedConsentStatus = capturedConsent.status(capturedConsent.read(), choice))
@@ -134,10 +148,13 @@ internal class CompanionChat(
     fun changeCloudConsent(mode: CompanionCloudConsentPolicy.Mode) {
         if (!active() || mode !in setOf(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME,
                 CompanionCloudConsentPolicy.Mode.REVOKED)) return
+        if (mode != CompanionCloudConsentPolicy.Mode.REVOKED && (request != null || state.value.review != null)) return
+        // Explicit changes retire only cloud-derived capture results, not independent local queries.
+        if (contextResultDeadline != 0L) cancelLocal()
         if (mode == CompanionCloudConsentPolicy.Mode.REVOKED) {
             state.value = state.value.copy(review = null)
             if (request != null) cancelCloudRequest()
-        } else if (request != null || state.value.review != null) return
+        }
         val choice = runCatching { providers.choice() }.getOrNull()
         val updated = cloudConsent.replace(cloudConsent.read(), mode, choice)
         state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice),
@@ -159,10 +176,30 @@ internal class CompanionChat(
     private var contextRequestEpoch: CompanionLocalData.Epoch? = null
     private var contextRequestDeadline = 0L
     private var contextResultDeadline = 0L
+    private data class ResultAuthority(
+        val choice: AssistantProviderChoice,
+        val epoch: CompanionLocalData.Epoch,
+        val deadline: Long,
+        val consent: CompanionResultConsent,
+        val capturePolicy: String,
+        val sources: List<String>,
+    )
+    private var resultAuthority: ResultAuthority? = null
+    private fun contextResultCurrent(expected: ResultAuthority? = resultAuthority): Boolean = runCatching {
+        expected != null && active() && SystemClock.elapsedRealtime() < expected.deadline &&
+            data.latestContextAllowed(expected.epoch) && providers.choice() == expected.choice &&
+            data.messageConsentAuthority() == expected.capturePolicy && data.messageConsentSources() == expected.sources &&
+            run {
+                val general = cloudConsent.read()
+                val captured = capturedConsent.read()
+                expected.consent.matches(CompanionResultConsent(general, cloudConsent.status(general, expected.choice),
+                    captured, capturedConsent.status(captured, expected.choice)))
+            }
+    }.getOrDefault(false)
     private class LiveContext(val receipt: String, val epoch: CompanionLocalData.Epoch, val deadline: Long,
         val question: String, val answer: String, val choice: AssistantProviderChoice,
         val includeConversation: Boolean, val contextReceipts: List<String>, val conversationId: String?,
-        val messageTarget: CompanionMessageTarget?) {
+        val messageTarget: CompanionMessageTarget?, val authority: ResultAuthority) {
         override fun toString() = "LiveContext(redacted)"
     }
     private var liveContext: LiveContext? = null
@@ -182,7 +219,7 @@ internal class CompanionChat(
     fun visibleLocalResult(): IntelligenceExchange? = state.value.localResult?.takeIf {
         active() && state.value.localPermissionRevision == data.revision() &&
             (localEpoch == null || localEpoch == data.epoch()) &&
-            (contextResultDeadline == 0L || SystemClock.elapsedRealtime() < contextResultDeadline)
+            (contextResultDeadline == 0L || contextResultCurrent())
     }
     fun localPrimaryReviewLabel(expected: IntelligenceExchange): String? {
         val intent = state.value.localPrimaryIntent ?: return null
@@ -226,6 +263,7 @@ internal class CompanionChat(
     private fun cancelLocal() {
         localToken++
         contextResultDeadline = 0L
+        resultAuthority = null
         liveContext = null
         localEpoch = null
         localOperation?.cancel()
@@ -302,7 +340,9 @@ internal class CompanionChat(
         if (!CompanionCloudConsentPolicy.canReview(capturedStatus)) return false
         val snapshot = data.epoch()
         if (!data.latestContextAllowed(snapshot) || continuation?.let {
-                it.epoch != snapshot || it.choice != choice || SystemClock.elapsedRealtime() >= it.deadline
+                it.epoch != snapshot || it.choice != choice || !contextResultCurrent(it.authority) ||
+                    !it.authority.consent.matches(CompanionResultConsent(consent, status, captured, capturedStatus)) ||
+                    it.authority.capturePolicy != authority || it.authority.sources != sources
             } == true) return false
         val deadline = SystemClock.elapsedRealtime() + 120_000L
         previousLocalIntent = if (messageTarget == null) CompanionLocalIntent.LATEST_MESSAGE else null
@@ -515,7 +555,7 @@ internal class CompanionChat(
                 contextRequestEpoch?.let {
                     if (!data.latestContextAllowed(it) || SystemClock.elapsedRealtime() >= contextRequestDeadline) cancelCloudRequest()
                 }
-                if (contextResultDeadline != 0L && SystemClock.elapsedRealtime() >= contextResultDeadline) cancelLocal()
+                if (contextResultDeadline != 0L && !contextResultCurrent()) cancelLocal()
                 delay(100L)
             }
             // The controller cannot resurrect previously reviewed capture text after an observed lock/authority loss.
@@ -587,10 +627,10 @@ internal class CompanionChat(
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
-        val continuation = liveContext?.takeIf { data.latestContextAllowed(it.epoch) &&
-            SystemClock.elapsedRealtime() < it.deadline && visibleLocalResult()?.cloud == true }
+        val continuation = liveContext?.takeIf { contextResultCurrent(it.authority) && visibleLocalResult()?.cloud == true }
         liveContext = null
         contextResultDeadline = 0L
+        resultAuthority = null
         state.value = state.value.copy(localResult = null, localPrimaryIntent = null)
         // A short follow-up belongs to the displayed draft. Never turn it into a
         // paid question, implicitly approve the task, or reconstruct a retired draft.
@@ -844,6 +884,12 @@ internal class CompanionChat(
                 current.contextReceipts == review.contextReceipts &&
                 current.conversationId == review.conversationId && payload == review.payload && currentConsent()
         }
+        // Bind accepted results to the actual grants after any reviewed grant replacement.
+        val capturedResultAuthority = review.messageEpoch?.let { epoch ->
+            ResultAuthority(review.choice, epoch, review.messageReviewDeadline,
+                CompanionResultConsent(expected, expectedStatus, checkNotNull(expectedCaptured), checkNotNull(expectedCapturedStatus)),
+                checkNotNull(review.capturedAuthority), review.capturedSources.toList())
+        }
         val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
         request = call
         contextRequestEpoch = review.messageEpoch
@@ -866,10 +912,12 @@ internal class CompanionChat(
                     else {
                         localEpoch = review.messageEpoch
                         contextResultDeadline = review.messageReviewDeadline
+                        resultAuthority = checkNotNull(capturedResultAuthority)
                         if (reply.cloud && review.messageReceipt != null)
                             liveContext = LiveContext(review.messageReceipt, review.messageEpoch,
                                 review.messageReviewDeadline, review.question.text, reply.answer, review.choice,
-                                review.includeConversation, review.contextReceipts, review.conversationId, review.messageTarget)
+                                review.includeConversation, review.contextReceipts, review.conversationId, review.messageTarget,
+                                checkNotNull(capturedResultAuthority))
                         state.value = state.value.copy(localResult = reply,
                             localPermissionRevision = data.revision())
                     }
@@ -884,6 +932,7 @@ internal class CompanionChat(
                     else {
                         localEpoch = review.messageEpoch
                         contextResultDeadline = review.messageReviewDeadline
+                        resultAuthority = checkNotNull(capturedResultAuthority)
                         state.value = state.value.copy(localResult = failure, localPermissionRevision = data.revision())
                     }
                 }
