@@ -1,6 +1,6 @@
 name: NovaOS 114 Companion offline consent and UI diagnostics
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
-# Reverify exact menu readiness visibility and consent persistence on the readiness candidate.
+# Reverify consent/panel and encrypted queue recovery, reservation reuse, and SMS source-policy fixtures.
 on:
   push:
     branches: [feature/novaos-build114-companion-ai]
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 80
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#durableGrantIsScopedAndChangedAuthorityCannotBeSubstitutedDuringWrite,uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#failedLocalAccessWriteIsNotReportedAsDurableAndCanBeRetried,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#initialPanelShowsConversationAndCompactComposerNotPermanentSettingsAndReminderButtons,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#durableGrantIsScopedAndChangedAuthorityCannotBeSubstitutedDuringWrite,uk.co.traynor.privategallery.core.companion.CompanionCapturedContextConsent114AndroidTest#failedLocalAccessWriteIsNotReportedAsDurableAndCanBeRetried,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#initialPanelShowsConversationAndCompactComposerNotPermanentSettingsAndReminderButtons,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity,uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#deferredIncomingQueueReopensWithoutDroppingWorkOrRepeatingReservedSources,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#oldConsentDoesNotExpandAndExplicitNewScopePreservesEveryEncryptedReceipt,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#exactDurableAdvisoryCanFinalizeInterruptedReceiptAfterReopenWithoutSendingAgain,uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp,uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#secondaryCaptureWithoutStableConversationStaysIsolatedAndFiltersOtp'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
