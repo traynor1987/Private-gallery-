@@ -4,6 +4,7 @@ import uk.co.traynor.privategallery.launcher.LauncherAppIdentity
 
 internal enum class ControlTile {
     INTERNET, VOLUME, FLASHLIGHT, ROTATION, SANCTUARY, WORKING, THEME, PRIVACY, DESKTOP, DRIVING,
+    BLUETOOTH, MOBILE_DATA, DND,
 }
 
 internal data class ControlPlacement(

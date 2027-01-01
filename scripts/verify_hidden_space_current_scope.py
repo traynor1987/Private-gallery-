@@ -125,6 +125,9 @@ DRAFT_SOURCE_PINS = {
 
 # Narrow reviewed presentation/memory and isolated next-build About changes; exact before and after bytes only.
 EXACT_SURFACE_PINS = {
+    'app/src/main/AndroidManifest.xml': (
+        '3686703addaaa4aedb9c29df31614aa6dc3ecf95', '858c84e4747aafe31f83504898a8df1f95721f2e', 'fbc0cd18b83fed7fc7316bc9d785e5dd8c31c4f583a18fa00759eb7e04ae50d4',
+    ),
     'app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt': (
         'f3a4eee390804ba1c4d58a3b7c0f3a950203055c', 'd0385159c284a0944fbb0392fdea918b3b79895b', 'd822db17c493367b86bf79e4d278f004ee54454940604f66b82aa37e2580291f',
     ),
@@ -174,7 +177,7 @@ EXACT_SURFACE_PINS = {
         'c43ac7e6d561e02b3005f6e19b61ff7705f8af4f', '9855789e37527480dd54bc1f505c023e33e8d3a1', '0783e63190f93ba41d68ebec800a9d2a51328f49ac6388893b8a407769ebd999',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/PreviewUi.kt': (
-        'a89b7b65bf3e2728cdd4cfca14995bce571038a8', '141990a9a338ce382e716f3d650cdb6cbf56835f', 'dd31dd2a86fe1ece1b189139824b8475e7addc836bd2bd5d5480912c5c71fdd0',
+        'a89b7b65bf3e2728cdd4cfca14995bce571038a8', 'bc552331f83f15542fbda3e3f71533e7fc37b9dc', '968eacd1d06bf5b915e8be9403f8be512c4d619c5668609d40f2703ce17aea92',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/PrimaryWorkspaceLayout.kt': (
         '4e3b557ff5c214b3719ce30e2a2b5fe3644038c8', '3609cdf148613129b5abea66a022da148db80b0e', '41acae1d03bb0efc97298d32524b388a1b4723bf54740789d75100f43e119fe1',
@@ -186,7 +189,7 @@ EXACT_SURFACE_PINS = {
         '1900189130626b2e7638d55807cd2c4b73fd2593', '23bec1406742bf40c3504ad832bcd7bf2615b22b', 'b8abb5b5cb7dac76097789fcb62582371dad62cad21893bcd183af1dc9874773',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/SanctuaryHome.kt': (
-        'a42e86203f9bdbd4b9e0d6c36bb2e04d82ea0ace', '371bc32f6c79b64a8b0e3e0a9989457f75432166', '24395fa35d3288d09f8a5d2209f9ca681cb808abc86c621e99c351dac6085fc4',
+        'a42e86203f9bdbd4b9e0d6c36bb2e04d82ea0ace', '12ad8c35a36f0a61c5eb83b170713fdee844973d', '03377a7e7f082d994f92ba6eb6cb1b8566adb2604d486babacabb75dfa30b493',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/StoreUi.kt': (
         'fc0f19826b30ddaa0fca3d8ce0d9f9df99c0d5f2', '9ddd7307de3ba41bfc935690982756dbda8b2207', '2e0e9efcfc155d40a9aeaaef4517d4d39a67737093f985b9391f3278e50be182',
@@ -210,7 +213,7 @@ EXACT_SURFACE_PINS = {
         '5950267211b1686bace59d0a4298577776068574', '5e833636670aa75b5a23bbc03237ee34548c38c8', '8938df05217088cd16bbbd36fd0417e933dd3c4e256d6afb77427d470893f647',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview.kt': (
-        '65d22126531c413910ee2897c515b407d89e2321', '0310658648cbc45bddb069e75d5c9f2b4a2fbf66', '59a14b1dc83acce409bdcfc377ca1ba1de45cbb42c2f89be9be8180679bddc34',
+        '65d22126531c413910ee2897c515b407d89e2321', 'e088c863c51fd22f75c2cb8eb8f75a9d7b22782c', 'd6fb04085a3effa1d14230ea92e9a85d7d339c8e5ed222a08ca2553fa6a52ed1',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianMessageCopyActions.kt': (
         'a2adf01efb650dfe18088194e97d264e4dc06bd0', '22f12425772de1d0a651eaea7c44c77876d77ef0', '03d898f316f2887d22035910a781d445c45506ae4b4083b4ff4a0f5bc903c4d2',
@@ -242,14 +245,26 @@ EXACT_SURFACE_PINS = {
     'app/src/main/java/uk/co/traynor/privategallery/launcher/SettingsDashboardShortcut.kt': (
         None, '300f028fd88dbb4378660e2eff86847944dfee87', 'a76769e82769c5830ce55625736242c3fe84c3dd25e4e6a78be935b000b227d7',
     ),
+    'app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt': (
+        '79acf9c8e5a7cf6da0e30ea119ff58478be1c48c', '832e06e9b14ecf03c107c7dbaef02c70f538591e', 'fa11fad8bf9ce6ebcc44932b3e0a026dcc7625771b20c5fb953fcbf8b6b9c8f8',
+    ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/WorkspaceLayoutOptions.kt': (
         '52318edfc916a9f01b22dc8abbc69c1ccf4cd7b0', '14813801b7d4eb57cc542d1753ef524ad052d7da', '54017c2cb11986baddfa5777d421d14205a474c6f7916d098cb58a79733bf0ef',
+    ),
+    'app/src/main/java/uk/co/traynor/privategallery/novaos2/ControlCentreLayout.kt': (
+        '4ebd811d742839c52000fa273581f3d66321e736', 'a61521192cd73c3a38144e4a30f77cf23d3ab0a9', '150b76c029d68ee4b49983fa9f8c502f50b1ba43b5e6aae5e89a7a1ad8bde7d1',
+    ),
+    'app/src/main/java/uk/co/traynor/privategallery/novaos2/ControlCentrePlatform.kt': (
+        '665452558496aaac4d43f8ec2daaab3a661a00b2', '98341a965d9be7c7c51b0af068e0202991d5d418', 'bdcf3c7151c64a179a1b33e81809c75e967cd68b2cc7e586e24b526e6fc6c189',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/novaos2/HealthConnectSteps.kt': (
         'b85922be5a86c27da0c237934457362485e9a6ba', '5f13f00608342be5dfffd0d80a77707700782fb2', '0f57801f67d1d38f94c9212fb776f9d9e1dfe25f8c5f26945de2cd1e7951ebd1',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/novaos2/HealthMindScreen.kt': (
         '88b1ce0ca322828e8b4f716035a4e84e775b75e8', '58561c6ebc5e1cd553e690c6e16ca73e61cc69dc', 'a268b3c982705f33093b38f81226f0322b018e1dd2fa2c94c7de1f94035c616e',
+    ),
+    'app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaControlCentre.kt': (
+        '1a18c05cf56d45fdd509a55178a8442f5e3f2351', 'f7c0e542820b37fdbb8e0f29f1ee0f1987dcd143', '81b9196271969ff3958a1a4c939517c6d3f1d6a3c64c8f899084efcfffba207c',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaDiscover.kt': (
         '4b946c9becfd2e07e5e4b23ad76aa44204d305d3', 'f9616f1918595d292bda58a01ba4a9aa06e233ff', '2cebe8c15b7af60677c2d92b7cb4e8f164ef9c7fbc37271c1c90650d5aad9fac',

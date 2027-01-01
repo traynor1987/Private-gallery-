@@ -36,12 +36,15 @@ class ConversationSpectrum110UiTest {
         }
         description("AI evidence unavailable or checking · local evidence only")
         compose.onNodeWithText("AI assessment not verified").assertIsDisplayed()
+        compose.onNodeWithTag("whats-up-conversation-score").assertTextEquals("Score pending")
         compose.runOnIdle { checked.value = true }
         description("Insufficient AI evidence for recent trend")
         compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.NEUTRAL)) }
         description("Recent seven-day score: 0 of −500 to +500", .5f)
+        compose.onNodeWithTag("whats-up-conversation-score").assertTextEquals("0")
         compose.runOnIdle { cloud.value = mapOf("one" to ConversationMessageEvidence(ConversationEvidenceKind.EMPATHETIC)) }
         description("Recent seven-day score: -25 of −500 to +500", .475f)
+        compose.onNodeWithTag("whats-up-conversation-score").assertTextEquals("-25")
         compose.runOnIdle { rows.value = rows.value + (1..24).map { unassessed.copy(id = "missing-$it") } }
         description("Insufficient AI evidence for recent trend")
         compose.onNodeWithText("Insufficient AI evidence").assertIsDisplayed()
@@ -51,6 +54,7 @@ class ConversationSpectrum110UiTest {
             cloud.value = cloud.value + ("two" to concerningMessageEvidence(75))
         }
         description("Recent seven-day score: 50 of −500 to +500", .55f, 75L)
+        compose.onNodeWithTag("whats-up-conversation-score").assertTextEquals("+50")
         compose.onNodeWithTag("whats-up-conversation-points").assertIsDisplayed()
         compose.runOnIdle {
             rows.value = rows.value + (1..1700).map { unassessed.copy(id = "normal-$it") }

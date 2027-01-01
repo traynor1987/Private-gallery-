@@ -385,11 +385,11 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    }
    val goBack:()->Unit={
     val ime=host?.window?.decorView?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime())==true
-    if(ime)host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}else when{screen=="home"&&widgets.editingId!=null->widgets.editingId=null;selected!=null->selected=null;openFolder!=null->openFolder=null;detailId!=null->detailId=null;editing->editing=false;quick->quick=false;drawer->drawer=false;screen=="visual-foundation"->{if(!visual.back())screen=visualReturn};screen=="chat-inspector"->screen=inspectorReturn;screen=="chat-settings"->screen="chat";screen=="navigation-settings"||screen=="sanctuary-settings"||screen=="system-appearance"->screen="home-settings";screen=="sanctuary-permissions"->screen="sanctuary";NovaCoreApp.entries.any { it.route == screen } -> closeCoreApp();screen=="recents"->screen=if(recentsReturn in listOf("chat","mind","store","wallpaper","photos","guide","video","search","widgets","backup","arcade","nova-calculator","lock-settings")&&data.shell.internalRecents.none{it.first==state.current&&it.second==recentsReturn})"home"else PreviewShellRules.returnRoute(recentsReturn,pool.active?.profile==state.current);screen=="workspace-apps"->{workspaceTab=WorkspaceTab.SPACE;screen="home"}
+    if(ime)host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}else when{screen=="home"&&widgets.editingId!=null->widgets.editingId=null;selected!=null->selected=null;openFolder!=null->openFolder=null;detailId!=null->detailId=null;editing->editing=false;quick->quick=false;drawer->drawer=false;screen=="visual-foundation"->{if(!visual.back())screen=visualReturn};screen=="chat-inspector"->screen=inspectorReturn;screen=="chat-settings"->screen="chat";screen=="navigation-settings"||screen=="sanctuary-settings"||screen=="system-appearance"->screen="home-settings";screen=="sanctuary-permissions"||screen=="sanctuary-exit-review"->screen="sanctuary";NovaCoreApp.entries.any { it.route == screen } -> closeCoreApp();screen=="recents"->screen=if(recentsReturn in listOf("chat","mind","store","wallpaper","photos","guide","video","search","widgets","backup","arcade","nova-calculator","lock-settings")&&data.shell.internalRecents.none{it.first==state.current&&it.second==recentsReturn})"home"else PreviewShellRules.returnRoute(recentsReturn,pool.active?.profile==state.current);screen=="workspace-apps"->{workspaceTab=WorkspaceTab.SPACE;screen="home"}
     else->screen=if(sanctuary)"sanctuary"else if(modern)workspaceTab.route else "home"}
    }
    LaunchedEffect(screen, sanctuaryStore) {
-    if (sanctuaryStore != null && screen in setOf("sanctuary", "sanctuary-settings", "sanctuary-permissions")) {
+    if (sanctuaryStore != null && screen in setOf("sanctuary", "sanctuary-settings", "sanctuary-permissions", "sanctuary-exit-review")) {
      while (true) {
       guardianStatus = SanctuaryGuardian.status(application)
       dndStatus = SanctuaryDnd.status(application).label
@@ -487,6 +487,11 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
            SanctuaryGuardian.stop(application);SanctuaryDnd.reconcile(application);screen="home-settings"
           },onBack={screen="home-settings"},
          )
+         "sanctuary-exit-review"->if(sanctuaryStore!=null) SanctuarySettings(
+          sanctuaryStore,onEnded={
+           SanctuaryGuardian.stop(application);SanctuaryDnd.reconcile(application);screen="sanctuary"
+          },onBack={screen="sanctuary"},exitOnly=true,onPhone={SanctuaryGuardian.openPhone(application)},
+         )
          "sanctuary-permissions"->if(sanctuaryStore!=null) SanctuaryPermissionScreen(
           application,guardianStatus,sanctuaryStore.current.collectAsState().value?.enableGuardian==true,
           onResume={SanctuaryGuardian.start(application);guardianStatus=SanctuaryGuardian.status(application)},
@@ -539,6 +544,9 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
            onLaunchNova=launch,
            onBack={sanctuary=false;screen="home"},
            onPhone={SanctuaryGuardian.openPhone(application)},
+           onReviewEnd={if(sanctuaryStore.current.value!=null)screen="sanctuary-exit-review"},
+           novaAppIcon={id->data.app(id)?.let{AppIcon(it,36.dp)}
+            ?: Icon(Icons.Default.Apps,null,Modifier.size(36.dp))},
            onExtended={SanctuaryDnd.reconcile(application)},
            dndStatus=dndStatus,
            onDndSettings={

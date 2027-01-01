@@ -27,6 +27,9 @@ class HiddenFoundationDialogTest {
     private val context = object : ContextWrapper(base) {
         override fun getPackageName() = "${base.packageName}.test.$id"
         override fun getNoBackupFilesDir() = parent
+        // This fixture owns both primary and secondary synthetic storage. Never
+        // consult the real application files directory left by another case.
+        override fun getFilesDir() = File(parent, "files").apply { check(isDirectory || mkdirs()) }
         override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
             val qualified = "test-$id-$name"
             preferenceNames.add(qualified)
@@ -39,6 +42,8 @@ class HiddenFoundationDialogTest {
         parent.deleteRecursively()
     }
     @Test fun setupOwnPinUnlocksAndHiddenLockDoesNotReplacePrimaryCredentials() {
+        assertNotEquals(base.filesDir.canonicalFile, context.filesDir.canonicalFile)
+        assertTrue(context.filesDir.canonicalPath.startsWith(parent.canonicalPath + File.separator))
         PinVaultKeyStore(context).create("123456".toCharArray()).fill(0)
         val shown = mutableStateOf(true)
         compose.setContent { MaterialTheme { if (shown.value) HiddenFoundationDialog(context) { shown.value = false } } }

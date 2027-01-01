@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SelfImprovement
@@ -40,6 +43,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +59,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -97,6 +104,8 @@ internal fun SanctuaryHome(
     onPhone: (() -> Unit)? = null,
     novaAppUrls: Map<String, String> = emptyMap(),
     onStartFoldTest: ((SanctuaryMode) -> Boolean)? = null,
+    onReviewEnd: (() -> Unit)? = null,
+    novaAppIcon: (@Composable (String) -> Unit)? = null,
 ) {
     val session by store.current.collectAsState()
     val policyRevision by SanctuaryLauncherPolicy.state().collectAsState()
@@ -199,11 +208,15 @@ internal fun SanctuaryHome(
         current?.let { approvedAndroidApps(it, store.launcherSettings()) }.orEmpty()
     }
     val premium = currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM
-    SanctuaryScaffold("Nova Sanctuary", "Focus with room to breathe", onBack, "nova-sanctuary", current?.id) { wide ->
+    val footer: (@Composable () -> Unit)? = if (premium && current != null &&
+        (onPhone != null || onReviewEnd != null)) {
+        { SanctuarySessionActions(onPhone, onReviewEnd) }
+    } else null
+    SanctuaryScaffold("Nova Sanctuary", "Focus with room to breathe", onBack, "nova-sanctuary", current?.id, footer) { wide ->
         SanctuaryHero(current, remaining, protectionStatus, selected, presets.getValue(selected), premium)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sanctuary-feedback")) }
         if (current == null) {
-            if (activity != null) SanctuaryAutomaticGuardianEntry {
+            if (!premium && activity != null) SanctuaryAutomaticGuardianEntry {
                 if (store.refresh() == null) activity.startActivity(GuardianInboxActivity.whatsUpIntent(activity))
             }
             SanctuaryTitle("Choose your mode")
@@ -232,6 +245,9 @@ internal fun SanctuaryHome(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sanctuary-start"),
                 ) { Text("Start ${selected.label}") }
             }
+            if (premium && activity != null) SanctuaryAutomaticGuardianEntry {
+                if (store.refresh() == null) activity.startActivity(GuardianInboxActivity.whatsUpIntent(activity))
+            }
             if (onStartFoldTest != null) {
                 SanctuaryMenuRow(
                     "Start a 5-minute Fold test",
@@ -244,7 +260,9 @@ internal fun SanctuaryHome(
                 )
             }
         } else {
-            SanctuaryLauncher(current, androidApps.filterKeys { it in guardianApprovals }, novaApps, novaAppUrls, onLaunchAndroid, onLaunchNova, wide)
+            SanctuaryLauncher(current, androidApps.filterKeys { it in guardianApprovals }, novaApps, novaAppUrls,
+                onLaunchAndroid, onLaunchNova, wide, premium, novaAppIcon)
+            if (premium) SanctuaryRestrictionSummary(current, dndStatus)
             SanctuaryMenuRow(
                 "Review approved Android apps",
                 if (current.mode == SanctuaryMode.PANIC) "See the Panic allowlist and select Friends WhatsApp"
@@ -322,7 +340,9 @@ internal fun SanctuaryHome(
                     } else "The session could not be extended."
                 })
             }
-            Text("To end early, use NovaOS Settings → Sanctuary.", style = MaterialTheme.typography.bodySmall)
+            if (!premium || onReviewEnd == null) {
+                Text("To end early, use NovaOS Settings → Sanctuary.", style = MaterialTheme.typography.bodySmall)
+            }
         }
         val dndSelected = current?.enableDnd ?: presets.getValue(selected).enableDnd
         if (dndSelected || dndStatus == uk.co.traynor.privategallery.core.sanctuary.SanctuaryDndState.CLEANUP_PENDING.label) {
@@ -341,7 +361,8 @@ internal fun SanctuaryHome(
         SanctuaryMenuRow("Keep My Peace", "Private protected time and reflections", { viewPeace = true }, "sanctuary-keep-my-peace")
         SanctuaryMenuRow("Session history", "Recent sessions on this device", { viewHistory = true }, "sanctuary-history")
         if (onPhone != null) SanctuaryMenuRow(
-            "Open Phone", "Call a trusted contact or reach emergency services",
+            if (premium) "Priority contacts and Phone" else "Open Phone",
+            "Call a trusted contact or reach emergency services",
             onPhone, "sanctuary-open-phone",
         )
         SanctuaryRecoveryNote()
@@ -512,17 +533,13 @@ internal fun SanctuaryScaffold(
     onBack: () -> Unit,
     tag: String,
     sessionKey: String? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(wide: Boolean) -> Unit,
 ) {
     val scroll = key(sessionKey) { rememberScrollState() }
     BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag(tag)) {
         val wide = maxWidth >= 600.dp
-        Column(
-            Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth()
-                .verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)
-                .padding(top = 6.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        val body: @Composable ColumnScope.() -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Column(Modifier.weight(1f)) {
@@ -531,6 +548,16 @@ internal fun SanctuaryScaffold(
                 }
             }
             content(wide)
+        }
+        val scrollBody = Modifier.verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)
+            .padding(top = 6.dp, bottom = 24.dp)
+        if (footer == null) {
+            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().then(scrollBody),
+                verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+        } else Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().fillMaxHeight()) {
+            Column(Modifier.weight(1f).fillMaxWidth().then(scrollBody),
+                verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+            footer()
         }
     }
 }
@@ -574,10 +601,13 @@ private fun SanctuaryHero(
     val colors = MaterialTheme.colorScheme
     val mode = session?.mode ?: selected
     val tint = mode.sanctuaryAccent(premium)
+    if (premium) {
+        SanctuaryPremiumHero(session, remaining, status, selected, preset)
+        return
+    }
     val panel = colors.surfaceContainer
-    val wash = if (premium) lerp(panel, tint, .14f) else colors.secondaryContainer
-    Surface(shape = SanctuaryShape, color = panel, contentColor = colors.onSurface,
-        border = if (premium) BorderStroke(1.dp, tint.copy(alpha = .45f)) else null) {
+    val wash = colors.secondaryContainer
+    Surface(shape = SanctuaryShape, color = panel, contentColor = colors.onSurface) {
         Column(
             Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(wash, panel))).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -595,7 +625,7 @@ private fun SanctuaryHero(
                         Text("Session active", color = tint, style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                if (session != null && !premium) {
+                if (session != null) {
                     val span = (session.expiresAt - session.startedAt).coerceAtLeast(1L)
                     val fraction = (remaining.toDouble() / span).toFloat().coerceIn(0f, 1f)
                     Canvas(Modifier.size(50.dp)) {
@@ -607,24 +637,7 @@ private fun SanctuaryHero(
                     }
                 }
             }
-            if (session != null && premium) {
-                val span = (session.expiresAt - session.startedAt).coerceAtLeast(1L)
-                val fraction = (remaining.toDouble() / span).toFloat().coerceIn(0f, 1f)
-                Box(Modifier.fillMaxWidth().padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(182.dp)) {
-                        val stroke = 7.dp.toPx()
-                        val arcSize = Size(size.width - stroke, size.height - stroke)
-                        val origin = Offset(stroke / 2, stroke / 2)
-                        drawArc(tint.copy(alpha = .23f), -90f, 360f, false, origin, arcSize, style = Stroke(stroke))
-                        drawArc(tint, -90f, fraction * 360f, false, origin, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Time remaining", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                        Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold, modifier = Modifier.testTag("sanctuary-countdown"))
-                    }
-                }
-            } else if (session != null) {
+            if (session != null) {
                 Text("Time remaining", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("sanctuary-countdown"))
@@ -639,6 +652,156 @@ private fun SanctuaryHero(
                 Icon(Icons.Default.Security, null, Modifier.size(18.dp), tint = tint)
                 Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sanctuary-protection-status"))
             }
+        }
+    }
+}
+
+/** Read-only presentation of the real session; only the store supplies remaining time and mode. */
+@Composable
+private fun SanctuaryPremiumHero(
+    session: SanctuarySession?, remaining: Long, status: String, selected: SanctuaryMode, preset: SanctuaryPreset,
+) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < .35f
+    val teal = if (dark) Color(0xFF6AE5CE) else Color(0xFF006458)
+    val panel = colors.surfaceContainer
+    val mode = session?.mode ?: selected
+    val tint = mode.sanctuaryAccent(true)
+    Surface(
+        shape = SanctuaryShape, color = panel, contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, teal.copy(alpha = .42f)),
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(lerp(panel, teal, .13f), panel)))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (session != null) {
+                val span = (session.expiresAt - session.startedAt).coerceAtLeast(1L)
+                val fraction = (remaining.toDouble() / span).toFloat().coerceIn(0f, 1f)
+                Text("Protected time", style = MaterialTheme.typography.titleMedium, color = teal,
+                    fontWeight = FontWeight.SemiBold)
+                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val ringSize = minOf(maxWidth, 214.dp)
+                    Box(Modifier.size(ringSize).testTag("sanctuary-protected-time-ring"),
+                        contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val stroke = 6.dp.toPx()
+                            val outerInset = 6.dp.toPx()
+                            val arcSize = Size(size.width - 2 * outerInset, size.height - 2 * outerInset)
+                            val origin = Offset(outerInset, outerInset)
+                            drawCircle(teal.copy(alpha = .045f), radius = size.minDimension / 2 - 15.dp.toPx())
+                            drawArc(teal.copy(alpha = .15f), -90f, 360f, false, origin, arcSize,
+                                style = Stroke(stroke))
+                            if (fraction > 0f) {
+                                drawArc(teal.copy(alpha = .12f), -90f, fraction * 360f, false, origin, arcSize,
+                                    style = Stroke(stroke * 2.1f, cap = StrokeCap.Round))
+                                drawArc(teal, -90f, fraction * 360f, false, origin, arcSize,
+                                    style = Stroke(stroke, cap = StrokeCap.Round))
+                            }
+                            drawCircle(teal.copy(alpha = .19f), radius = size.minDimension / 2 - 22.dp.toPx(),
+                                style = Stroke(1.dp.toPx()))
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Default.Security, null, Modifier.size(32.dp), tint = teal)
+                            Text(sanctuaryClock(remaining),
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFeatureSettings = "tnum", letterSpacing = (-0.4).sp),
+                                fontWeight = FontWeight.Bold, modifier = Modifier.testTag("sanctuary-countdown"))
+                            Text("Time remaining", style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            Surface(shape = RoundedCornerShape(16.dp), color = tint.copy(alpha = .08f),
+                border = BorderStroke(1.dp, tint.copy(alpha = .24f))) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SanctuaryIcon(mode.symbol, tint)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (session != null) "Active mode" else "Selected mode",
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        Text(mode.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (session == null) {
+                            Text(sanctuaryDuration(preset.minutes), style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("sanctuary-duration-summary"))
+                        }
+                    }
+                    if (session == null) Text("Ready", color = tint, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.testTag("sanctuary-countdown"))
+                    else Icon(Icons.Default.Check, "Session active", Modifier.size(22.dp), tint = teal)
+                }
+            }
+            session?.adaptiveReason?.let { reason ->
+                Text("AI-verified Adaptive Sanctuary", color = tint, style = MaterialTheme.typography.labelLarge)
+                Text("Reason: ${reason.label}. Launcher controls; extensions and DND require separate owner review.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sanctuary-adaptive-reason"))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Security, null, Modifier.size(18.dp), tint = teal)
+                Text(status, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("sanctuary-protection-status"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SanctuarySessionActions(onPhone: (() -> Unit)?, onReviewEnd: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surface, tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                onPhone?.let {
+                    OutlinedButton(onClick = it, modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        .testTag("sanctuary-emergency-access"),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
+                        Icon(Icons.Default.Phone, null, Modifier.size(16.dp))
+                        Text("Emergency access", Modifier.padding(start = 5.dp), textAlign = TextAlign.Center)
+                    }
+                }
+                onReviewEnd?.let {
+                    OutlinedButton(onClick = it, modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        .testTag("sanctuary-end-session-review"),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                        border = BorderStroke(1.dp, colors.error.copy(alpha = .55f))) {
+                        Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
+                        Text("End session", Modifier.padding(start = 5.dp), textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Flag values describe the selected session policy, never inferred Android enforcement. */
+@Composable
+private fun SanctuaryRestrictionSummary(session: SanctuarySession, dndStatus: String?) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = SanctuaryShape, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp).testTag("sanctuary-restriction-summary"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Session restrictions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (session.enableGuardian) "App Guardian requested · see protection status above"
+                else "App Guardian off for this session", style = MaterialTheme.typography.bodyMedium)
+            HorizontalDivider()
+            Text(if (session.allowExternalApps) "Mode allows approved Android app shortcuts"
+                else "Android app shortcuts off", style = MaterialTheme.typography.bodyMedium)
+            HorizontalDivider()
+            Text(dndStatus ?: if (session.enableDnd) "Do Not Disturb requested" else "Sanctuary Do Not Disturb off",
+                style = MaterialTheme.typography.bodyMedium)
+            Text("Android manages priority call and message exceptions. Phone and emergency access remain available.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -679,7 +842,7 @@ internal fun SanctuaryModeTile(
         onClick = onClick,
         modifier = modifier.heightIn(min = 72.dp).semantics { this.selected = selected }
             .testTag(tag),
-        shape = RoundedCornerShape(17.dp),
+        shape = RoundedCornerShape(if (premium) 20.dp else 17.dp),
         color = panel, contentColor = colors.onSurface,
         border = when {
             selected -> BorderStroke(1.5.dp, accent)
@@ -687,7 +850,8 @@ internal fun SanctuaryModeTile(
             else -> null
         },
     ) {
-        Row(Modifier.fillMaxWidth().novaPanel(accent, selected, panel, RoundedCornerShape(17.dp)).padding(12.dp),
+        Row(Modifier.fillMaxWidth().novaPanel(accent, selected, panel, RoundedCornerShape(if (premium) 20.dp else 17.dp))
+            .padding(horizontal = 12.dp, vertical = if (premium) 14.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             SanctuaryIcon(mode.symbol, accent)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
@@ -839,10 +1003,24 @@ private fun SanctuaryChoices(apps: Map<String, String>, selected: Set<String>, g
 private fun SanctuaryLauncher(
     session: SanctuarySession, androidApps: Map<String, String>, novaApps: Map<String, String>,
     novaAppUrls: Map<String, String>, onAndroid: (String) -> Unit, onNova: (String) -> Unit, wide: Boolean,
+    premium: Boolean, novaAppIcon: (@Composable (String) -> Unit)?,
 ) {
     SanctuaryTitle("Approved apps")
     val internal = novaApps.filterKeys { session.allowsNovaApp(it, novaAppUrls[it]) }
     val external = androidApps
+    if (premium) {
+        if (wide && session.allowExternalApps) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { SanctuaryPremiumLaunchGroup("Inside NovaOS", internal, "internal", onNova, novaAppIcon) }
+                Column(Modifier.weight(1f)) { SanctuaryPremiumLaunchGroup("Android apps", external, "android", onAndroid, null) }
+            }
+        } else {
+            if (session.allowExternalApps) SanctuaryPremiumLaunchGroup("Android apps", external, "android", onAndroid, null)
+            SanctuaryPremiumLaunchGroup("Inside NovaOS", internal, "internal", onNova, novaAppIcon)
+            if (!session.allowExternalApps) Text("Approved Android app shortcuts are off for this mode.", style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     if (!session.allowExternalApps) {
         SanctuaryLaunchGroup("Inside NovaOS", internal, "internal", onNova)
         Text("Approved Android app shortcuts are off for this mode.", style = MaterialTheme.typography.bodySmall)
@@ -855,6 +1033,59 @@ private fun SanctuaryLauncher(
         SanctuaryLaunchGroup("Inside NovaOS", internal, "internal", onNova)
         SanctuaryLaunchGroup("Android apps", external, "android", onAndroid)
     }
+}
+
+/** Icons are presentation only, resolved for already-approved app IDs after filtering. */
+@Composable
+private fun SanctuaryPremiumLaunchGroup(
+    label: String, apps: Map<String, String>, group: String, launch: (String) -> Unit,
+    novaAppIcon: (@Composable (String) -> Unit)?,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = SanctuaryShape, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+            if (apps.isEmpty()) Text("No available apps in this list.", style = MaterialTheme.typography.bodySmall)
+            BoxWithConstraints {
+                val count = if (maxWidth >= 260.dp) 3 else 2
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    apps.entries.sortedBy { it.value.lowercase(Locale.ROOT) }.chunked(count).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (id, name) ->
+                                Surface(onClick = { launch(id) }, shape = RoundedCornerShape(15.dp),
+                                    color = colors.surfaceContainerHigh, border = BorderStroke(1.dp, colors.outlineVariant),
+                                    modifier = Modifier.weight(1f).heightIn(min = 78.dp)
+                                        .testTag("sanctuary-launch-$group-$id")) {
+                                    Column(Modifier.padding(horizontal = 5.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (group == "internal" && novaAppIcon != null) novaAppIcon(id)
+                                        else SanctuaryAppArtwork(id, group)
+                                        Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                            repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SanctuaryAppArtwork(id: String, group: String) {
+    val context = LocalContext.current.applicationContext
+    val bitmap = remember(context, id, group) {
+        if (group != "android") null else runCatching {
+            context.packageManager.getApplicationIcon(id).toBitmap(64, 64).asImageBitmap()
+        }.getOrNull()
+    }
+    if (bitmap != null) Image(bitmap, null, Modifier.size(36.dp))
+    else SanctuaryIcon(Icons.Default.Apps, MaterialTheme.colorScheme.primary)
 }
 
 @Composable

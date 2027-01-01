@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.novaos2
 
 import android.Manifest
+import android.app.NotificationManager
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -19,6 +21,8 @@ import android.media.session.PlaybackState
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.telephony.TelephonyManager
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +38,11 @@ internal data class ControlDeviceStatus(
     val connection: String,
     val autoRotate: Boolean?,
     val torchOn: Boolean?,
+    val wifiEnabled: Boolean? = null,
+    val bluetoothEnabled: Boolean? = null,
+    val mobileDataEnabled: Boolean? = null,
+    val doNotDisturb: Boolean? = null,
+    val volume: ControlMediaVolume? = null,
 )
 
 internal data class ControlPrivacyPermissions(val camera: Boolean, val microphone: Boolean, val location: String)
@@ -58,6 +67,10 @@ internal class ControlCentreDevice(context: Context) {
     private val network = this.context.getSystemService(ConnectivityManager::class.java)
     private val camera = this.context.getSystemService(CameraManager::class.java)
     private val audio = this.context.getSystemService(AudioManager::class.java)
+    private val wifi = this.context.getSystemService(WifiManager::class.java)
+    private val bluetooth = this.context.getSystemService(BluetoothManager::class.java)
+    private val telephony = this.context.getSystemService(TelephonyManager::class.java)
+    private val notifications = this.context.getSystemService(NotificationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val torch = runCatching {
         val manager = camera ?: return@runCatching null
@@ -113,6 +126,22 @@ internal class ControlCentreDevice(context: Context) {
                     Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION) == 1
                 }.getOrNull(),
                 torchOn = torchOn,
+                wifiEnabled = runCatching { wifi?.isWifiEnabled }.getOrNull(),
+                bluetoothEnabled = if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+                    PackageManager.PERMISSION_GRANTED) runCatching { bluetooth?.adapter?.isEnabled }.getOrNull() else null,
+                mobileDataEnabled = runCatching { telephony?.takeIf {
+                    context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+                }?.isDataEnabled }.getOrNull(),
+                doNotDisturb = runCatching {
+                    when (notifications?.currentInterruptionFilter) {
+                        NotificationManager.INTERRUPTION_FILTER_ALL -> false
+                        NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+                        NotificationManager.INTERRUPTION_FILTER_NONE,
+                        NotificationManager.INTERRUPTION_FILTER_ALARMS -> true
+                        else -> null
+                    }
+                }.getOrNull(),
+                volume = mediaVolume(),
             ))
         }
         val batteryReceiver = object : BroadcastReceiver() {
@@ -154,9 +183,19 @@ internal class ControlCentreDevice(context: Context) {
         val torchRegistered = torch != null && runCatching {
             camera?.registerTorchCallback(context.mainExecutor, torchCallback)
         }.isSuccess
-        update()
+        // Refresh radio, display and physical volume-button changes while the panel is foregrounded.
+        // These are read-only queries, with missing or denied capabilities represented as unknown.
+        val poll = object : Runnable {
+            override fun run() {
+                if (!active) return
+                update()
+                main.postDelayed(this, 1000L)
+            }
+        }
+        main.post(poll)
         awaitClose {
             active = false
+            main.removeCallbacks(poll)
             if (batteryRegistered) runCatching { context.unregisterReceiver(batteryReceiver) }
             if (networkRegistered) runCatching { network?.unregisterNetworkCallback(connectivityCallback) }
             if (torchRegistered) runCatching { camera?.unregisterTorchCallback(torchCallback) }
@@ -215,6 +254,10 @@ internal class ControlCentreMedia(context: Context) {
     fun watch(packageName: String? = null, includeArtwork: Boolean = false) = callbackFlow {
         var selected: MediaController? = null
         fun publish() {
+            if (!permissionAvailable()) {
+                trySend(null)
+                return
+            }
             val current = selected
             val snapshot = current?.playbackState?.snapshot(current.sessionToken)
             val metadata = if (packageName != null || includeArtwork) runCatching { current?.metadata }.getOrNull() else null

@@ -46,6 +46,17 @@ class ControlCentreLayoutTest {
         }
     }
 
+    @Test fun legacyLayoutKeepsOrderVisibilityAndGainsNewDeviceControls() {
+        val legacy = "control-centre-v1\ntrue\nVOLUME,INTERNET,FLASHLIGHT,ROTATION,SANCTUARY,WORKING,THEME,PRIVACY,DESKTOP,DRIVING|FLASHLIGHT|\n||"
+        val loaded = ControlCentreLayout.decode(legacy)
+        assertEquals(listOf(ControlTile.VOLUME, ControlTile.INTERNET), loaded.cover.order.take(2))
+        assertEquals(setOf(ControlTile.FLASHLIGHT), loaded.cover.hidden)
+        assertEquals(listOf(ControlTile.BLUETOOTH, ControlTile.MOBILE_DATA, ControlTile.DND),
+            loaded.cover.order.takeLast(3))
+        assertTrue(loaded.mediaEnabled)
+        assertEquals(loaded, ControlCentreLayout.decode(loaded.encode()))
+    }
+
     @Test fun unsupportedBatteryMeasurementsStayUnknown() {
         assertNull(controlBatteryPercent(-1, 100))
         assertNull(controlBatteryPercent(7, 0))

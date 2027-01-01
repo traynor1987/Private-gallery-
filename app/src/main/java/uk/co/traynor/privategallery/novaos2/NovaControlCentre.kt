@@ -5,6 +5,7 @@ import android.media.session.MediaSession
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.NetworkCell
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
@@ -48,6 +52,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -66,7 +72,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,9 +103,32 @@ import uk.co.traynor.privategallery.launcher.forLauncherApp
 private val modeTiles = listOf(ControlTile.DRIVING, ControlTile.DESKTOP, ControlTile.WORKING)
 private val protectionTiles = listOf(ControlTile.SANCTUARY, ControlTile.PRIVACY)
 private val featuredTiles = modeTiles + protectionTiles
+private val primaryTiles = listOf(ControlTile.INTERNET, ControlTile.BLUETOOTH)
+private val compactTiles = listOf(ControlTile.MOBILE_DATA, ControlTile.DND, ControlTile.FLASHLIGHT, ControlTile.ROTATION)
+private val deviceTiles = primaryTiles + compactTiles
+private val controlColors = darkColorScheme(
+    background = Color(0xFF0A1524), surface = Color(0xFF0A1524),
+    onBackground = Color(0xFFE6EFF6), onSurface = Color(0xFFE6EFF6),
+    surfaceContainerLow = Color(0xFF102233), surfaceContainerHigh = Color(0xFF192D40),
+    surfaceVariant = Color(0xFF23384C), onSurfaceVariant = Color(0xFFB7C9D8),
+    primary = Color(0xFF5CEBD7), primaryContainer = Color(0xFF67DBCD),
+    onPrimary = Color(0xFF062A32), onPrimaryContainer = Color(0xFF062A32),
+    secondaryContainer = Color(0xFF253C51), onSecondaryContainer = Color(0xFFDAE9F1),
+    tertiaryContainer = Color(0xFF25475B), onTertiaryContainer = Color(0xFFD6EAF3),
+    outlineVariant = Color(0xFF30465A),
+)
 
 @Composable
 internal fun NovaControlCentre(host: NovaSystemHost) {
+    MaterialTheme(colorScheme = controlColors) {
+        Surface(Modifier.fillMaxSize(), color = controlColors.background) {
+            NovaControlCentreContent(host)
+        }
+    }
+}
+
+@Composable
+private fun NovaControlCentreContent(host: NovaSystemHost) {
     val context = LocalContext.current
     val device = remember(context) { ControlCentreDevice(context) }
     val media = remember(context) { ControlCentreMedia(context) }
@@ -117,7 +148,7 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
     var brightness by remember(window) { mutableStateOf<Float?>(null) }
     var restoredBrightness by remember(window) { mutableStateOf<Float?>(null) }
     var mediaVolume by remember { mutableStateOf<ControlMediaVolume?>(null) }
-    var pendingVolume by remember { mutableStateOf<Int?>(null) }
+    var pendingVolume by remember { mutableStateOf<Float?>(null) }
     val enabled = layout?.mediaEnabled == true
     // Fold multi-window can keep this lifecycle resumed after the launcher loses top-resume.
     val foreground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && host.foregroundAllowed()
@@ -158,7 +189,11 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
             brightness = currentBrightness()
             mediaVolume = device.mediaVolume()
             pendingVolume = null
-            device.watch().collect { status = it }
+            device.watch().collect {
+                status = it
+                mediaVolume = it.volume
+                if (restoredBrightness == null) brightness = currentBrightness()
+            }
         }
     }
     LaunchedEffect(lifecycle, media, enabled, mediaForeground) {
@@ -233,6 +268,9 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
         message = null
         when (tile) {
             ControlTile.INTERNET -> launchSettings(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS)
+            ControlTile.BLUETOOTH -> launchSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
+            ControlTile.MOBILE_DATA -> launchSettings(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_DATA_USAGE_SETTINGS)
+            ControlTile.DND -> launchSettings(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS, Settings.ACTION_SOUND_SETTINGS)
             ControlTile.VOLUME -> launchSettings(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS)
             ControlTile.ROTATION -> launchSettings(Settings.ACTION_DISPLAY_SETTINGS)
             ControlTile.FLASHLIGHT -> {
@@ -306,8 +344,8 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
         }
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) body@{
             if (loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -316,106 +354,13 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                 return@body
             }
             val savedPlacement = current.placement(host.wide)
-            val standardOrder = savedPlacement.order == ControlTile.entries
-            val placement = if (standardOrder) savedPlacement.copy(
-                order = featuredTiles + savedPlacement.order.filterNot(featuredTiles::contains),
-            ) else savedPlacement
+            val defaultOrder = deviceTiles + ControlTile.entries.filterNot(deviceTiles::contains)
+            val standardOrder = savedPlacement.order == ControlTile.entries || savedPlacement.order == defaultOrder
+            val placement = if (standardOrder) savedPlacement.copy(order = defaultOrder) else savedPlacement
             val shown = placement.visible(available)
             val grouped = standardOrder && expanded
-            val quickTiles = if (grouped) shown.filterNot(featuredTiles::contains) else shown
-            val deviceControls: @Composable () -> Unit = device@{
-                if (expanded && editing) {
-                    NovaSystemSection("Quick actions") {
-                        ControlLayoutEditor(placement, available, host.wide, !saving) { change ->
-                            save(current.changePlacement(host.wide) { change(placement) })
-                        }
-                    }
-                    return@device
-                }
-                if (grouped) {
-                    val modes = shown.filter(modeTiles::contains)
-                    if (modes.isNotEmpty()) {
-                        ControlLabel("Modes")
-                        ControlTileGrid(modes, status, host, foreground, ::act, featured = true)
-                    }
-                    val protection = shown.filter(protectionTiles::contains)
-                    if (protection.isNotEmpty()) {
-                        ControlLabel("Privacy")
-                        ControlTileGrid(protection, status, host, foreground, ::act, featured = true)
-                    }
-                }
-                if (!grouped) {
-                    ControlLabel("Quick actions")
-                    ControlTileGrid(quickTiles, status, host, foreground, ::act)
-                }
-                if (expanded) {
-                    ControlLabel("Display and sound")
-                    if (window != null && brightness != null) {
-                        val level = (brightness ?: .04f).coerceAtLeast(.04f)
-                        ControlSliderRow(Icons.Default.Brightness6, "NovaOS window brightness", (level * 100).roundToInt()) {
-                            Slider(
-                                value = level, valueRange = .04f..1f, enabled = foreground,
-                                onValueChange = { requested ->
-                                    if (permitted()) {
-                                        if (restoredBrightness == null) restoredBrightness = window.attributes.screenBrightness
-                                        brightness = requested
-                                        window.attributes = window.attributes.apply { screenBrightness = requested }
-                                    }
-                                },
-                                modifier = Modifier.testTag("control-window-brightness"),
-                            )
-                        }
-                        if (restoredBrightness != null) TextButton(onClick = ::resetBrightness) {
-                            Text("Restore previous brightness")
-                        }
-                    } else {
-                        TextButton(onClick = { launchSettings(Settings.ACTION_DISPLAY_SETTINGS) }) { Text("Display settings") }
-                        host.armLens?.let { armLens ->
-                            TextButton(enabled = foreground, onClick = { if (permitted()) armLens() }) { Text("Nova Lens") }
-                        }
-                    }
-                    mediaVolume?.let { volume ->
-                        val level = pendingVolume ?: volume.current
-                        val percentage = (level - volume.range.first) * 100f / (volume.range.last - volume.range.first)
-                        ControlSliderRow(Icons.AutoMirrored.Filled.VolumeUp, "Media volume", percentage.roundToInt()) {
-                            Slider(
-                                value = level.toFloat(),
-                                valueRange = volume.range.first.toFloat()..volume.range.last.toFloat(),
-                                steps = volume.range.last - volume.range.first - 1, enabled = foreground,
-                                onValueChange = { if (permitted()) pendingVolume = it.roundToInt() },
-                                onValueChangeFinished = {
-                                    val requested = pendingVolume
-                                    pendingVolume = null
-                                    if (permitted() && requested != null && requested != volume.current) {
-                                        val actual = device.setMediaVolume(requested)
-                                        mediaVolume = actual
-                                        if (actual == null) message = "Media volume is managed by Android."
-                                    }
-                                },
-                                modifier = Modifier.testTag("control-media-volume"),
-                            )
-                        }
-                    }
-                }
-                if (grouped) {
-                    ControlLabel("Quick actions")
-                    ControlTileGrid(quickTiles, status, host, foreground, ::act)
-                }
-                ControlSystemStatus(status) { act(ControlTile.INTERNET) }
-                if (expanded) Surface(
-                    onClick = host.onBack, shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Layers, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("NovaOS Systems", style = MaterialTheme.typography.titleSmall)
-                    }
-                }
-            }
-
-            val otherControls: @Composable () -> Unit = {
+            val quickTiles = if (grouped) shown.filterNot { it in featuredTiles || it in deviceTiles } else shown
+            val mediaControls: @Composable () -> Unit = {
                 NovaSystemSection("Media") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -424,6 +369,8 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                             save(current.copy(mediaEnabled = it))
                         }, modifier = Modifier.semantics { contentDescription = "Enable media controls" })
                     }
+                    if (!enabled) Text("Enable to show the current track and playback controls.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (enabled && !mediaForeground) Text("Media controls pause when NovaOS is out of focus.")
                     if (enabled && mediaForeground) {
                         when (mediaAccess) {
@@ -444,6 +391,116 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                     }
                     ControlActionCard("Sound settings", Icons.AutoMirrored.Filled.VolumeUp, foreground) { act(ControlTile.VOLUME) }
                 }
+            }
+            val deviceControls: @Composable () -> Unit = device@{
+                if (expanded && editing) {
+                    NovaSystemSection("Quick actions") {
+                        ControlLayoutEditor(placement, available, host.wide, !saving) { change ->
+                            save(current.changePlacement(host.wide) { change(placement) })
+                        }
+                    }
+                    return@device
+                }
+                ControlSystemStatus(status) { act(ControlTile.INTERNET) }
+                if (grouped) {
+                    val primary = shown.filter(primaryTiles::contains)
+                    val compact = shown.filter(compactTiles::contains)
+                    if (primary.isNotEmpty()) ControlTileGrid(primary, status, host, foreground, ::act, primary = true)
+                    if (compact.isNotEmpty()) ControlTileGrid(compact, status, host, foreground, ::act, compact = true)
+                } else {
+                    ControlTileGrid(quickTiles, status, host, foreground, ::act)
+                }
+                if (expanded) {
+                    ControlLabel("Display and sound")
+                    if (window != null && brightness != null) {
+                        val level = (brightness ?: .04f).coerceAtLeast(.04f)
+                        ControlSliderRow(Icons.Default.Brightness6, "NovaOS window brightness", (level * 100).roundToInt()) {
+                            Slider(
+                                value = level, valueRange = .04f..1f, enabled = foreground,
+                                onValueChange = { requested ->
+                                    if (permitted()) {
+                                        if (restoredBrightness == null) restoredBrightness = window.attributes.screenBrightness
+                                        brightness = requested
+                                        window.attributes = window.attributes.apply { screenBrightness = requested }
+                                    }
+                                },
+                                colors = SliderDefaults.colors(thumbColor = controlColors.primary,
+                                    activeTrackColor = controlColors.primary, inactiveTrackColor = controlColors.surfaceVariant),
+                                modifier = Modifier.testTag("control-window-brightness"),
+                            )
+                        }
+                        if (restoredBrightness != null) TextButton(onClick = ::resetBrightness) {
+                            Text("Restore previous brightness")
+                        }
+                    } else {
+                        TextButton(onClick = { launchSettings(Settings.ACTION_DISPLAY_SETTINGS) }) { Text("Display settings") }
+                        host.armLens?.let { armLens ->
+                            TextButton(enabled = foreground, onClick = { if (permitted()) armLens() }) { Text("Nova Lens") }
+                        }
+                    }
+                    mediaVolume?.let { volume ->
+                        val level = (pendingVolume ?: volume.current.toFloat())
+                            .coerceIn(volume.range.first.toFloat(), volume.range.last.toFloat())
+                        val percentage = (level - volume.range.first) * 100f / (volume.range.last - volume.range.first)
+                        ControlSliderRow(Icons.AutoMirrored.Filled.VolumeUp, "Media volume", percentage.roundToInt()) {
+                            Slider(
+                                value = level,
+                                valueRange = volume.range.first.toFloat()..volume.range.last.toFloat(),
+                                enabled = foreground,
+                                onValueChange = { requested ->
+                                    if (permitted()) {
+                                        pendingVolume = requested
+                                        val step = requested.roundToInt()
+                                        if (step != mediaVolume?.current) {
+                                            val actual = device.setMediaVolume(step)
+                                            mediaVolume = actual
+                                            if (actual == null) {
+                                                pendingVolume = null
+                                                message = "Media volume is managed by Android."
+                                            }
+                                        }
+                                    }
+                                },
+                                onValueChangeFinished = { pendingVolume = null },
+                                colors = SliderDefaults.colors(thumbColor = controlColors.primary,
+                                    activeTrackColor = controlColors.primary, inactiveTrackColor = controlColors.surfaceVariant),
+                                modifier = Modifier.testTag("control-media-volume"),
+                            )
+                        }
+                    }
+                }
+                if (expanded && !host.wide) mediaControls()
+                if (grouped) {
+                    if (quickTiles.isNotEmpty()) {
+                        ControlLabel("Quick actions")
+                        ControlTileGrid(quickTiles, status, host, foreground, ::act)
+                    }
+                    val modes = shown.filter(modeTiles::contains)
+                    if (modes.isNotEmpty()) {
+                        ControlLabel("Modes")
+                        ControlTileGrid(modes, status, host, foreground, ::act, featured = true)
+                    }
+                    val protection = shown.filter(protectionTiles::contains)
+                    if (protection.isNotEmpty()) {
+                        ControlLabel("Privacy")
+                        ControlTileGrid(protection, status, host, foreground, ::act, featured = true)
+                    }
+                }
+                if (expanded) Surface(
+                    onClick = host.onBack, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Layers, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("NovaOS Systems", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+
+            val otherControls: @Composable () -> Unit = {
+                if (host.wide || editing) mediaControls()
                 if (expanded) NovaSystemSection("Quick launch") {
                     val pinned = placement.pinnedApps.mapNotNull { id -> allowedApps.firstOrNull { it.component == id } }
                     if (pinned.isNotEmpty()) {
@@ -552,57 +609,91 @@ private fun ControlSystemStatus(status: ControlDeviceStatus?, onInternet: () -> 
 
 @Composable
 private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatus?, host: NovaSystemHost,
-    enabled: Boolean, onAction: (ControlTile) -> Unit, featured: Boolean = false) {
+    enabled: Boolean, onAction: (ControlTile) -> Unit, featured: Boolean = false,
+    primary: Boolean = false, compact: Boolean = false) {
     if (order.isEmpty()) Text("No quick actions shown. Use Arrange quick actions to add one.")
-    order.chunked(2).forEach { tiles ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val columns = if (compact) 4 else 2
+    order.chunked(columns).forEach { tiles ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)) {
             tiles.forEach { tile ->
-                val active = when (tile) {
-                    ControlTile.FLASHLIGHT -> status?.torchOn == true
-                    ControlTile.ROTATION -> status?.autoRotate == true
-                    else -> false
-                }
+                val state = tile.activeState(status)
+                val active = state == true
                 val colors = MaterialTheme.colorScheme
                 val (background, foregroundColor) = when {
-                    active || featured && tile == ControlTile.SANCTUARY -> colors.primaryContainer to colors.onPrimaryContainer
-                    featured && tile == ControlTile.DESKTOP -> colors.tertiaryContainer to colors.onTertiaryContainer
-                    featured && tile == ControlTile.PRIVACY -> colors.secondaryContainer to colors.onSecondaryContainer
+                    active -> colors.primaryContainer to colors.onPrimaryContainer
                     else -> colors.surfaceContainerHigh to colors.onSurface
                 }
+                val shape = RoundedCornerShape(if (compact) 17.dp else 19.dp)
                 Surface(
                     onClick = { onAction(tile) },
-                    enabled = enabled && (tile != ControlTile.FLASHLIGHT || status?.torchOn != null),
-                    shape = RoundedCornerShape(15.dp),
-                    color = background,
-                    contentColor = foregroundColor,
+                    enabled = enabled && (tile != ControlTile.FLASHLIGHT || state != null),
+                    shape = shape, color = background, contentColor = foregroundColor,
+                    border = if (active) null else BorderStroke(1.dp, colors.outlineVariant),
                     modifier = Modifier.weight(1f).testTag("control-tile-${tile.name.lowercase()}")
                         .semantics {
-                            when (tile) {
-                                ControlTile.ROTATION -> contentDescription = "Open Android display settings"
-                                ControlTile.FLASHLIGHT -> stateDescription = when (status?.torchOn) {
-                                    true -> "On"
-                                    false -> "Off"
-                                    null -> "Unavailable"
-                                }
-                                else -> Unit
+                            if (tile == ControlTile.ROTATION) contentDescription = "Open Android display settings"
+                            if (tile in deviceTiles) stateDescription = when (state) {
+                                true -> "On"
+                                false -> "Off"
+                                null -> if (tile == ControlTile.FLASHLIGHT) "Unavailable" else "Status unavailable"
                             }
                         },
                 ) {
-                    Column(Modifier.novaPanel(emphasis = active, base = background, shape = RoundedCornerShape(15.dp))
-                        .heightIn(min = if (featured) 65.dp else 49.dp)
-                        .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                    if (compact) Column(
+                        Modifier.heightIn(min = 85.dp).padding(horizontal = 3.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(tile.icon(), null, Modifier.size(22.dp))
+                        Text(tile.shortLabel(), style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center, maxLines = 2)
+                        Text(tile.stateDetail(status), style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    } else Column(
+                        Modifier.heightIn(min = if (primary) 88.dp else if (featured) 65.dp else 49.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(tile.icon(), null, Modifier.size(19.dp))
+                            Icon(tile.icon(), null, Modifier.size(if (primary) 25.dp else 19.dp))
                             Text(tile.label(status, host), style = MaterialTheme.typography.labelLarge)
                         }
-                        if (featured) Text(tile.detail(), Modifier.padding(start = 27.dp, top = 2.dp),
-                            style = MaterialTheme.typography.labelSmall)
+                        if (tile in deviceTiles) Text(tile.stateDetail(status),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        else if (featured) Text(tile.detail(), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
-            if (tiles.size == 1) Box(Modifier.weight(1f))
+            repeat(columns - tiles.size) { Box(Modifier.weight(1f)) }
         }
     }
+}
+
+private fun ControlTile.activeState(status: ControlDeviceStatus?): Boolean? = when (this) {
+    ControlTile.INTERNET -> status?.wifiEnabled
+    ControlTile.BLUETOOTH -> status?.bluetoothEnabled
+    ControlTile.MOBILE_DATA -> status?.mobileDataEnabled
+    ControlTile.DND -> status?.doNotDisturb
+    ControlTile.FLASHLIGHT -> status?.torchOn
+    ControlTile.ROTATION -> status?.autoRotate
+    else -> null
+}
+
+private fun ControlTile.stateDetail(status: ControlDeviceStatus?): String = when {
+    this == ControlTile.INTERNET && status?.wifiEnabled == true && status.connection.startsWith("Wi-Fi") ->
+        if (status.connection.contains("unverified")) "Internet unverified" else "Connected"
+    activeState(status) == true -> "On"
+    activeState(status) == false -> "Off"
+    this == ControlTile.FLASHLIGHT -> "Unavailable"
+    else -> "Settings"
+}
+
+private fun ControlTile.shortLabel(): String = when (this) {
+    ControlTile.MOBILE_DATA -> "Mobile data"
+    ControlTile.DND -> "Do not disturb"
+    ControlTile.FLASHLIGHT -> "Flashlight"
+    ControlTile.ROTATION -> "Auto-rotate"
+    else -> name
 }
 
 private fun ControlTile.detail(): String = when (this) {
@@ -625,7 +716,11 @@ private fun ControlLayoutEditor(
     Text(if (wide) "Inner display arrangement" else "Cover display arrangement", style = MaterialTheme.typography.bodySmall)
     val ordered = placement.order.filter { it in available }
     ordered.forEachIndexed { index, tile ->
-        val title = tile.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+        val title = when (tile) {
+            ControlTile.MOBILE_DATA -> "Mobile data"
+            ControlTile.DND -> "Do not disturb"
+            else -> tile.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+        }
         Text(title, style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth()) {
             TextButton(enabled = enabled && index > 0, onClick = { change { it.move(tile, -1, available) } },
@@ -668,12 +763,13 @@ private fun ControlPlaybackControls(
     playback: ControlPlayback?,
     onPlay: (MediaSession.Token, ControlTransport) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).padding(10.dp),
+    Column(Modifier.fillMaxWidth().novaPanel(base = controlColors.surfaceContainerHigh, shape = RoundedCornerShape(18.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ControlMediaArtwork(playback)
+            ControlMediaArtwork(playback, Modifier.testTag("control-media-artwork"))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(playback?.title ?: if (playback == null) "No active media" else "Current media",
+                    modifier = Modifier.testTag("control-media-track"),
                     style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val detail = playback?.artist ?: when {
                     playback == null -> "Start playback in an audio app."
@@ -739,6 +835,9 @@ private fun LauncherApp.controlName(): String = profileLabel?.let { "$label · $
 
 private fun ControlTile.icon() = when (this) {
     ControlTile.INTERNET -> Icons.Default.Wifi
+    ControlTile.BLUETOOTH -> Icons.Default.Bluetooth
+    ControlTile.MOBILE_DATA -> Icons.Default.NetworkCell
+    ControlTile.DND -> Icons.Default.DoNotDisturbOn
     ControlTile.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
     ControlTile.FLASHLIGHT -> Icons.Default.FlashlightOn
     ControlTile.ROTATION -> Icons.Default.ScreenRotation
@@ -751,7 +850,10 @@ private fun ControlTile.icon() = when (this) {
 }
 
 private fun ControlTile.label(status: ControlDeviceStatus?, host: NovaSystemHost): String = when (this) {
-    ControlTile.INTERNET -> "Internet"
+    ControlTile.INTERNET -> "Wi-Fi"
+    ControlTile.BLUETOOTH -> "Bluetooth"
+    ControlTile.MOBILE_DATA -> "Mobile data"
+    ControlTile.DND -> "Do not disturb"
     ControlTile.VOLUME -> "Volume"
     ControlTile.FLASHLIGHT -> if (status?.torchOn == true) "Torch on" else "Flashlight"
     ControlTile.ROTATION -> when (status?.autoRotate) {

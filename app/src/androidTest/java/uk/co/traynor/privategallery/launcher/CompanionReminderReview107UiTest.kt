@@ -62,6 +62,34 @@ class CompanionReminderReview107UiTest {
         compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
     }
 
+    @Test fun shoppingCueCannotReadOrTransferBeforeExplicitReview115() {
+        val allowed = mutableStateOf(false)
+        var reads = 0
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { allowed.value }, shoppingCue = true,
+                prepare = {
+                    reads++
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Can you buy bread?" }.orElse(null)
+                },
+                openApproved = { transfers++; true },
+            )
+        }
+        compose.onNodeWithTag("companion-shopping-reminder-cue").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, reads); assertEquals(0, transfers); allowed.value = true }
+        compose.onNodeWithTag("companion-shopping-reminder-cue").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, reads); assertEquals(0, transfers) }
+        compose.onNodeWithTag("companion-review-reminder").performClick()
+        compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers); allowed.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.onNodeWithTag("companion-shopping-reminder-cue").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, transfers) }
+    }
+
     @Test fun selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer() {
         val authenticated = mutableStateOf(false)
         val allowed = mutableStateOf(false)

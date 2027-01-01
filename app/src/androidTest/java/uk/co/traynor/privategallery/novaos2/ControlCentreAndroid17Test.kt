@@ -1,6 +1,17 @@
 package uk.co.traynor.privategallery.novaos2
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.ParcelFileDescriptor
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.atomic.AtomicReference
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -12,6 +23,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +38,8 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
+import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -230,6 +245,118 @@ class ControlCentreAndroid17Test {
             }
         } finally {
             compose.runOnIdle { window.attributes = window.attributes.apply { screenBrightness = original } }
+        }
+    }
+
+    @Test fun coverAdditionalDeviceControlsUseAndroidSettings() {
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            NovaSystemsPanel(listOf(feature), feature.id, host(false, openSettings = { actions += it; true }))
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("control-tile-bluetooth")).fetchSemanticsNodes().isNotEmpty()
+        }
+        listOf("bluetooth", "mobile_data", "dnd").forEach { tile ->
+            compose.onNodeWithTag("control-tile-$tile").performScrollTo().performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.Panel.ACTION_INTERNET_CONNECTIVITY,
+                Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS), actions)
+        }
+    }
+
+    @Test fun coverMediaVolumeChangesTheActualAndroidStream() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val device = ControlCentreDevice(context)
+        val before = device.mediaVolume()
+        assumeNotNull(before)
+        val original = checkNotNull(before)
+        val next = if (original.current == original.range.last) original.current - 1 else original.current + 1
+        try {
+            compose.setContent { NovaSystemsPanel(listOf(feature), feature.id, host(false)) }
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasTestTag("control-media-volume")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("control-media-volume").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(next.toFloat()) }
+            compose.runOnIdle { assertEquals(next, device.mediaVolume()?.current) }
+        } finally {
+            device.setMediaVolume(original.current)
+        }
+    }
+
+    @Test fun coverBuild115CompactControlsAndRealMedia() =
+        captureBuild115Media(wide = false, name = "control-115-cover")
+
+    @Test fun innerBuild115CompactControlsAndRealMedia() =
+        captureBuild115Media(wide = true, name = "control-115-inner")
+
+    private fun captureBuild115Media(wide: Boolean, name: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        check(context.packageName.endsWith(".hiddenprototype"))
+        val store = NovaSystemConfig(context, "control-centre")
+        val previous = store.read()
+        val listener = "${context.packageName}/${GuardianNotificationListener::class.java.name}"
+        val hadAccess = GuardianNotificationListener.hasAccess(context)
+        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command),
+        ).bufferedReader().use { it.readText() }
+        val session = MediaSession(context, "Build 115 synthetic player")
+        val command = AtomicReference<String>()
+        val artwork = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply {
+            // Synthetic geometric artwork, not a real person's listening history or another artist's cover.
+            val canvas = Canvas(this)
+            canvas.drawColor(Color.rgb(10, 30, 46))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = Color.rgb(56, 197, 180)
+            canvas.drawCircle(64f, 64f, 51f, paint)
+            paint.color = Color.rgb(14, 50, 73)
+            canvas.drawCircle(64f, 64f, 32f, paint)
+            paint.color = Color.rgb(235, 193, 108)
+            canvas.drawCircle(64f, 64f, 11f, paint)
+        }
+        try {
+            if (!hadAccess) shell("cmd notification allow_listener $listener")
+            compose.waitUntil(15_000) { GuardianNotificationListener.state.value.connected }
+            store.write(ControlCentreLayout(mediaEnabled = true).encode())
+            session.setCallback(object : MediaSession.Callback() {
+                override fun onPause() { command.set("pause") }
+            }, Handler(Looper.getMainLooper()))
+            session.setMetadata(MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Midnight Signal")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Nova fixture")
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork).build())
+            session.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PAUSE)
+                .setState(PlaybackState.STATE_PLAYING, 0L, 1f).build())
+            session.isActive = true
+            compose.setContent {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    NovaSystemsPanel(listOf(feature), feature.id, host(wide))
+                }
+            }
+            compose.waitUntil(15_000) { compose.onAllNodes(
+                androidx.compose.ui.test.hasText("Midnight Signal")).fetchSemanticsNodes().isNotEmpty() }
+            listOf("internet", "bluetooth", "mobile_data", "dnd", "flashlight", "rotation").forEach {
+                compose.onNodeWithTag("control-tile-$it").performScrollTo().assertIsDisplayed()
+            }
+            compose.onNodeWithTag("control-window-brightness").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("control-media-track").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Track artwork").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Next").performScrollTo().assertIsNotEnabled()
+            captureNovaSystem(name)
+            val outputDir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            if (!outputDir.isNullOrBlank()) {
+                val destination = File(outputDir, "nova115-updates-about").apply { mkdirs() }
+                File(context.cacheDir, "novaos2-captures/$name.png")
+                    .copyTo(File(destination, "$name.png"), overwrite = true)
+            }
+            compose.onNodeWithContentDescription("Pause").performScrollTo().performClick()
+            compose.waitUntil(5_000) { command.get() == "pause" }
+        } finally {
+            session.release()
+            if (!hadAccess) shell("cmd notification disallow_listener $listener")
+            if (previous == null) store.clear() else store.write(previous)
         }
     }
 

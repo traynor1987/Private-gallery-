@@ -168,6 +168,66 @@ class WhatsUpLauncherTest {
         }
     }
 
+    /** Fictional source only, on the existing credential/FLAG_SECURE path. No cloud call
+     * is made, and the meter must not manufacture a score for an unverified history. */
+    @Test fun premiumWhatsUpCoverAndInner115() = fixture {
+        val now = System.currentTimeMillis()
+        val name = "Sam Reed (test)"
+        val body = "See you tomorrow."
+        val protected = "After everything I have done for you. Synthetic protected fixture."
+        val witness = GuardianWhatsUpIdentity(group = false, directAliases = setOf("person-key:fictional-115-sam"))
+        val held = seed("shortcut:fictional-115-sam", name, now - 2_000, protected, now, witness = witness)
+        val safe = seed("shortcut:fictional-115-sam", name, now - 1_000, body, now, witness = witness)
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        val trustKey = GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, 0, "person-key:fictional-115-sam"), "MAIN_WHATSAPP")
+        val previousSize = displayOverride("size")
+        val previousDensity = displayOverride("density")
+        val capture = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") != null
+        try {
+            for ((width, file) in listOf(398 to "cover-whatsup-conversation", 790 to "inner-whatsup-conversation")) {
+                setLayout(LauncherTheme.DARK, width)
+                ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context, safe.id)).use {
+                    waitForLockScreen()
+                    compose.onNodeWithText(name).assertDoesNotExist()
+                    assertSecureInbox()
+                    unlock("whats-up-thread")
+                    compose.onNodeWithTag("whats-up-thread-header").assertIsDisplayed()
+                    if (width == 398) {
+                        compose.onNodeWithText("Trust contact").performClick()
+                        waitFor("Trusted contact")
+                    }
+                    compose.onNodeWithTag("whats-up-thread-trust").assertIsDisplayed()
+                    assertEquals(setOf(trustKey), store.whatsUpTrustedContacts())
+                    waitFor(body)
+                    compose.onNodeWithText(body, useUnmergedTree = true).assertIsDisplayed()
+                    compose.onNodeWithText(protected).assertDoesNotExist()
+                    compose.onNodeWithTag("whats-up-conversation-spectrum").assertIsDisplayed()
+                    compose.onNodeWithTag("whats-up-conversation-score").assertTextEquals("Score pending")
+                    compose.onNodeWithTag("whats-up-conversation-details").performClick()
+                    compose.onNodeWithText("Cumulative concern is separate from the recent score.").assertIsDisplayed()
+                    compose.onNodeWithTag("whats-up-conversation-details").performClick()
+                    if (capture) {
+                        assertTrue(screenshotPreference.setAllowed(true))
+                        try { preview(file, build115 = true) }
+                        finally {
+                            assertTrue(screenshotPreference.setAllowed(false))
+                            compose.waitUntil(5_000) { currentSecureInbox() }
+                        }
+                    }
+                    compose.onNodeWithTag("guardian-conversation-history")
+                        .performScrollToNode(hasTestTag("whats-up-hidden-${held.id}"))
+                    compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).performClick()
+                    compose.onNodeWithText(protected).assertDoesNotExist()
+                    assertSecureInbox()
+                }
+            }
+        } finally {
+            store.setWhatsUpContactTrusted(setOf(trustKey), false)
+            shell("wm size $previousSize")
+            shell("wm density $previousDensity")
+        }
+    }
+
     @Test fun openingAConversationClearsOnlyItsLocalBadge() = fixture {
         val now = System.currentTimeMillis()
         val heldBody = "After everything I have done for you. Synthetic held fixture."
@@ -1780,10 +1840,11 @@ class WhatsUpLauncherTest {
 
     private fun assertSecureInbox() = assertTrue(currentSecureInbox())
 
-    private fun preview(name: String, home: NovaLauncherActivity? = null) {
+    private fun preview(name: String, home: NovaLauncherActivity? = null, build115: Boolean = false) {
         val args = InstrumentationRegistry.getArguments()
-        if (args.getString("novaosBuild101Preview") != "true") return
-        val root = File(requireNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
+        if (!build115 && args.getString("novaosBuild101Preview") != "true") return
+        val output = File(requireNotNull(args.getString("additionalTestOutputDir")))
+        val root = (if (build115) File(output, "nova115-updates-about") else output).apply { mkdirs() }
         check((home != null) == (name == "cover-guardian-dashboard"))
         fun captureAllowed(): Boolean {
             if (home == null) return !currentSecureInbox()

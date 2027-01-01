@@ -32,6 +32,9 @@ internal fun CompanionReminderReview(
     // Only a caller's explicit exact-source 'Review locally' tap may request this.
     initialExplicitReview: Boolean = false,
     scheduleApproved: (suspend (String, CompanionReminderDraft, Boolean) -> Boolean)? = null,
+    // Display-only intent from the existing encrypted local record; the current exact-source
+    // authorisation and explicit confirmation below still control reminder creation.
+    shoppingCue: Boolean = false,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentPrepare by rememberUpdatedState(prepare)
@@ -127,6 +130,9 @@ internal fun CompanionReminderReview(
     val shown = suggestion.takeIf { !automaticOrigin || autoNow }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (shown == null) {
+            if (shoppingCue) Text("Nova suggestion · Shopping reminder",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("companion-shopping-reminder-cue"))
             TextButton(enabled = !busy, onClick = {
                 startReview(false)
             }, modifier = Modifier.testTag("companion-review-reminder")) { Text(if (scheduleApproved != null) "Create reminder" else "Suggest reminder") }
