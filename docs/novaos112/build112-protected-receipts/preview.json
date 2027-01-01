@@ -1,0 +1,7 @@
+{
+  "product_source": "6035995aec007c5409b880e6d288274bbe933dfc",
+  "product_tree": "4f5339266b7a8fd6a5b1f39be138b304d2e827ee",
+  "qualification_pin_sha256": "a582b5c932f01e4c2edc7c671549de7d548134b8665775c665a645a9b379de66",
+  "qualification_validator_sha256": "c72e7df8cb75b4f7f1c7ab3585d7082d1460e4085bdc4c4bb47790a503fd3985",
+  "status": "REVIEWED_EXACT_BUILD112_PREREQUISITES_NOT_CERTIFICATION"
+}

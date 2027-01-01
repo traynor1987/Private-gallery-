@@ -2,7 +2,8 @@ import json
 import unittest
 
 from verify_novaos107_security_continuity import BASELINE
-from verify_novaos107_retained_inventory import RECORD, retained_inventory, verify_candidate
+from verify_novaos107_retained_inventory import (RECORD, retained_inventory, required_current_inventory, verify_candidate,
+    PREVIOUS_REVIEW_CASE, CURRENT_REVIEW_CASE)
 
 SOURCE = "f" * 40
 TREE = "e" * 40
@@ -13,7 +14,7 @@ class RetainedInventoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.raw = RECORD.read_bytes()
-        cls.android, cls.jvm, _ = retained_inventory(cls.raw)
+        cls.android, cls.jvm, _ = required_current_inventory(cls.raw)
 
     def candidate(self):
         # Repartition the exact retained identity set; fixtures must travel with cases.
@@ -34,6 +35,31 @@ class RetainedInventoryTests(unittest.TestCase):
         result = self.verify(self.candidate())
         self.assertEqual((result["required_android"], result["required_jvm"]), (1537, 998))
         self.assertEqual(result["scope"], "coverage-continuity-only-not-certification")
+
+    def test_only_reviewed_companion_rename_changes_historical_set(self):
+        old, jvm, counts = retained_inventory(self.raw)
+        new, new_jvm, new_counts = required_current_inventory(self.raw)
+        self.assertEqual(set(old) - set(new), {PREVIOUS_REVIEW_CASE})
+        self.assertEqual(set(new) - set(old), {CURRENT_REVIEW_CASE})
+        self.assertEqual(old[PREVIOUS_REVIEW_CASE], new[CURRENT_REVIEW_CASE])
+        self.assertEqual(jvm, new_jvm)
+        self.assertEqual(counts, new_counts)
+        self.assertEqual({c: f for c, f in old.items() if c != PREVIOUS_REVIEW_CASE},
+                         {c: f for c, f in new.items() if c != CURRENT_REVIEW_CASE})
+
+    def test_obsolete_name_cannot_substitute_for_current_case(self):
+        plan = self.candidate()
+        work = next(w for s in plan["shards"] for w in s["work"] if CURRENT_REVIEW_CASE in w["cases"])
+        work["cases"] = [PREVIOUS_REVIEW_CASE]
+        with self.assertRaisesRegex(ValueError, "Missing Android"):
+            self.verify(plan)
+
+    def test_renamed_case_fixture_cannot_change(self):
+        plan = self.candidate()
+        work = next(w for s in plan["shards"] for w in s["work"] if CURRENT_REVIEW_CASE in w["cases"])
+        work["fixture"] = "guardian"
+        with self.assertRaisesRegex(ValueError, "Changed existing fixture"):
+            self.verify(plan)
 
     def test_additions_allowed(self):
         plan = self.candidate()

@@ -1,0 +1,7 @@
+{
+  "product_source": "13d4b78edb06244cdb654b8061a9ac16323f5fd9",
+  "product_tree": "29cda9f4fa685f9a3411fb7c51c04c6de0e3140f",
+  "qualification_pin_sha256": "f3160d234b64876a2ee1512eb7ccf3d3413c51fbecb7713828f53038fa814f07",
+  "qualification_validator_sha256": "a00c7372da54c52d312e182a99073f409c7b5738bd9ee4b12cc04880df906b13",
+  "status": "REVIEWED_EXACT_BUILD113_PREREQUISITES_NOT_CERTIFICATION"
+}
