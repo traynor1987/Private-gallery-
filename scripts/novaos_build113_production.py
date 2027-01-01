@@ -13,7 +13,7 @@ from novaos_build100_intake import changed_paths, commit_tree, git, is_sha, requ
 from novaos_build100_manual_audit import timestamp
 from novaos_build104_admission import audit_bytes, check_single_push, protected_controls, verify_product
 from novaos_build104_dispatch import PRODUCTION, verify_owner_push
-from novaos_build104_receipts import latest_job, parse, verified_run
+from novaos_build104_receipts import attempt_jobs, latest_job, paged_items, parse, verified_run
 from novaos107_rehearsal_artifact import artifact
 from novaos_build113_rehearsal_admission import (
     OWNER_ID, audit, bindings, marker as rehearsal_marker, read_policy,
@@ -42,6 +42,10 @@ REHEARSAL_RECEIPT = "af944d8bdd962b411890d09b8cd9a6f700ecda103331ce4ab9ea8e19678
 REHEARSED_SIGNED = "9797e3f10d981994d45b8be49bb3404fe130053726e5d01cc3c3f46318f597fd"
 MARKER = ".novaos-build113-production-approval"
 TEMPLATE = "docs/novaos2/release-controls/build113-production.template.yml"
+WORKFLOW_ID = 448671505
+PREFLIGHT_JOB = "Identify approval or verify live Build 113 controls"
+PREFLIGHT_STEPS = {"Require reviewed release interfaces", "Determine whether the exact Git tree contains an owner marker",
+                   "Verify the deployed controls and reused evidence"}
 SIGN_JOB = "Build 113 byte-identical original-key signing"
 UPLOAD = "Retain only verified production inputs"
 ARTIFACT = "novaos-build113-verified-production"
@@ -105,6 +109,28 @@ def readiness(api, repo, token, controls, live_head):
     protected_controls(api, policy, live_head)
     return intent, policy_digest
 
+def activated_preflight(api, controls, tree, before):
+    """Require the successful unique first-attempt owner activation, not an isolated draft or a replay."""
+    rows = paged_items(api, f"actions/workflows/{WORKFLOW_ID}/runs", "workflow_runs",
+                       branch=BRANCH, event="push", head_sha=controls)
+    require(len(rows) == 1, "Missing or replayed deployed production preflight")
+    run = verified_run(api, rows[0]["id"], WORKFLOW_ID, WORKFLOW, controls, tree, BRANCH, "push")
+    check_single_push(api, run, WORKFLOW_ID)
+    completed = timestamp(run["updated_at"], "deployed production preflight completion")
+    require(completed < before, "Production approval predates completed deployed preflight")
+    jobs = attempt_jobs(api, run)
+    job = latest_job(api, run, PREFLIGHT_JOB, PREFLIGHT_STEPS, inventory=jobs)
+    skipped = {"Authenticate the exact owner approval commit", SIGN_JOB, "Publish Build 113 and verify the live updater"}
+    require(len(jobs) == 1 and set(jobs) == {1}
+            and {row.get("name") for row in jobs[1]} == skipped | {PREFLIGHT_JOB}
+            and len(jobs[1]) == 4
+            and all(row.get("status") == "completed" and row.get("conclusion") == "skipped"
+                    for row in jobs[1] if row.get("name") in skipped),
+            "Deployed preflight must be marker-free and have no signing or publication jobs")
+    return {"activation_run": run["id"], "activation_job": job["id"],
+            "activation_completed_at": run["updated_at"]}
+
+
 def approval(repo, head):
     lineage = git(repo, "rev-list", "--parents", "-n", "1", head).decode().split()
     require(len(lineage) == 2 and lineage[0] == head, "Expected single-parent approval")
@@ -149,6 +175,10 @@ def hosted(repo, env=os.environ, *, publication=False):
                       api.get(f"git/ref/heads/{BRANCH}"), record)
     check_single_push(api, run, run["workflow_id"])
     intent, policy_digest = readiness(api, repo, env["GH_TOKEN"], record["parent"], head)
+    activation = activated_preflight(api, intent["controls"], intent["controls_tree"],
+                                     timestamp(run["created_at"], "production approval run"))
+    intent.update(activation)
+    activation_completed = timestamp(activation["activation_completed_at"], "completed activation preflight")
     raw = audit_bytes(api, record["review_blob"])
     report = parse(raw)
     require(report.keys() == {"schema", "verdict", "performed_read_only", "completed_at", "intent",
@@ -159,13 +189,12 @@ def hosted(repo, env=os.environ, *, publication=False):
             and report["checks"] == dict.fromkeys(AUDIT_CHECKS, "PASS") and report["blocking_findings"] == []
             and isinstance(report["findings"], list) and bool(report["findings"])
             and all(isinstance(x, str) and x.strip() for x in report["findings"])
-            and timestamp(api.get("pulls/158")["merged_at"], "owner merge") <
+            and timestamp(api.get("pulls/158")["merged_at"], "owner merge") < activation_completed <
             timestamp(report["completed_at"], "technical review") <
             timestamp(run["created_at"], "approval run"), "Independent production review differs")
     policy, _ = read_policy(repo, rehearsal_marker(repo, REHEARSAL_HEAD)["parent"])
     verify_current_custody(report["out_of_band_custody"], policy,
-                           timestamp(api.get("pulls/158")["merged_at"], "owner merge"),
-                           timestamp(report["completed_at"], "technical review"))
+                           activation_completed, timestamp(report["completed_at"], "technical review"))
     digest = sha256(raw).hexdigest()
     intent["technical_audit_sha256"] = digest
     require(sha256(canonical(intent).encode()).hexdigest() == record["intent_sha256"],

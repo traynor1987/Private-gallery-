@@ -104,3 +104,37 @@ class ReleaseTests(TestCase):
                 production.collect(None, root, root)
             unsigned.assert_not_called()
             self.assertEqual((root / "app-unsigned.apk").stat().st_size, 0)
+
+    def test_production_requires_unique_completed_marker_free_activation(self):
+        from datetime import datetime, timezone
+        before = datetime(2027, 1, 1, 15, 0, tzinfo=timezone.utc)
+        run = {"id": 42, "updated_at": "2027-01-01T14:50:00Z"}
+        rows = [{"name": production.PREFLIGHT_JOB, "status": "completed", "conclusion": "success"}]
+        for name in ("Authenticate the exact owner approval commit", production.SIGN_JOB,
+                     "Publish Build 113 and verify the live updater"):
+            rows.append({"name": name, "status": "completed", "conclusion": "skipped"})
+        with mock.patch.object(production, "paged_items", return_value=[{"id": 42}]) as listing, \
+             mock.patch.object(production, "verified_run", return_value=run) as verified, \
+             mock.patch.object(production, "check_single_push") as single, \
+             mock.patch.object(production, "attempt_jobs", return_value={1:rows}), \
+             mock.patch.object(production, "latest_job", return_value={"id": 43}) as job:
+            self.assertEqual(production.activated_preflight(None, "a"*40, "b"*40, before),
+                             {"activation_run": 42, "activation_job": 43, "activation_completed_at": run["updated_at"]})
+            verified.assert_called_once_with(None, 42, production.WORKFLOW_ID, production.WORKFLOW,
+                                             "a"*40, "b"*40, production.BRANCH, "push")
+            single.assert_called_once()
+            self.assertIn("Verify the deployed controls and reused evidence", job.call_args.args[3])
+            listing.return_value = []
+            with self.assertRaisesRegex(ValueError, "Missing or replayed"):
+                production.activated_preflight(None, "a"*40, "b"*40, before)
+            listing.return_value = [{"id":42}, {"id":44}]
+            with self.assertRaisesRegex(ValueError, "Missing or replayed"):
+                production.activated_preflight(None, "a"*40, "b"*40, before)
+            listing.return_value = [{"id":42}]
+            rows[2]["conclusion"] = "success"
+            with self.assertRaisesRegex(ValueError, "marker-free"):
+                production.activated_preflight(None, "a"*40, "b"*40, before)
+            rows[2]["conclusion"] = "skipped"
+            run["updated_at"] = "2027-01-01T15:01:00Z"
+            with self.assertRaisesRegex(ValueError, "predates"):
+                production.activated_preflight(None, "a"*40, "b"*40, before)
