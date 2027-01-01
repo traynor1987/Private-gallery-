@@ -1,0 +1,20 @@
+name: NovaOS 114 read-only rehearsal PR identity
+on:
+  push:
+    branches: [diagnostic/novaos114-private-rehearsal-pr-pin-once]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  pin:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate exact draft product PR and unchanged release baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/traynor1987/Private-gallery-/pulls/161 | python3 -c 'import sys,json; p=json.load(sys.stdin); assert (p["number"], p["head"]["sha"],p["head"]["repo"]["id"],p["base"]["sha"],p["base"]["ref"],p["user"]["id"],p["state"],p["merged"])==(161,"1bc8af6488ab8e867715de33c0d8501969922a1d",1374324372,"2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d","main",16270479,"open",False); print("PR_DATABASE_ID="+str(p["id"])); print("DRAFT="+str(p["draft"]))'
+          gh api repos/traynor1987/Private-gallery-/releases/latest | python3 -c 'import sys,json; r=json.load(sys.stdin); assert (r["id"],r["tag_name"],r["draft"],r["prerelease"])==(506643551,"v2.6.10",False,False); print("Build113 remains latest")'
