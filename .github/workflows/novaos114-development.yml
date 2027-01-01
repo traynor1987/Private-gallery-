@@ -8,6 +8,8 @@ on:
       - 'scripts/**'
       - 'tests/home2/**'
       - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew*'
       - '*.gradle.kts'
       - '.github/workflows/novaos114-development.yml'
 permissions:
@@ -23,7 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
           persist-credentials: false
+      - name: Verify exact current protected source and synthetic scope tests
+        run: |
+          python3 -B scripts/tests/test_hidden_space_current_scope.py
+          python3 -B scripts/verify_hidden_space_current_scope.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
