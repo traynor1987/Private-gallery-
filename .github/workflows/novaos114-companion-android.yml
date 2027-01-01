@@ -1,5 +1,6 @@
 name: NovaOS 114 Companion offline consent and UI diagnostics
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
+# Reverify exact menu readiness visibility and consent persistence on the readiness candidate.
 on:
   push:
     branches: [feature/novaos-build114-companion-ai]

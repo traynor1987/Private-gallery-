@@ -438,7 +438,7 @@ internal class CompanionChat(
                                         else if (grant?.persistentBudgetOnly != true) "\nFinite automatic grant · check remaining allowance"
                                         else "\nPersistent automatic analysis consent current")
                                     if (!admission) append("\nCurrent device state blocks background dispatch")
-                                    append("\nStatus check only · no message sent or budget reserved")
+                                    append("\nChecked snapshot · recheck after settings change · no message sent or budget reserved")
                                 }
                             }
                         }

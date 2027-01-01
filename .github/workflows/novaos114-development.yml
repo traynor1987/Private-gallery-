@@ -66,6 +66,8 @@ jobs:
       - name: Verify proposed eight-shard coverage continuity guard (synthetic only)
         working-directory: docs/novaos113/certification-preparation
         run: python3 -B -m unittest verify_coverage_test
+      - name: Verify reused Home host policies with complete source dependencies
+        run: bash scripts/check_home2_host.sh
       - name: Compile source and tests without signing
         run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 --no-daemon --console=plain
       - name: Run focused JVM regressions
