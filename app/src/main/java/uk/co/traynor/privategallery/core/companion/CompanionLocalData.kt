@@ -11,7 +11,9 @@ import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
 
-internal class CompanionCapturedMessage(val receipt: String, val source: String, val body: String) {
+internal class CompanionCapturedMessage(val receipt: String, val source: String, val body: String,
+    val contextReceipts: List<String> = listOf(receipt), val conversationId: String? = null,
+    val contextComplete: Boolean = true, val contextBodies: List<String> = listOf(body)) {
     override fun toString() = "CompanionCapturedMessage(redacted)"
 }
 
@@ -21,7 +23,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
         REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
         HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
-        LATEST_MESSAGE("Read latest permitted message (AI sharing requires separate confirmation)"),
+        LATEST_MESSAGE("Read permitted captured messages (AI sharing permission is separate)"),
     }
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
@@ -99,16 +101,26 @@ internal class CompanionLocalData(private val context: Context, private val acti
     }.getOrNull()
 
     /** This only admits a local review candidate, not a cloud request. */
+    /** Recurring message permission is tied to local access and capture consent, not a stable contact identifier. */
+    fun messageConsentAuthority(): String? = runCatching {
+        if (!permitted(Access.LATEST_MESSAGE) || !GuardianCapture.isEnabled(app) ||
+            !GuardianNotificationListener.hasConnectedAccess(app)) null
+        else "${revision()}:${GuardianCapture.messageAnalysisCaptureGeneration()}"
+    }.getOrNull()
+
     fun latestContextAllowed(snapshot: Epoch): Boolean = runCatching {
         permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
             GuardianNotificationListener.hasConnectedAccess(app) && epoch() == snapshot
     }.getOrDefault(false)
 
-    fun latestContext(snapshot: Epoch, reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
+    fun latestContext(snapshot: Epoch, includeConversation: Boolean = false, reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
         fun stillAllowed() = reviewAllowed() && latestContextAllowed(snapshot)
         if (!stillAllowed()) return@runCatching null
-        GuardianCaptureStore(app).companionLatestMessageContext(GuardianCapture.retention(app),
-            guardianInboxClock(app), ::stillAllowed)?.takeIf { stillAllowed() }
+        val store = GuardianCaptureStore(app)
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        (if (includeConversation) store.companionLatestConversationContext(days, now, ::stillAllowed)
+        else store.companionLatestMessageContext(days, now, ::stillAllowed))?.takeIf { stillAllowed() }
     }.getOrNull()
 
     private fun latestMessage(): String = runCatching {

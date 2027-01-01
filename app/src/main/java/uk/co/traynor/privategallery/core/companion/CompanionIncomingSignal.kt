@@ -83,14 +83,21 @@ internal object CompanionIncomingSignal {
     /** Called only after a successful new durable, nonpartial capture and classification.
      * No background action parser is invoked. The existing Guardian metadata gate decides eligibility.
      */
-    fun offer(context: Context, capture: CompanionIncomingSignalPolicy.Capture?, newIds: Set<String>,
+    fun prepareOffer(context: Context, capture: CompanionIncomingSignalPolicy.Capture?, newIds: Set<String>,
         store: GuardianCaptureStore, days: Int, clock: GuardianInboxClock, stillCurrent: () -> Boolean) {
         fun admitted() = stillCurrent() && slot.accepts(capture,SystemClock.elapsedRealtime(),allowed(context))
-        if (newIds.isEmpty() || !admitted()) return
+        if (capture == null || newIds.isEmpty() || !admitted()) return
         val ids = store.companionNotificationReviewRows(days, clock, ::admitted)
             .asSequence().filter { it.id in newIds && !it.reviewed && !it.whatsUpRead }
             .map { it.id }.distinct().take(CompanionIncomingSignalPolicy.MAX_CANDIDATES).toList()
-        if (ids.isNotEmpty()) slot.offerAll(capture,ids,SystemClock.elapsedRealtime(),admitted(),true,true)
+        if (ids.isNotEmpty()) slot.offerAwaitingAdmission(capture,ids,SystemClock.elapsedRealtime(),admitted(),true,true)
+    }
+
+    /** Publish the marker only after the existing automatic lane has attempted exact deferral.
+     * A fast provider outcome can then never race ahead of its volatile marker. */
+    fun finishOffer(context: Context, capture: CompanionIncomingSignalPolicy.Capture?, stillCurrent: () -> Boolean) {
+        if (capture != null)
+            slot.finishAdmission(capture,SystemClock.elapsedRealtime(),stillCurrent() && allowed(context))
     }
 
     private suspend fun eligible(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,

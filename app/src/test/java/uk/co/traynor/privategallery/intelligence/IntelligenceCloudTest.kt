@@ -272,6 +272,53 @@ class IntelligenceCloudTest {
         assertTrue(dispatched)
     }
 
+    @Test fun authorisedSyntheticCapturedConversationReachesActualGatewayRequestBody() {
+        val question = IntelligenceQuestion("What does this conversation mean?")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val request = IntelligenceRequest(question, choice.provider, choice)
+        val approved = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+            .buildConversation(question.text, "MAIN_WHATSAPP",
+                listOf("Synthetic earlier message nonce-114-A", "Synthetic latest message nonce-114-B"), true,
+                "Previous owner question nonce-114-Q", "Previous AI answer nonce-114-R", ASSISTANT_CONTEXT_LIMIT))
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+            }
+        var submitted = 0
+        var allowed = true
+        val client = IntelligenceCloud(get = { ready().http() },
+            gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+            post = { _, bytes, check ->
+                check()
+                val message = JSONObject(bytes.decodeToString()).getString("message")
+                assertEquals(approved, message)
+                for (nonce in listOf("nonce-114-A", "nonce-114-B", "nonce-114-Q", "nonce-114-R"))
+                    assertTrue(nonce, message.contains(nonce))
+                assertFalse(message.contains("conversation_id"))
+                submitted++
+                ready().put("source", "assistant_prediction").put("request_id", question.id)
+                    .put("provider_billing_verified", false).put("answer", "Synthetic provider response").http()
+            })
+        val result = request.execute({ configuration }, { allowed }, client, approvedText = approved)
+        assertTrue(result.cloud)
+        assertEquals("Synthetic provider response", result.answer)
+        assertEquals(1, submitted)
+
+        val revoked = IntelligenceCloud(get = { ready().http() },
+            gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+            post = { _, _, check ->
+                allowed = false
+                check()
+                error("Revoked message context must not reach provider")
+            })
+        assertThrows(CancellationException::class.java) {
+            IntelligenceRequest(question, choice.provider, choice)
+                .execute({ configuration }, { allowed }, revoked, approvedText = approved)
+        }
+        assertEquals(1, submitted)
+    }
+
     @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
         val question = "Can you explain that?"
         val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)

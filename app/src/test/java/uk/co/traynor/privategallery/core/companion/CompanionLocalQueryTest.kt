@@ -45,6 +45,22 @@ class CompanionLocalQueryTest {
         }
     }
 
+    @Test fun explicitOfflineSuffixAndConversationFollowUpsCannotFallThroughToCloud() {
+        for (question in listOf("Analyse my latest message offline", "Explain my latest message locally",
+            "Summarize my latest message without AI", "Tell me what my latest message says locally",
+            "Review my full conversation without cloud")) {
+            assertTrue(question, CompanionLocalQuery.explicitLocalOnly(question))
+            assertFalse(question, CompanionLocalQuery.latestMessageAiIntent(question))
+            assertEquals(question, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(question, null))
+        }
+        assertTrue(CompanionLocalQuery.latestMessageAiIntent("Analyse my full conversation"))
+        assertTrue(CompanionLocalQuery.includeConversation("What does my latest message mean?"))
+        assertFalse(CompanionLocalQuery.includeConversation("What does my latest message say?"))
+        assertTrue(CompanionLocalQuery.capturedFollowUp("What should I reply?"))
+        assertFalse(CompanionLocalQuery.capturedFollowUp("What should I reply offline?"))
+        assertFalse(CompanionLocalQuery.capturedFollowUp("Tell me a story"))
+    }
+
     @Test fun offlineHelpIsHonestAndGivesUsefulLocalCommands() {
         val greeting = CompanionLocalQuery.offlineHelp("Hi Nova", true)
         assertTrue(greeting.contains("offline"))

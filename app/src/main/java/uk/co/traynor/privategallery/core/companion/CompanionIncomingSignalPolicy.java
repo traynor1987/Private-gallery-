@@ -25,7 +25,10 @@ public final class CompanionIncomingSignalPolicy {
         private final long started;
         private boolean unavailable;
         private boolean assessedForDisplay;
-        private Candidate(String sourceId, long started) { this.sourceId = sourceId; this.started = started; }
+        private Capture admission;
+        private Candidate(String sourceId, long started, Capture admission) {
+            this.sourceId = sourceId; this.started = started; this.admission = admission;
+        }
         String sourceId() { return sourceId; }
     }
     private Lease active;
@@ -61,29 +64,57 @@ public final class CompanionIncomingSignalPolicy {
      */
     public synchronized boolean offerAll(Capture capture, Collection<String> exactSourceIds,long now,boolean allowed,
             boolean newlyDurable, boolean eligible) {
+        return offerAll(capture, exactSourceIds, now, allowed, newlyDurable, eligible, false);
+    }
+    /** Register admitted exact source IDs before the independent analysis scheduler can report
+     * a result. Hold the card from verification until scheduler admission has finished. */
+    public synchronized boolean offerAwaitingAdmission(Capture capture, Collection<String> exactSourceIds,
+            long now, boolean allowed, boolean newlyDurable, boolean eligible) {
+        return offerAll(capture, exactSourceIds, now, allowed, newlyDurable, eligible, true);
+    }
+    private boolean offerAll(Capture capture, Collection<String> exactSourceIds,long now,boolean allowed,
+            boolean newlyDurable, boolean eligible, boolean awaitingAdmission) {
         if (!accepts(capture,now,allowed) || !newlyDurable || !eligible || exactSourceIds == null) return false;
         expire(now);
         boolean added = false;
         for (String id : exactSourceIds) {
             if (pending.size() >= MAX_CANDIDATES) break;
             if (id == null || id.isBlank() || pending.stream().anyMatch(c -> c.sourceId.equals(id))) continue;
-            pending.addLast(new Candidate(id,capture.started));
+            pending.addLast(new Candidate(id,capture.started,awaitingAdmission ? capture : null));
             added = true;
         }
         if (added) capture.offered = true;
         return added;
     }
 
+    /** Does not add or refresh a marker. An early exact worker outage is retained only
+     * while the original admitted capture remains in its original visible lease. */
+    public synchronized void finishAdmission(Capture capture,long now,boolean allowed) {
+        expire(now);
+        if (capture == null || active != capture.lease) return;
+        if (!allowed) {
+            pending.removeIf(candidate -> candidate.admission == capture);
+            return;
+        }
+        for (Candidate candidate : pending) {
+            if (candidate.admission == capture) candidate.admission = null;
+        }
+    }
+
     public synchronized Candidate candidate(Lease lease,long now,boolean allowed) {
         if (!current(lease)) return null;
         if (!allowed) { close(lease); return null; }
         expire(now);
-        return pending.peekFirst();
+        Candidate head = pending.peekFirst();
+        return head != null && head.admission == null ? head : null;
     }
     /** A snapshot for private verification only, not a displayed count or source list. */
     public synchronized List<Candidate> candidates(Lease lease,long now,boolean allowed) {
         candidate(lease,now,allowed);
-        return current(lease) && allowed ? new ArrayList<>(pending) : List.of();
+        if (!current(lease) || !allowed) return List.of();
+        List<Candidate> ready = new ArrayList<>();
+        for (Candidate candidate : pending) if (candidate.admission == null) ready.add(candidate);
+        return ready;
     }
     /** A pre-claim outage can amend only a fresh retained exact marker. */
     public synchronized void markUnavailable(String exactSourceId,long now) {
@@ -99,7 +130,7 @@ public final class CompanionIncomingSignalPolicy {
      */
     public synchronized boolean verifyQueued(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
         candidate(lease,now,allowed);
-        if (expected == null || !current(lease) || !allowed || !pending.contains(expected)) return false;
+        if (expected == null || expected.admission != null || !current(lease) || !allowed || !pending.contains(expected)) return false;
         if (!eligible) { pending.remove(expected); return false; }
         return true;
     }

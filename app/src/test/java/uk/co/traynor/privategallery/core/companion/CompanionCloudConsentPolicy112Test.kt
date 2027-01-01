@@ -39,6 +39,23 @@ class CompanionCloudConsentPolicy112Test {
         assertNull(p.newRecord(Mode.ALWAYS_ALLOW, deny, 100L, 7))
         assertNull(p.newRecord(Mode.ALWAYS_ALLOW, choice.copy(connectionRevision = null), 100L, 7))
     }
+    @Test fun capturedConsentIsEncryptedUnderSeparateDisclosureScopeAndAuthorityBinding() {
+        val scope = CompanionConsentScope.CAPTURED_CONTEXT
+        val legacy = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7)!!
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(Snapshot(legacy), choice, 100L, 7, scope, "3:7"))
+        assertEquals(p.unavailable, p.decode(p.encode(legacy), legacy.revision, scope))
+        assertNull(p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, scope))
+        val scoped = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, scope, "3:7")!!
+        val encoded = p.encode(scoped, scope)
+        val saved = p.decode(encoded, scoped.revision, scope)
+        assertEquals(Snapshot(scoped), saved)
+        assertEquals(p.unavailable, p.decode(encoded, scoped.revision))
+        assertEquals(Status.ALWAYS_ALLOW, p.status(saved, choice, 100L, 7, scope, "3:7"))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, "4:7"))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, "3:8"))
+        assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, scope, null))
+    }
+
     @Test fun revokedAndMissingOrMismatchedRecordsFailClosed() {
         val record = p.newRecord(Mode.REVOKED, null, 0L, -1)!!
         val bytes = p.encode(record)

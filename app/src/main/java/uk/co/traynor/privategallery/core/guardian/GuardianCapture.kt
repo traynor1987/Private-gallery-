@@ -336,19 +336,29 @@ internal object GuardianCapture {
                             generation.get() == expected && isEnabled(app) &&
                                 GuardianNotificationListener.hasAccess(app) && includesMain(app)
                         } }
-                        // The new scoped automatic lane never shares the legacy Guardian cloud queue.
-                        // Exact newly durable IDs may defer locally while locked; remote dispatch runs separately.
+                        // Register the exact volatile marker before scheduling can report a fast outage;
+                        // defer its presentation until the independent scheduler admission has settled.
+                        fun currentSignal() = generation.get() == expected && !quietCollection &&
+                            isEnabled(app) && GuardianNotificationListener.hasAccess(app)
                         runCatching {
-                            if (!quietCollection) GuardianMessageAnalysisScheduler.offer(app, store, captured.addedIds) {
-                                generation.get() == expected && isEnabled(app) &&
-                                    GuardianNotificationListener.hasConnectedAccess(app)
-                            }
+                            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.prepareOffer(
+                                app, signalCapture, captured.addedIds, store, days, guardianInboxClock(app),
+                                ::currentSignal)
                         }
-                        runCatching {
-                            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.offer(
-                                app, signalCapture, captured.addedIds, store, days, guardianInboxClock(app)
-                            ) { generation.get() == expected && !quietCollection && isEnabled(app) &&
-                                GuardianNotificationListener.hasAccess(app) }
+                        try {
+                            // The scoped automatic lane never shares the legacy Guardian cloud queue.
+                            // Exact newly durable IDs may defer locally while locked; remote dispatch runs separately.
+                            runCatching {
+                                if (!quietCollection) GuardianMessageAnalysisScheduler.offer(app, store, captured.addedIds) {
+                                    generation.get() == expected && isEnabled(app) &&
+                                        GuardianNotificationListener.hasConnectedAccess(app)
+                                }
+                            }
+                        } finally {
+                            runCatching {
+                                uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.finishOffer(
+                                    app, signalCapture, ::currentSignal)
+                            }
                         }
                     }
                 }

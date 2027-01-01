@@ -326,7 +326,7 @@ internal class CompanionChatPanel(
             text("Review cloud request", confirmation, teal, bold = true)
             text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.", confirmation, muted)
             if (review.messageEpoch != null)
-                text("Private message context: this one captured message and your question will be sent only if you confirm below. The answer stays out of saved chat history.", confirmation, muted)
+                text("Private message context: the exact authorised captured content shown below and your question will be sent to this provider. The answer stays out of saved chat history.", confirmation, muted)
             else text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
             text(review.payload, confirmation)
             button(if (review.messageEpoch != null) "Send message context to AI" else "Confirm send", confirmation, primary = true) { chat.approve(review) }
@@ -336,7 +336,14 @@ internal class CompanionChatPanel(
                 button("Always allow & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
             if (review.messageEpoch == null)
                 text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
-            else text("One-time message-context sharing. Ordinary recurring chat consent cannot approve it.", confirmation, muted)
+            else {
+                text("Message-context permission: ${review.capturedConsentStatus?.label ?: "Unavailable"}. Ordinary chat consent cannot approve captured messages.", confirmation, muted)
+                text("Recurring message permission covers only your explicit requests for eligible captured messages and bounded same-conversation context. It does not authorise background analysis, other accounts, concealed chats, or Hidden Space. Revoke in AI & memory.", confirmation, muted)
+                if (chat.canGrantCapturedContext(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
+                    button("Allow message AI for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
+                if (chat.canGrantCapturedContext(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
+                    button("Always allow message AI & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
+            }
             button("Cancel send", confirmation) { chat.cancelReview() }
         }
         if (state.busy) {
@@ -378,7 +385,7 @@ internal class CompanionChatPanel(
                 }
             }
             CompanionMenuSection.PERMISSIONS -> {
-                text("Local data access · separate confirmation required for message-context AI", options, teal, bold = true)
+                text("Local data access · independent of message AI sharing consent", options, teal, bold = true)
                 CompanionLocalData.Access.entries.forEach { access ->
                     val enabled = chat.localAccessEnabled(access)
                     // Match the Home switches; setting a switch grants no cloud authority.
@@ -411,6 +418,14 @@ internal class CompanionChatPanel(
                     state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
                     button("Ask every time", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
                 button("Revoke cloud consent", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
+                text("Message AI · captured context sharing", options, teal, bold = true)
+                text(state.capturedConsentStatus?.label ?: "Consent status unavailable", options, muted)
+                state.capturedConsentNotice?.let { text(it, options, muted) }
+                text("Choose Always Allow on the first eligible message AI review to skip repeated confirmation for explicit owner questions. Automatic notification analysis has its own consent.", options, muted)
+                if (!state.busy && state.review == null &&
+                    state.capturedConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
+                    button("Ask every time for message AI", options) { chat.changeCapturedConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
+                button("Revoke message AI permission", options) { chat.changeCapturedConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
                 if (canEnter(state)) {
                     if (state.memoryId == null) {
                         text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)

@@ -211,9 +211,56 @@ public final class CompanionIncomingSignalPolicyTest {
         require(s.displayed(next,15,true)==null);
     }
 
+    @org.junit.Test public void providerCanFinishBeforeCaptureWorkerFinishesAdmissionWithoutLosingOutcome() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var capture = s.capture(100,true);
+        require(s.offerAwaitingAdmission(capture, java.util.List.of("exact"), 101,true,true,true));
+        require(s.candidates(lease,102,true).isEmpty()); // No premature excluded/unavailable status.
+        s.markUnavailable("exact",103); // Fast gateway failure on separate worker.
+        s.finishAdmission(capture,104,true);
+        var exact = s.candidate(lease,105,true);
+        require(exact != null && s.unavailable(lease,exact,105,true));
+        require(!s.offer(capture,"again",106,true,true,true)); // No repeat capture.
+    }
+
+    @org.junit.Test public void admissionCannotRestoreExpiredOrRevokedMarker() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var first = s.capture(1,true);
+        require(s.offerAwaitingAdmission(first,java.util.List.of("one"),2,true,true,true));
+        s.finishAdmission(first,1+CompanionIncomingSignalPolicy.TTL_MS,true);
+        require(s.candidate(lease,1+CompanionIncomingSignalPolicy.TTL_MS,true)==null);
+        var next = s.capture(1+CompanionIncomingSignalPolicy.TTL_MS,true);
+        require(s.offerAwaitingAdmission(next,java.util.List.of("two"),2+CompanionIncomingSignalPolicy.TTL_MS,true,true,true));
+        s.close(lease);
+        var later = s.open(true);
+        s.finishAdmission(next,3+CompanionIncomingSignalPolicy.TTL_MS,true);
+        require(s.candidate(later,3+CompanionIncomingSignalPolicy.TTL_MS,true)==null);
+    }
+
+    @org.junit.Test public void deniedAdmissionRetiresOnlyItsExactCaptureAndCannotBeReopened() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var first = s.capture(10,true);
+        var second = s.capture(10,true);
+        require(s.offerAwaitingAdmission(first,java.util.List.of("first"),10,true,true,true));
+        require(s.offerAwaitingAdmission(second,java.util.List.of("second"),10,true,true,true));
+        s.markUnavailable("first",11);
+        s.finishAdmission(first,12,false);
+        s.finishAdmission(first,13,true);
+        s.finishAdmission(second,14,true);
+        var next = s.candidate(lease,15,true);
+        require(next != null && next.sourceId().equals("second") && !s.unavailable(lease,next,15,true));
+        require(!s.offer(first,"renewed",16,true,true,true));
+    }
+
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
+        t.providerCanFinishBeforeCaptureWorkerFinishesAdmissionWithoutLosingOutcome();
+        t.admissionCannotRestoreExpiredOrRevokedMarker();
+        t.deniedAdmissionRetiresOnlyItsExactCaptureAndCannotBeReopened();
         t.expiredCardCannotActOnUncheckedReplacementInSameLease();
         t.defaultDeniedAndNoReplayOutsideExactVisibleLease();
         t.onlyNewDurableEligibleSourceAndOneGenericMarker();
