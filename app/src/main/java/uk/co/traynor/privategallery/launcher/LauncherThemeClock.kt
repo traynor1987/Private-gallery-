@@ -3,6 +3,9 @@ package uk.co.traynor.privategallery.launcher
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
@@ -11,6 +14,10 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,6 +41,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,8 +59,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
+
 
 @Composable
 internal fun LauncherThemeClock(
@@ -56,6 +68,8 @@ internal fun LauncherThemeClock(
     compact: Boolean,
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
+    statusActive: Boolean = true,
+    innerStatus: Boolean = false,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
@@ -79,7 +93,14 @@ internal fun LauncherThemeClock(
     val dateStyle = MaterialTheme.typography.bodyMedium
 
     if (LocalIntegratedHomeStatus.current) {
-        NovaIntegratedClock(time, date, compact, singleLine, frame)
+        val status by produceState(LauncherStatusSnapshot(), lifecycle, context, statusActive) {
+            if (statusActive) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                try {
+                    observeLauncherStatus(context).collect { value = it }
+                } finally { value = LauncherStatusSnapshot() }
+            }
+        }
+        NovaIntegratedClock(time, date, compact, singleLine, frame, status, innerStatus)
         return
     }
 
@@ -130,88 +151,187 @@ internal fun LauncherThemeClock(
     }
 }
 
+private val statusWhite = Color.White
+private val statusMuted = Color(0xFFD2DEEF)
+private val statusTeal = Color(0xFF75E6DB)
+
+/** A single renderer for the existing integrated clock. The injected snapshot also allows
+ * deterministic viewport tests without presenting synthetic readings as device state. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NovaIntegratedClock(time: String, date: String, compact: Boolean, singleLine: Boolean, modifier: Modifier) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val status by produceState(LauncherStatusSnapshot(), lifecycle, context) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                while (true) {
-                    value = withContext(Dispatchers.IO) { readLauncherStatus(context) }
-                    delay(10_000)
-                }
-            } finally {
-                value = LauncherStatusSnapshot()
-            }
-        }
-    }
+internal fun NovaIntegratedClock(
+    time: String, date: String, compact: Boolean, singleLine: Boolean, modifier: Modifier,
+    status: LauncherStatusSnapshot, inner: Boolean,
+) {
     val shape = RoundedCornerShape(20.dp)
-    val foreground = Color.White
-    val secondary = Color(0xFFD2DEEF)
     BoxWithConstraints(modifier.clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0xCC162F47), Color(0xE0101B2D), Color(0xB9143C50))))
+        .background(Brush.linearGradient(listOf(Color(0xFF162F47), Color(0xFF101B2D), Color(0xFF143C50))))
         .border(1.dp, Color(0x885AA7CC), shape)
         .padding(horizontal = 12.dp, vertical = if (singleLine) 4.dp else 8.dp)
         .testTag("nova-clock-status")) {
+        val fontScale = LocalDensity.current.fontScale
+        val sideBySide = if (inner) maxWidth >= 580.dp && fontScale <= 1.15f
+            else maxWidth >= 336.dp && fontScale <= 1.1f && !singleLine
         val timeBlock: @Composable () -> Unit = {
-            Text(time, color = foreground,
+            Text(time, color = statusWhite,
                 style = if (singleLine) MaterialTheme.typography.titleLarge else if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.SemiBold)
-            Text(date, color = secondary, style = MaterialTheme.typography.bodySmall,
+            Text(date, color = statusMuted, style = MaterialTheme.typography.bodySmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        val mobile = if (status.simLevels.isNotEmpty()) {
-            status.simLevels.joinToString(" · ") { (slot, level) -> "SIM $slot " + (level?.let { "$it/4" } ?: "—") }
-        } else status.defaultMobileLevel?.let { "Mobile $it/4" } ?: "Mobile —"
-        val wifi = when (status.wifiConnected) {
-            true -> status.wifiLevel?.let { "Wi-Fi $it/4" } ?: "Wi-Fi"
-            false -> "No Wi-Fi"
-            null -> "Wi-Fi —"
-        }
         val indicators: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (status.charging == true) {
-                        Icon(Icons.Default.BatteryChargingFull, "Charging", tint = foreground, modifier = Modifier.width(18.dp).height(18.dp))
-                    } else NovaBatteryGauge(status.battery, foreground)
-                    Text(status.battery?.let { "$it%" } ?: "—", color = foreground, style = MaterialTheme.typography.labelMedium)
-                    status.wifiLevel?.let { NovaSignalBars(it, secondary) }
-                    Text(wifi, color = secondary, style = MaterialTheme.typography.labelSmall)
+            if (inner) {
+                // Single row on spacious inner display; wraps only for constrained landscape/font scaling.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("nova-status-inner")) {
+                    NovaBatteryIndicator(status)
+                    NovaWifiIndicator(status)
+                    NovaMobileIndicators(status)
+                    NovaDndIndicator(status.dnd)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (status.simLevels.isEmpty()) status.defaultMobileLevel?.let { NovaSignalBars(it, secondary) }
-                    Text(mobile, color = secondary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                    if (status.dnd == true) {
-                        Icon(Icons.Default.DoNotDisturbOn, "Do Not Disturb on", tint = foreground, modifier = Modifier.width(16.dp).height(16.dp))
-                    } else if (status.dnd == null) {
-                        Text("DND —", color = secondary, style = MaterialTheme.typography.labelSmall)
-                    }
+            } else Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.testTag("nova-status-cover")) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    NovaBatteryIndicator(status)
+                    NovaWifiIndicator(status)
+                    NovaDndIndicator(status.dnd)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    NovaMobileIndicators(status)
                 }
             }
         }
-        if (maxWidth >= 330.dp) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { timeBlock() }
-                Column(Modifier.weight(1f)) { indicators() }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { timeBlock(); indicators() }
+        if (sideBySide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(if (inner) 1f else 1.05f)) { timeBlock() }
+            Column(Modifier.weight(if (inner) 2f else 1f)) { indicators() }
+        } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            timeBlock()
+            indicators()
         }
     }
 }
 
 @Composable
-private fun NovaSignalBars(level: Int, tint: Color) {
-    Canvas(Modifier.width(15.dp).height(14.dp)) {
-        val gap = size.width * 0.10f
-        val barWidth = (size.width - gap * 3) / 4
-        repeat(4) { index ->
-            val height = size.height * (index + 1) / 4f
-            drawRect(tint.copy(alpha = if (index < level) 1f else 0.22f),
-                topLeft = Offset(index * (barWidth + gap), size.height - height),
-                size = Size(barWidth, height))
+private fun NovaBatteryIndicator(status: LauncherStatusSnapshot) {
+    val percent = status.battery?.takeIf { it in 0..100 }
+    val charge = when (status.charging) { true -> "Charging"; false -> "Not charging"; null -> "Charge state unavailable" }
+    val description = (percent?.let { "Battery $it percent" } ?: "Battery unavailable") + ", " + charge
+    val tint = if (percent != null && percent <= 15 && status.charging != true) Color(0xFFFFB69D) else statusTeal
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.testTag("nova-status-battery").clearAndSetSemantics { contentDescription = description }) {
+        if (status.charging == true) Icon(Icons.Default.BatteryChargingFull, null, tint = tint, modifier = Modifier.size(20.dp))
+        else NovaBatteryGauge(percent, tint)
+        Text(percent?.let { "$it%" } ?: "—", color = statusWhite, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun NovaWifiIndicator(status: LauncherStatusSnapshot) {
+    val level = status.wifiLevel?.takeIf { it in 0..4 && status.wifiConnected == true }
+    val description = when {
+        status.wifiPermissionDenied -> "Wi-Fi access denied"
+        status.wifiConnected == false -> "Wi-Fi disconnected"
+        status.wifiConnected == true && level != null -> "Wi-Fi connected, signal $level of 4"
+        status.wifiConnected == true -> "Wi-Fi connected, signal unavailable"
+        else -> "Wi-Fi status unavailable"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.testTag("nova-status-wifi").clearAndSetSemantics { contentDescription = description }) {
+        Canvas(Modifier.size(22.dp, 18.dp)) {
+            val tint = if (status.wifiConnected == true) statusTeal else statusMuted
+            val w = size.width
+            val h = size.height
+            // Ascending radio arcs: draw only filled reported signal components.
+            repeat(3) { index ->
+                val span = w * (0.36f + index * 0.29f)
+                val lit = level != null && level >= index + 2
+                drawArc(tint.copy(alpha = if (lit) 1f else .32f), 222f, 96f, false,
+                    topLeft = Offset((w - span) / 2f, h * .86f - span * .69f),
+                    size = Size(span, span), style = Stroke(h * .10f, cap = StrokeCap.Round))
+            }
+            drawCircle(tint.copy(alpha = if (level != null && level >= 1) 1f else .32f), h * .08f, Offset(w / 2f, h * .86f))
+            if (status.wifiConnected == false) drawLine(statusMuted, Offset(w * .13f, h * .93f), Offset(w * .88f, h * .08f),
+                strokeWidth = h * .12f, cap = StrokeCap.Round)
         }
+        if (status.wifiPermissionDenied) Icon(Icons.Default.Lock, null, tint = statusMuted, modifier = Modifier.size(13.dp))
+        else if (status.wifiConnected == null || (status.wifiConnected == true && level == null))
+            Text("?", color = statusMuted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun NovaMobileIndicators(status: LauncherStatusSnapshot) {
+    val availability = status.mobileStatus
+    if (availability == LauncherMobileStatus.PERMISSION_DENIED) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.testTag("nova-status-mobile-denied").clearAndSetSemantics { contentDescription = if (status.airplaneMode == true) "Mobile signal access denied, airplane mode" else "Mobile signal access denied" }) {
+            Icon(Icons.Default.Lock, null, tint = statusMuted, modifier = Modifier.size(15.dp))
+            if (status.airplaneMode == true) Icon(Icons.Default.AirplanemodeActive, null, tint = statusMuted, modifier = Modifier.size(16.dp))
+            Text("Mobile", color = statusMuted, style = MaterialTheme.typography.labelSmall)
+        }
+        return
+    }
+    if (status.simLevels.isNotEmpty()) {
+        status.simLevels.forEach { (slot, raw) ->
+            val level = raw?.takeIf { it in 0..4 && availability != LauncherMobileStatus.AIRPLANE }
+            val type = status.simNetworkTypes[slot].takeIf { availability != LauncherMobileStatus.AIRPLANE }
+            val description = "SIM $slot, " + when {
+                availability == LauncherMobileStatus.AIRPLANE -> "airplane mode"
+                status.simInService[slot] == false -> "no service"
+                level == null -> "signal unavailable"
+                else -> "signal $level of 4"
+            } + (type?.let { ", $it" } ?: "")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.testTag("nova-status-sim-$slot").clearAndSetSemantics { contentDescription = description }) {
+                Column {
+                    Text("SIM $slot", color = statusMuted, style = MaterialTheme.typography.labelSmall)
+                    if (type != null) Text(type, color = statusWhite, style = MaterialTheme.typography.labelSmall)
+                }
+                when {
+                    availability == LauncherMobileStatus.AIRPLANE -> Icon(Icons.Default.AirplanemodeActive, null, tint = statusMuted, modifier = Modifier.size(17.dp))
+                    status.simInService[slot] == false -> NovaSignalBars(null, disconnected = true)
+                    else -> NovaSignalBars(level)
+                }
+            }
+        }
+    } else {
+        val level = status.defaultMobileLevel?.takeIf { it in 0..4 && availability != LauncherMobileStatus.AIRPLANE }
+        val description = when {
+            availability == LauncherMobileStatus.NO_SIM -> "No active SIM"
+            availability == LauncherMobileStatus.AIRPLANE -> "Airplane mode"
+            level != null -> "Mobile signal $level of 4, subscription unavailable"
+            else -> "Mobile signal unavailable"
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.testTag("nova-status-mobile-unknown").clearAndSetSemantics { contentDescription = description }) {
+            if (availability == LauncherMobileStatus.AIRPLANE) Icon(Icons.Default.AirplanemodeActive, null, tint = statusMuted, modifier = Modifier.size(17.dp))
+            else NovaSignalBars(level)
+            Text(if (availability == LauncherMobileStatus.NO_SIM) "No SIM" else "Mobile", color = statusMuted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun NovaDndIndicator(dnd: Boolean?) {
+    val description = when (dnd) { true -> "Do Not Disturb on"; false -> "Do Not Disturb off"; null -> "Do Not Disturb unavailable" }
+    Icon(when (dnd) { true -> Icons.Default.DoNotDisturbOn; false -> Icons.Default.Notifications; null -> Icons.Default.HelpOutline },
+        description, tint = if (dnd == true) statusTeal else statusMuted, modifier = Modifier.size(18.dp).testTag("nova-status-dnd"))
+}
+
+@Composable
+private fun NovaSignalBars(level: Int?, disconnected: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Canvas(Modifier.width(21.dp).height(17.dp)) {
+            val gap = size.width * 0.10f
+            val barWidth = (size.width - gap * 3) / 4
+            repeat(4) { index ->
+                val height = size.height * (index + 1) / 4f
+                drawRoundRect(if (level != null && index < level) statusTeal else statusMuted.copy(alpha = .30f),
+                    topLeft = Offset(index * (barWidth + gap), size.height - height),
+                    size = Size(barWidth, height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth * .25f))
+            }
+            if (disconnected) drawLine(statusMuted, Offset(0f, size.height), Offset(size.width, 0f), strokeWidth = 1.5.dp.toPx())
+        }
+        if (level == null && !disconnected) Text("?", color = statusMuted, style = MaterialTheme.typography.labelSmall)
     }
 }
 

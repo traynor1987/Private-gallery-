@@ -1611,7 +1611,7 @@ internal fun LauncherHome(
                             if (largeLandscape && showClock) {
                                 Row(pageModifier) {
                                     LauncherThemeClock(appearance, compact = true,
-                                        modifier = Modifier.width(220.dp).padding(top = 14.dp, end = 16.dp))
+                                        modifier = Modifier.width(220.dp).padding(top = 14.dp, end = 16.dp), statusActive = activePage, innerStatus = wide)
                                     content(Modifier.weight(1f).fillMaxHeight())
                                 }
                             } else {
@@ -1626,7 +1626,7 @@ internal fun LauncherHome(
                                         LauncherThemeClock(appearance, compact, Modifier.padding(
                                             top = if (inlineClock) 2.dp else if (compact) 6.dp else 18.dp,
                                             bottom = if (inlineClock) 4.dp else if (compact) 10.dp else 20.dp,
-                                        ), singleLine = inlineClock)
+                                        ), singleLine = inlineClock, statusActive = activePage, innerStatus = wide)
                                     }
                                     content(Modifier.weight(1f))
                                 }

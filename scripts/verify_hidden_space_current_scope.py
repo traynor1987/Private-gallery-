@@ -134,6 +134,12 @@ DRAFT_SOURCE_PINS = {
 
 # Narrow reviewed presentation/memory and isolated next-build About changes; exact before and after bytes only.
 EXACT_SURFACE_PINS = {
+    'app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherThemeClock.kt': (
+        'abd3339a723d4754eb2bfd1b27931e17fda36f6f', 'ffd878b96808e7b4416f0bfef2ee0d0b373a8372', 'ed9b1e94224e68b357268eaea20da853c3ece32656ccedf4f4228b5758551f35',
+    ),
+    'app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherStatusMode.kt': (
+        '1ae005746106fd42b3e07cdfa03cb8d90c5e0cc8', 'f7d9d3f96fc3cb466360b596c99639d31281aa4f', '64c219ff3b9436e366e96e03c95d0e8b71be0f3571e4bf9f88fc68ef3a084f7d',
+    ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherPremiumMusic.kt': (
         None, '4a52dc4228ffffa9e4e981e6f390de8b8421c382', '479cbf4bcd35e5408d38bde9f117660337e011bc6d24221b48b2f6e4b327a9b7',
     ),
@@ -255,7 +261,7 @@ EXACT_SURFACE_PINS = {
         '01065821df6c706bb97984608be3ab2262576e34', 'a7a1f533d4c2641e1526f3bd1ae8c04d36424e1c', '1c7ac7132531e2477175c04cac62b7b248c36132e2f6a0078ff8417a00e7ce30',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt': (
-        '57129d0d6dd7d65a99c64e07edb0f12a1bbcced3', 'a1d0908cce40d09a41c2b1662a6f0d602a884723', '52b9e901650ce19dbd9f990fd28c8862570d5fce4366071632c363a5bb2fdcba',
+        '57129d0d6dd7d65a99c64e07edb0f12a1bbcced3', '33e1806c56d07eae85a7b93bdb4a50c717a1c4e1', '83dd638cd1a78670e186ae678d2fa2a1e3d77e049b9b03fb42268613aa5fac70',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/SettingsDashboardShortcut.kt': (
         None, '300f028fd88dbb4378660e2eff86847944dfee87', 'a76769e82769c5830ce55625736242c3fe84c3dd25e4e6a78be935b000b227d7',
