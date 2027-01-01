@@ -1,0 +1,90 @@
+name: NovaOS 114 exact source boundary inventory (read only)
+on:
+  push:
+    branches: [diagnostic/novaos114-source-boundary-v1]
+    paths: ['.github/workflows/novaos114-source-boundary.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos114-source-boundary-v1' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.run_attempt == '1' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '1bc8af6488ab8e867715de33c0d8501969922a1d'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind exact product and certified historical boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '1bc8af6488ab8e867715de33c0d8501969922a1d'
+          test "$(git rev-parse HEAD^{tree})" = 'edc03a40b182d2265e87fd67f1b861004414c3bf'
+          test "$(git rev-parse "$GITHUB_SHA^")" = '1bc8af6488ab8e867715de33c0d8501969922a1d'
+          test "$(git diff --name-only HEAD "$GITHUB_SHA")" = '.github/workflows/novaos114-source-boundary.yml'
+          test "$(git rev-parse '2fac5669a9305df7e4ba24b8013846f89bfd0aa2^{tree}')" = 'c8e123a038ac121eb8648e210f4657fdf9e69b4d'
+          test "$(git merge-base 13d4b78edb06244cdb654b8061a9ac16323f5fd9 HEAD)" = '13d4b78edb06244cdb654b8061a9ac16323f5fd9'
+          test -z "$(git status --porcelain)"
+          python3 -B scripts/verify_hidden_space_current_scope.py
+      - name: Create exact source inventory without self-attested approval
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/novaos114-boundary"
+          python3 -B - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          def git(*args): return subprocess.check_output(['git',*args])
+          def sha(x):return hashlib.sha256(x).hexdigest()
+          baseline='13d4b78edb06244cdb654b8061a9ac16323f5fd9'
+          product='1bc8af6488ab8e867715de33c0d8501969922a1d'
+          wrapper='2fac5669a9305df7e4ba24b8013846f89bfd0aa2'
+          tree=git('rev-parse',product+'^{tree}').decode().strip()
+          oldtree=git('rev-parse',baseline+'^{tree}').decode().strip()
+          bp='docs/novaos113/build113-protected-receipts/boundary.json'
+          sp='docs/novaos113/qualification/source-review-13d4b78e.json'
+          oldb=git('show',wrapper+':'+bp);olds=git('show',wrapper+':'+sp)
+          b=json.loads(oldb);s=json.loads(olds)
+          assert sha(oldb)=='65fda45834c46e7733159b1d72f2e5ae346dada89a524ce9d55a86d434a1c929'
+          assert sha(olds)==b['source_review_sha256'] and b['source']==baseline and b['source_tree']==oldtree
+          raw=git('diff','--raw','--no-abbrev','--no-renames','-z',baseline,product)
+          parts=raw[:-1].split(b'\0'); assert raw.endswith(b'\0') and len(parts)%2==0
+          changed={}
+          modes={}
+          for row,path in zip(parts[::2],parts[1::2]):
+              oldmode,newmode,oldblob,newblob,status=row.decode().split()
+              oldmode=oldmode.removeprefix(':');path=path.decode()
+              assert status in ('A','M') and path not in changed and not path.startswith('/') and '..' not in Path(path).parts
+              changed[path]={'status':{'M':'modified','A':'added'}[status],'baseline_blob':oldblob if status=='M' else None,'product_blob':newblob}
+              modes[path]=[oldmode,newmode]
+          def blob(rev,path):return git('rev-parse',rev+':'+path).decode().strip()
+          inherited={p:r['product_blob'] for p,r in s['unchangedProtectedEntries'].items()}
+          domains={}
+          for domain,rows in b['prior_domain_paths'].items():
+              domains[domain]={}
+              for p,previous in rows.items():
+                  assert p not in inherited or inherited[p]==previous
+                  inherited[p]=previous
+                  assert blob(baseline,p)==previous
+                  observed=blob(product,p)
+                  domains[domain][p]=observed
+                  assert observed==previous or changed[p]['baseline_blob']==previous and changed[p]['product_blob']==observed
+          unchanged={}
+          for p,previous in inherited.items():
+              assert blob(baseline,p)==previous
+              if p not in changed:
+                  assert blob(product,p)==previous
+                  unchanged[p]={'baseline_blob':previous,'product_blob':previous}
+          result={'schema':1,'status':'EXACT_SOURCE_INVENTORY_ONLY_NOT_INDEPENDENT_REVIEW_NOT_CERTIFIED','baseline':{'commit':baseline,'tree':oldtree},'candidate':{'commit':product,'tree':tree,'versionCode':114,'versionName':'2.6.11'},'rawProductDeltaSha256':sha(raw),'changedEntries':changed,'changedModes':modes,'priorDomainPaths':domains,'unchangedProtectedEntries':unchanged,'prior_boundary_sha256':sha(oldb),'prior_source_review_sha256':sha(olds),'workflow_commit':os.environ['GITHUB_SHA'],'run':int(os.environ['GITHUB_RUN_ID']),'attempt':int(os.environ['GITHUB_RUN_ATTEMPT'])}
+          out=Path(os.environ['RUNNER_TEMP'])/'novaos114-boundary'/'source-inventory.json'
+          out.write_text(json.dumps(result,sort_keys=True,indent=2)+'\n');print('Changed paths:',len(changed),'carried protected:',len(unchanged),'domains:',len(domains))
+          PY
+      - name: Retain source identity metadata only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-exact-source-boundary-metadata
+          path: '${{ runner.temp }}/novaos114-boundary/source-inventory.json'
+          retention-days: 7
+          if-no-files-found: error
