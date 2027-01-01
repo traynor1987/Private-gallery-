@@ -1,0 +1,67 @@
+name: NovaOS 113 independent protected harness review
+# Bounded read-only host review; not formal certification or owner activation.
+on:
+  push:
+    branches: [diagnostic/novaos113-protected-harness-review-v1]
+    paths: ['.github/workflows/novaos113-protected-harness-review.yml']
+permissions:
+  contents: read
+jobs:
+  host-review:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos113-protected-harness-review-v1' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.run_attempt == '1' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '457200f6c76bc9f51caa23b5b8347a646f1d50b4'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind exact inactive harness and check raw product delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 457200f6c76bc9f51caa23b5b8347a646f1d50b4
+          test "$(git rev-parse HEAD^{tree})" = 35f709c8f5a9abac71165b0cdb74f4732c49ad43
+          test "$(git rev-parse HEAD^)" = 13d4b78edb06244cdb654b8061a9ac16323f5fd9
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$(git rev-parse HEAD)"
+          test "$(git diff --name-only HEAD "$GITHUB_SHA")" = ".github/workflows/novaos113-protected-harness-review.yml"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git diff --raw --no-abbrev --no-renames -z 6035995aec007c5409b880e6d288274bbe933dfc 13d4b78edb06244cdb654b8061a9ac16323f5fd9 | sha256sum | cut -d' ' -f1)" = f7b2dcdee5d1e2c0c154f9910ec07869dbe005b7b9e4cae518be0b1213ed668f
+          for f in scripts/check_camera.sh scripts/check_home2_host.sh scripts/cleanup_hidden_vpn_fixture1762.sh scripts/setup_hidden_vpn_fixture1762.sh scripts/verify_novaos_fixture_context.sh; do test -x "$f"; done
+          python3 -B - <<'PY'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          def git(*args):return subprocess.check_output(["git",*args])
+          product="13d4b78edb06244cdb654b8061a9ac16323f5fd9"
+          raw=git("diff","--raw","--no-abbrev","--no-renames","-z",product,"HEAD")
+          delta=git("diff","--name-only","-z",product,"HEAD").rstrip(b"\0").decode().split("\0")
+          assert len(delta)==83 and len(set(delta))==83
+          assert all(x.startswith(("docs/","scripts/","tests/")) or x==".github/workflows/novaos-security-shards.yml" for x in delta)
+          out=Path(__import__("os").environ["RUNNER_TEMP"])/"review-113-metadata"
+          out.mkdir(mode=0o700)
+          (out/"git-boundary.json").write_text(json.dumps({"scope":"INACTIVE_HARNESS_HOST_REVIEW_ONLY","product":product,"wrapper":git("rev-parse","HEAD").decode().strip(),"tree":git("rev-parse","HEAD^{tree}").decode().strip(),"overlay_paths":sorted(delta),"overlay_raw_sha256":hashlib.sha256(raw).hexdigest(),"product_delta_sha256":"f7b2dcdee5d1e2c0c154f9910ec07869dbe005b7b9e4cae518be0b1213ed668f"},sort_keys=True)+"\n")
+          PY
+      - name: Run exact protected host wiring and continuity regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONPATH=scripts
+          python3 -B -c 'import yaml'
+          out="$RUNNER_TEMP/review-113-metadata"
+          python3 -B -m unittest discover -s scripts/tests -p test_novaos_security_shard_wiring.py 2>&1 | tee "$out/wiring.txt"
+          python3 -B -m unittest discover -s scripts/tests -p test_novaos_build113_coverage.py 2>&1 | tee "$out/coverage.txt"
+          python3 -B -m unittest discover -s scripts/tests -p test_novaos_build111_collector.py 2>&1 | tee "$out/collector.txt"
+          python3 -B -m unittest discover -s scripts/tests -p test_novaos111_recipient_ocr.py 2>&1 | tee "$out/recipient.txt"
+          python3 -B -m unittest discover -s scripts -p verify_novaos107_retained_inventory_test.py 2>&1 | tee "$out/inventory.txt"
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Retain bounded host review metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos113-protected-harness-host-review-metadata
+          path: ${{ runner.temp }}/review-113-metadata/
+          retention-days: 7
+          if-no-files-found: error
