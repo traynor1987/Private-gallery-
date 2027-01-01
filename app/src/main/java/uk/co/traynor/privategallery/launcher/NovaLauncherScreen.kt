@@ -1546,7 +1546,7 @@ internal fun LauncherHome(
                                                         decisions.forLauncherApp(app)?.canLaunch == true
                                                 }
                                                 if (permitted) {
-                                                    CompositionLocalProvider(LocalLauncherPagerPageActive provides activePage) {
+                                                    CompositionLocalProvider(LocalLauncherPagerPageActive provides activePage, LocalLauncherMusicInnerDisplay provides wide) {
                                                         actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
                                                     }
                                                 }

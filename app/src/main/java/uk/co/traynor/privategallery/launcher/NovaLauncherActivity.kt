@@ -59,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -1368,37 +1370,19 @@ class NovaLauncherActivity : ComponentActivity() {
             )
         }
         if (provider.provider.packageName == LAUNCHER_YOUTUBE_MUSIC_WIDGET_PACKAGE) {
-            val track = rememberLauncherWidgetTrack(provider.provider.packageName)
-            val density = LocalDensity.current
-            val bounds = remember(provider) { LauncherWidgetBounds(this, provider) }
+            val options = LauncherMusicPreferences.observe(LocalLauncherMusicInnerDisplay.current)
+            val active = LocalLauncherPagerPageActive.current
+            val binding = rememberLauncherMusic(provider.provider.packageName, active && !options.original)
             BoxWithConstraints(modifier.fillMaxWidth()) {
-                val widthPx = if (constraints.hasBoundedWidth) with(density) { maxWidth.roundToPx() } else 0
-                val heightPx = if (constraints.hasBoundedHeight) with(density) { maxHeight.roundToPx() } else 0
-                // Prefer unused native letterbox space; when none exists reserve a
-                // small real caption band only if geometry preserves the controls.
-                val captionDp = maxOf(18.dp, with(density) { MaterialTheme.typography.labelSmall.fontSize.toDp() } + 5.dp)
-                val captionHeight = with(density) { captionDp.roundToPx() }
-                val minimumNativeHeight = with(density) { 48.dp.roundToPx() }
-                val (hasCaptionSpace, reserveCaption) = if (track != null && constraints.hasBoundedWidth &&
-                    constraints.hasBoundedHeight) runCatching {
-                    val hostWidth = bounds.horizontal.hostSize(widthPx, footprint?.columns ?: 0)
-                    val hostHeight = bounds.vertical.hostSize(heightPx, footprint?.rows ?: 0)
-                    val free = LauncherWidgetViewportPolicy.topCaptionFits(widthPx, heightPx, hostWidth, hostHeight, captionHeight)
-                    val reserved = !free && heightPx > captionHeight && LauncherWidgetViewportPolicy.reserveCaptionFits(
-                        widthPx, heightPx, hostWidth, hostHeight,
-                        bounds.vertical.hostSize(heightPx - captionHeight, footprint?.rows ?: 0),
-                        captionHeight, minimumNativeHeight)
-                    free to reserved
-                }.getOrDefault(false to false) else false to false
-                NativeWidget(Modifier.fillMaxSize()
-                    .then(if (reserveCaption) Modifier.padding(top = captionDp) else Modifier)
-                    .then(if (track != null && !hasCaptionSpace && !reserveCaption)
-                        Modifier.semantics { stateDescription = track.label } else Modifier))
-                if ((hasCaptionSpace || reserveCaption) && track != null) {
-                    Text(track.label, Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp)
-                        .heightIn(max = captionDp).clipToBounds(), style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                val live = binding.state
+                val fits = (maxWidth >= 300.dp && maxHeight >= 102.dp) ||
+                    (maxWidth >= 224.dp && maxHeight >= 122.dp)
+                if (live != null && fits && !options.original) {
+                    val expanded = launcherMusicExpandedFits(options.expanded, maxHeight.value)
+                    LauncherPremiumMusicCard(live, options.copy(expanded = expanded), Modifier.fillMaxSize().then(if (edit != null) Modifier.pointerInput(edit) {
+                            detectTapGestures(onLongPress = { edit.invoke() })
+                        } else Modifier), send = binding.send)
+                } else NativeWidget(Modifier.fillMaxSize())
             }
         } else NativeWidget(modifier)
     }

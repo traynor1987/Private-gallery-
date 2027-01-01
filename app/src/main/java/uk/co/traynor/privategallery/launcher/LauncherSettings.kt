@@ -301,6 +301,11 @@ internal fun LauncherSettings(
                             }
                         }
                         if (!protectedBySanctuary) item {
+                            NovaCompactSection("Music widget") {
+                                LauncherMusicSettings(wide, protectedBySanctuary)
+                            }
+                        }
+                        if (!protectedBySanctuary) item {
                             NovaCompactSection("Notifications & badges") {
                                 val context = LocalContext.current
                                 val notifications = LauncherNotificationBadgePreference.observe(context)
@@ -534,7 +539,7 @@ private fun LauncherHomeRecovery() {
 
 private fun LauncherSettingsCategory.searchTerms(): String = "$title $summary " + when (this) {
     LauncherSettingsCategory.HOME -> "default Home ask change check exit protection PIN phrase recovery"
-    LauncherSettingsCategory.LAYOUT -> "Fold cover inner display pages grid density lock clock date dock widgets notification badges unread SMS MMS reminders Sanctuary banner workspace layout"
+    LauncherSettingsCategory.LAYOUT -> "Fold cover inner display pages grid density lock clock date dock widgets music YouTube playback artwork progress notification badges unread SMS MMS reminders Sanctuary banner workspace layout"
     LauncherSettingsCategory.GESTURES -> "workspace shortcut double tap swipe notification centre navigation haptics Lens magnification Android settings Companion floating voice outside app sessions"
     LauncherSettingsCategory.APPEARANCE -> "Themes Studio wallpaper light dark palette schedule snowfall icon pack font typography icon size labels grid animation widget framing"
     LauncherSettingsCategory.FOLDERS -> "App Library folder layout tiles preview colour sorting app drawer search suggestions smart app tracking pins exclusions new apps"

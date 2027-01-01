@@ -134,6 +134,12 @@ DRAFT_SOURCE_PINS = {
 
 # Narrow reviewed presentation/memory and isolated next-build About changes; exact before and after bytes only.
 EXACT_SURFACE_PINS = {
+    'app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherPremiumMusic.kt': (
+        None, '4a52dc4228ffffa9e4e981e6f390de8b8421c382', '479cbf4bcd35e5408d38bde9f117660337e011bc6d24221b48b2f6e4b327a9b7',
+    ),
+    'app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt': (
+        '5c68afc8d2d42ce90d15fb9a96c7f42a47f24ade', '2db10d4749dfdade59109b52b23cde5b1ed1091a', '6382df38a3b512c4ebb490acb493395e775fd62f2e6baa882f83244182926bc0',
+    ),
     'app/src/main/AndroidManifest.xml': (
         '3686703addaaa4aedb9c29df31614aa6dc3ecf95', '858c84e4747aafe31f83504898a8df1f95721f2e', 'fbc0cd18b83fed7fc7316bc9d785e5dd8c31c4f583a18fa00759eb7e04ae50d4',
     ),
@@ -240,7 +246,7 @@ EXACT_SURFACE_PINS = {
         '4fe2b5c90d9da361011c1e630be6fd635afadf1c', 'f5cebb640e03b2a1167501eeed5144cf5e9e19a9', '784f4d800a01b5310c60dcc5acb5eea5e06952a0c17bd83e63eb979d9b43dcc7',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt': (
-        '0fd690cbaeee3a34a3e6243e37cf836c9885743c', '98e425bf5e0cbbe683da3d7d615a30cefc7ec46a', 'd0a3ce108249bec0e36f7631f4779cc1a8b63cd7f9bba746fb2fd751491a509d',
+        '0fd690cbaeee3a34a3e6243e37cf836c9885743c', '77789d0052e680c05f89f5fddb6bb8b9f1f48243', '5d67de3b70281b4138e71b7c745a4b906cb67dfa2eb3ba531dde8df89a27c83b',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherVisualEditGrid.kt': (
         'ff96132efb7b56fb994940d996b7b22a7ce9e9f1', '1856ee5ae91b17a0d86a81b7612669f4f546d01f', 'abf9db960beb15d4b4d2664dfea0a3d7d9246d4e4791fb171f0a1ac8d5b3e09d',
@@ -249,7 +255,7 @@ EXACT_SURFACE_PINS = {
         '01065821df6c706bb97984608be3ab2262576e34', 'a7a1f533d4c2641e1526f3bd1ae8c04d36424e1c', '1c7ac7132531e2477175c04cac62b7b248c36132e2f6a0078ff8417a00e7ce30',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt': (
-        '57129d0d6dd7d65a99c64e07edb0f12a1bbcced3', '00204168ca8c7a2c4199923f87969da477c9e14b', '9eeee744a64977f479e0b1b12f922428bb660f4b35e5e84b87ebeafd7c04c335',
+        '57129d0d6dd7d65a99c64e07edb0f12a1bbcced3', 'a1d0908cce40d09a41c2b1662a6f0d602a884723', '52b9e901650ce19dbd9f990fd28c8862570d5fce4366071632c363a5bb2fdcba',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/launcher/SettingsDashboardShortcut.kt': (
         None, '300f028fd88dbb4378660e2eff86847944dfee87', 'a76769e82769c5830ce55625736242c3fe84c3dd25e4e6a78be935b000b227d7',
