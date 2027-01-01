@@ -1,0 +1,209 @@
+name: NovaOS 113 public unsigned package qualification
+# Owner-approved unsigned diagnostic; independently reviewed exact derivative; no protected environment, signer, APK upload, or publication.
+on:
+  push:
+    branches: [diagnostic/novaos113-public-unsigned-v1]
+    paths:
+      - '.github/workflows/novaos113-public-unsigned.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos113-public-unsigned-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  unsigned:
+    name: Exact reviewed unsigned production-equivalent package and prior JVM focus
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos113-public-unsigned-v1' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.run_attempt == '1' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: product
+    env:
+      EXACT_SOURCE: '13d4b78edb06244cdb654b8061a9ac16323f5fd9'
+      EXACT_DERIVATIVE: '41ce23193bad8fbbedabee5488c9a57ae340312c'
+    steps:
+      - name: Checkout exact product source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '13d4b78edb06244cdb654b8061a9ac16323f5fd9'
+          fetch-depth: 0
+          path: product
+          persist-credentials: false
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$EXACT_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = 29cda9f4fa685f9a3411fb7c51c04c6de0e3140f
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$EXACT_SOURCE"
+          test "$(git diff --name-only "$EXACT_SOURCE" "$GITHUB_SHA" | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/novaos113-public-unsigned.yml docs/novaos113/certification-preparation/authenticate_prior_unsigned.py docs/novaos113/certification-preparation/prior-unsigned-pin.json scripts/qualification-producer-pin.json | LC_ALL=C sort)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          for key in PRIVATE_GALLERY_STORE_FILE PRIVATE_GALLERY_STORE_PASSWORD PRIVATE_GALLERY_KEY_ALIAS PRIVATE_GALLERY_KEY_PASSWORD; do
+            [[ ! -v "$key" && ! -v "ORG_GRADLE_PROJECT_$key" ]]
+          done
+          root="$RUNNER_TEMP/novaos113-unsigned"
+          mkdir -m 700 "$root" "$RUNNER_TEMP/owner-audit-113-receipt"
+          for f in authenticate_prior_unsigned.py prior-unsigned-pin.json; do
+            git show "$GITHUB_SHA:docs/novaos113/certification-preparation/$f" > "$root/$f"
+          done
+          git show "$GITHUB_SHA:scripts/qualification-producer-pin.json" > "$root/producer-pin.json"
+          test "$(git hash-object "$root/authenticate_prior_unsigned.py")" = 67fc3402346954f2749c2cc97e84bc6987e726f2
+          test "$(git hash-object "$root/prior-unsigned-pin.json")" = a1ab8dcfa4e000416ea774b4fa61c1f36d75c8e1
+          test "$(git hash-object "$root/producer-pin.json")" = c92a9751e018ff4d7a261a27463d63e3701e2bcc
+          test "$(git hash-object scripts/qualification_producer_receipt.py)" = a5e05490fb3d11a5b23fee22f4140bad6081a19e
+          test "$(git hash-object scripts/qualification_input_bundle.py)" = 072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2
+          printf 'scope=EXACT_BUILD113_UNSIGNED_PRODUCTION_EQUIVALENT_CANDIDATE_NO_SIGNING_OR_PUBLICATION\nrun=%s\nattempt=%s\nwrapper=%s\nsource=%s\nsource_tree=%s\nderivative=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$EXACT_SOURCE" "$(git rev-parse HEAD^{tree})" "$EXACT_DERIVATIVE" > "$RUNNER_TEMP/owner-audit-113-receipt/provenance.txt"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Prepare pinned API 37 and compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/owner-audit-113-receipt/android17-sdk.json"
+      - name: Reauthenticate certified prior manifest witness, exact Build 113 delta and admitted producer
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/novaos113-unsigned"
+          out="$RUNNER_TEMP/owner-audit-113-receipt"
+          PYTHONPATH=scripts python3 -B "$root/authenticate_prior_unsigned.py" "$root/prior-unsigned-pin.json" "$root/expected-manifest.xml" "$out/unsigned-preflight-auth.json"
+          PYTHONPATH=scripts python3 -B scripts/qualification_producer_receipt.py "$root/inputs" "$out" "$root/producer-pin.json"
+      - name: Verify the pinned Tesseract model before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
+      - name: Preserve exact prior model-equipped JVM focused coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          root="$RUNNER_TEMP/novaos113-unsigned"
+          evidence="$RUNNER_TEMP/owner-audit-113-receipt"
+          test ! -e app/build/test-results/testDebugUnitTest
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 "-PnovaPhotoModelApprovedAssets=$root/inputs/assets" "-PnovaPhotoOwnedRuntimeAar=$root/inputs/onnxruntime.aar" :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest' --tests 'uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest' --tests 'uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest'
+          python3 -B - "$evidence" <<'PYJVM'
+          import hashlib,json,sys,xml.etree.ElementTree as ET
+          from pathlib import Path
+          expected=["uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#crashWindowsQuarantineInsteadOfRevivingAnOlderApproval","uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#currentIndependentMarkerRetiresReplayedAndMissingAppFilesAcrossFreshObjects","uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#exactRouteBindingSurvivesReopenAcknowledgementAndRevocation","uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#explicitPendingRetryReceiptAndTerminalMetadataSurviveReopen","uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest#legacyUnboundOutboxCannotAcquireNewRouteIdentity","uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#boundsPreserveUnicodeAndRejectOversizedBodies","uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#excerptsAreVerbatimAndNoMoreThanThree","uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest#whitespaceAndEmptyNoteDoNotCreateContent","uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#alwaysGrantRequiresFreshExplicitChoiceAndRevocationWitness","uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#hourGrantExactScopeClockExpiryAndReplayFailClosed","uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#missingCorruptAndInterruptedStatesNeverReset","uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#oneExactDispatchExpiresRevokesAndCannotSurviveRestart","uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest#onlyRestrictiveEnrollmentThenExactExplicitAskAndRevoke"]
+          classes=sorted({c.split("#")[0] for c in expected})
+          root=Path("app/build/test-results/testDebugUnitTest")
+          out=Path(sys.argv[1])
+          reports=sorted(root.glob("TEST-*.xml"))
+          if [p.name for p in reports]!=["TEST-"+cls+".xml" for cls in classes]:
+              raise ValueError("Unexpected focused JVM report inventory")
+          found=[]; hashes={}
+          for p,cls in zip(reports,classes):
+              if p.is_symlink() or not p.is_file() or not 0<p.stat().st_size<=500000:
+                  raise ValueError("Unsafe JVM report")
+              b=p.read_bytes()
+              if b"<!DOCTYPE" in b.upper() or b"<!ENTITY" in b.upper():
+                  raise ValueError("Forbidden XML construct")
+              suite=ET.fromstring(b)
+              rows=suite.findall("testcase")
+              if suite.tag!="testsuite" or suite.get("name")!=cls or suite.get("tests")!=str(len(rows)) or any(suite.get(k)!="0" for k in ("failures","errors","skipped")):
+                  raise ValueError("Nonpassing JVM suite")
+              if any(x.tag in ("failure","error","skipped") for x in suite.iter()):
+                  raise ValueError("Nonpassing JVM case")
+              if any((x.text or "").strip() for tag in ("system-out","system-err") for x in suite.iter(tag)):
+                  raise ValueError("Unexpected JVM output; no raw logs retained")
+              for row in rows:
+                  if row.get("classname")!=cls or not row.get("name"):
+                      raise ValueError("Invalid JVM case identity")
+                  found.append(cls+"#"+row.get("name"))
+              name="jvm-"+p.name
+              with (out/name).open("xb") as stream: stream.write(b)
+              hashes[name]=hashlib.sha256(b).hexdigest()
+          if len(expected)!=13 or sorted(found)!=sorted(expected):
+              raise ValueError("Wrong exact focused JVM identities")
+          with (out/"jvm-inventory.json").open("x") as stream:
+              stream.write(json.dumps({"count":len(found),"cases":sorted(found),"failures":0,"errors":0,"skipped":0,"report_sha256":hashes},sort_keys=True)+"\n")
+          PYJVM
+          
+          rm -rf app/build
+      - name: Checkout exact independently reviewed unsigned derivative
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '41ce23193bad8fbbedabee5488c9a57ae340312c'
+          path: derivative
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact unsigned production-equivalent APK
+        working-directory: derivative
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          manifest="$RUNNER_TEMP/novaos113-unsigned/expected-manifest.xml"
+          manifest_sha=58c97d3557745f0c439ad42094c5046b623e6fbc9a6fe2ae2a0e08ea44c10850
+          printf '%s  %s\n' "$manifest_sha" "$manifest" | sha256sum -c
+          test "$(git rev-parse HEAD)" = "$EXACT_DERIVATIVE"
+          test "$(git rev-parse HEAD^)" = "$EXACT_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = 305a2f10c6f5ed7ba705e88f7e740067e1ed8214
+          test -z "$(git status --porcelain --untracked-files=all)"
+          python3 -B scripts/tests/test_novaos107_unsigned_candidate.py
+          bash -n scripts/run_novaos107_unsigned_candidate.sh
+          export NOVAOS_UNSIGNED_CANDIDATE_APPROVED="$EXACT_DERIVATIVE"
+          bash scripts/run_novaos107_unsigned_candidate.sh "$EXACT_SOURCE" "$EXACT_DERIVATIVE" "$RUNNER_TEMP/novaos113-unsigned/inputs/assets" "$RUNNER_TEMP/novaos113-unsigned/inputs/onnxruntime.aar" "$manifest" "$manifest_sha" > "$RUNNER_TEMP/unsigned-package-output.txt"
+          python3 -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          candidates=[]
+          for line in (root/"unsigned-package-output.txt").read_text().splitlines():
+              try: obj=json.loads(line)
+              except ValueError: continue
+              if isinstance(obj,dict) and obj.get("status")=="unsigned-candidate-verified-not-retained": candidates.append(obj)
+          assert len(candidates)==1, "Expected one exact unsigned verification receipt"
+          r=candidates[0]
+          assert r["status"]=="unsigned-candidate-verified-not-retained"
+          assert r["product_commit"]==os.environ["EXACT_SOURCE"]
+          assert r["derivative_commit"]==os.environ["EXACT_DERIVATIVE"]
+          assert r["apk_retained"] is False
+          i=r["identity"]
+          assert i["signed"] is False and i["versionCode"]==113 and i["versionName"]=="2.6.10" and i["source_manifest_declarations_checked"]==77
+          assert i["expected_manifest_sha256"]=="58c97d3557745f0c439ad42094c5046b623e6fbc9a6fe2ae2a0e08ea44c10850" and i["merged_manifest_contract_sha256"]=="2e8cd1fc0cd9aad556fc4f1e9d3680960ade938e60ce2083590aa2ddf18adc93"
+          (root/"owner-audit-113-receipt/unsigned-package-receipt.json").write_text(json.dumps(r,sort_keys=True)+"\n")
+          print(json.dumps(r,sort_keys=True))
+          PY
+      - name: Dispose of runner-local admitted binaries
+        if: always() && steps.guard.outcome == 'success'
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/novaos113-unsigned/inputs" "$RUNNER_TEMP/unsigned-package-output.txt" "$GITHUB_WORKSPACE/product/app/build" "$GITHUB_WORKSPACE/derivative" "$RUNNER_TEMP"/novaos107-unsigned.*
+          printf 'runner-local binaries and source inputs disposed\n' > "$RUNNER_TEMP/owner-audit-113-receipt/cleanup.txt"
+      - name: Retain exact bounded manifest and JVM text evidence
+        if: always() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos113-public-unsigned-v1-metadata-attempt-1
+          path: ${{ runner.temp }}/owner-audit-113-receipt/
+          retention-days: 7
+          if-no-files-found: error
