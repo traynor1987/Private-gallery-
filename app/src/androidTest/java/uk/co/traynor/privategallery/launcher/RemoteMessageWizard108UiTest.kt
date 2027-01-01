@@ -52,6 +52,7 @@ class RemoteMessageWizard108UiTest {
                             assertEquals(grant, scope)
                             assertEquals(row.id, capture)
                             assertTrue(allowed())
+                            assertTrue("Foreground review retains Activity focus", compose.activity.hasWindowFocus())
                             historyCount++
                             ScopedMessageDispatchResult(ScopedMessageDispatchOutcome.SAVED)
                         },
@@ -82,6 +83,9 @@ class RemoteMessageWizard108UiTest {
         reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, historyCount) }
         compose.onNodeWithTag("whats-up-history-modal-count").assertTextContains("1 of 1 checked", substring = true)
+        // Actual reader locks on loss of Activity focus. Progress must not
+        // create a second window that triggers this protection.
+        compose.runOnIdle { assertTrue("History progress stays in the existing Activity window", compose.activity.hasWindowFocus()) }
         compose.onNodeWithText("Done").performClick()
         compose.onNodeWithTag("whats-up-intelligence-tab-automatic").performClick()
         reveal("whats-up-cloud-revoke").performClick()

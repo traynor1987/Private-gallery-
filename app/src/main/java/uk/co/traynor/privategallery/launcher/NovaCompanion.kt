@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +35,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -64,13 +68,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -100,34 +100,29 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
 private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: CompanionIncomingAnalysis = CompanionIncomingAnalysis.NONE,
-    practicalReady: Boolean = false) {
-    Canvas(modifier.testTag("nova-companion-character")) {
-        val r = size.minDimension / 2f
-        val dark = Color(0xFF102642)
-        val light = Color(0xFFD4F7FF)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF4BAAD5), dark), center = center, radius = r),
-            radius = r * .91f)
-        val rim = when (attention) {
-            CompanionIncomingAnalysis.HARMFUL -> Color(0xFFFF6868)
-            CompanionIncomingAnalysis.CAUTION -> Color(0xFFFFC85C)
-            else -> Color(0xFF90D9EE)
+    practicalReady: Boolean = false, hasCard: Boolean = false) {
+    var pulse by remember { mutableStateOf(false) }
+    LaunchedEffect(hasCard, attention) {
+        pulse = false
+        if (hasCard && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            repeat(3) {
+                pulse = true
+                delay(260)
+                pulse = false
+                delay(260)
+            }
         }
-        drawCircle(rim, radius = r * .84f, style = Stroke(r * if (attention.warning) .085f else .045f))
-        drawRoundRect(dark, topLeft = Offset(center.x - r * .61f, center.y - r * .36f),
-            size = Size(r * 1.22f, r * .77f), cornerRadius = CornerRadius(r * .30f))
-        drawCircle(light, r * .13f, Offset(center.x - r * .25f, center.y - r * .06f))
-        drawCircle(light, r * .13f, Offset(center.x + r * .25f, center.y - r * .06f))
-        drawArc(light, 18f, 144f, false,
-            topLeft = Offset(center.x - r * .25f, center.y + r * .02f),
-            size = Size(r * .50f, r * .26f), style = Stroke(r * .045f, cap = StrokeCap.Round))
-        drawCircle(light.copy(alpha = .75f), radius = r * .065f,
-            center = Offset(center.x - r * .48f, center.y - r * .57f))
-        // A small teal marker indicates a private practical suggestion, not severity.
-        if (attention.practicalReady(practicalReady)) {
-            val badge = Offset(center.x + r * .69f, center.y - r * .69f)
-            drawCircle(dark, r * .23f, badge)
-            drawCircle(Color(0xFF72E0CC), r * .16f, badge)
+    }
+    val orb = remember { uk.co.traynor.privategallery.core.companion.CompanionOverlayOrb(animate = false) }
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize().testTag("nova-companion-character")) {
+            orb.attention(attention, practicalReady, hasCard)
+            orb.composePulse(pulse)
+            orb.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+            drawIntoCanvas { canvas -> orb.draw(canvas.nativeCanvas) }
         }
+        if (hasCard) Box(Modifier.align(Alignment.TopEnd).size(14.dp)
+            .testTag("nova-companion-current-card-badge").semantics { contentDescription = "1 current message card" })
     }
 }
 
@@ -269,23 +264,29 @@ internal fun NovaCompanion(
     var lease by remember { mutableStateOf<CompanionIncomingSignalPolicy.Lease?>(null) }
     var signal by remember { mutableStateOf(CompanionIncomingAnalysis.NONE) }
     var reminderAvailable by remember { mutableStateOf(false) }
+    var normalPreviews by remember(context) { mutableStateOf(CompanionIncomingSignal.normalPreviews(context)) }
+    var incomingPreview by remember { mutableStateOf<String?>(null) }
     fun visibleSignalSurface() = attached && optedIn && window.isWindowFocused && liveSignalReview != null && liveSignalSurface()
     DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = CompanionIncomingAnalysis.NONE } }
-    LaunchedEffect(context, optedIn, window.isWindowFocused) {
+    LaunchedEffect(context, optedIn, normalPreviews, window.isWindowFocused) {
         try {
             while (attached) {
                 if (!visibleSignalSurface() || !CompanionIncomingSignal.allowed(context)) {
                     CompanionIncomingSignal.close(lease); lease = null; signal = CompanionIncomingAnalysis.NONE
                     reminderAvailable = false
+                    incomingPreview = null
                 } else {
                     if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
                     val nextSignal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
                     val nextReminder = nextSignal == CompanionIncomingAnalysis.LOWER &&
                         CompanionIncomingSignal.reminderAvailable(context, lease, ::visibleSignalSurface)
-                    // Both collapsed and expanded hosts may show the same data-free marker.
+                    // Both hosts may show the same exact marker and separately authorised preview.
                     // Publish only after the exact practical suggestion has been revalidated.
+                    val nextPreview = if (nextSignal == CompanionIncomingAnalysis.LOWER && normalPreviews)
+                        CompanionIncomingSignal.preview(context, lease, ::visibleSignalSurface) else null
                     signal = nextSignal
                     reminderAvailable = nextReminder
+                    incomingPreview = nextPreview
                 }
                 delay(500)
             }
@@ -294,7 +295,10 @@ internal fun NovaCompanion(
     val incoming = signal.takeIf {
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
-    val signalShown = incoming.visible() && incoming != CompanionIncomingAnalysis.LOWER
+    val signalShown = incoming.visible() && (incoming != CompanionIncomingAnalysis.LOWER || (normalPreviews && !reminderAvailable))
+    val cardVisible = incoming.reviewable && incoming.popupVisible(normalPreviews, reminderAvailable)
+    val safePreview = incomingPreview.takeIf { incoming == CompanionIncomingAnalysis.LOWER &&
+        normalPreviews && CompanionIncomingSignal.normalPreviews(context) }
     val showReminder = incoming.practicalReady(reminderAvailable)
     val signalWarning = incoming.warning
     fun reviewSignal(practical: Boolean = false) {
@@ -303,6 +307,7 @@ internal fun NovaCompanion(
             if (practical && !CompanionIncomingSignal.reminderAvailable(context, expected, ::visibleSignalSurface)) return@launch
             val token = CompanionIncomingSignal.reviewToken(context, expected, ::visibleSignalSurface)
             signal = CompanionIncomingAnalysis.NONE
+            incomingPreview = null
             if (token != null) {
                 val launched = visibleSignalSurface() && runCatching {
                     if (practical) uk.co.traynor.privategallery.home2.openCompanionIncomingReminder(context, token, ::visibleSignalSurface)
@@ -330,6 +335,7 @@ internal fun NovaCompanion(
             if (CompanionIncomingSignal.dismiss(context, expected, ::visibleSignalSurface)) {
                 if (lease == expected) {
                     reminderAvailable = false
+                    incomingPreview = null
                     signal = CompanionIncomingAnalysis.NONE
                 }
             }
@@ -389,9 +395,9 @@ internal fun NovaCompanion(
                                         "nova-companion-attention" else "nova-companion-incoming-status")) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(incoming.label, style = MaterialTheme.typography.titleSmall)
-                                        // Never surface identities, counts or bodies here. Only the exact saved
-                                        // assessment's safe attention state until authenticated review.
+                                        // Never surface identities or protected bodies. The opt-in preview is exact and lower-concern only.
                                         Text(when (incoming) {
+                                            CompanionIncomingAnalysis.LOWER -> safePreview ?: "New message · review privately"
                                             CompanionIncomingAnalysis.PENDING -> "Waiting for approved AI analysis. No assessment is available yet."
                                             CompanionIncomingAnalysis.CAUTION -> "A new message may be upsetting. Review privately when you feel ready."
                                             CompanionIncomingAnalysis.HARMFUL -> "A saved AI assessment suggests a potentially harmful message. Review privately when you feel ready."
@@ -414,7 +420,7 @@ internal fun NovaCompanion(
                                 color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Possible reminder", style = MaterialTheme.typography.titleSmall)
-                                    Text("A completed AI assessment suggests a practical request. Unlock to review the exact request, edit the reminder and confirm it.",
+                                    Text(safePreview ?: "A completed AI assessment suggests a practical request. Unlock to review the exact request, edit the reminder and confirm it.",
                                         style = MaterialTheme.typography.bodySmall)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Button(onClick = { reviewSignal(practical = true) }, modifier = Modifier.weight(1f)) { Text("Review reminder") }
@@ -455,7 +461,7 @@ internal fun NovaCompanion(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Incoming attention", style = MaterialTheme.typography.labelMedium)
-                                        Text("Off by default. Shows an eligible notification's analysis status, never its content, source or count.",
+                                        Text("Off by default. Shows a private status card for an eligible notification. Safe message previews are separately enabled.",
                                             style = MaterialTheme.typography.bodySmall)
                                     }
                                     Switch(checked = optedIn, enabled = attached && liveSignalSurface(),
@@ -471,11 +477,66 @@ internal fun NovaCompanion(
                                             }
                                         }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
                                 }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Normal messages & safe previews", style = MaterialTheme.typography.labelMedium)
+                                        Text("Show short lower-concern previews on the unlocked floating Companion. Warning and unverified text stays hidden.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = normalPreviews, enabled = optedIn && attached && liveSignalSurface(),
+                                        onCheckedChange = { enabled ->
+                                            if (attached && liveSignalSurface() &&
+                                                signalPrefs.edit().putBoolean(CompanionIncomingSignal.PREVIEW_PREF, enabled).commit()) {
+                                                normalPreviews = enabled
+                                                incomingPreview = null
+                                                CompanionIncomingSignal.revoke()
+                                            }
+                                        }, modifier = Modifier.testTag("companion-normal-preview-opt-in"))
+                                }
                             }
                             if (onMoveSide != null) TextButton(onClick = onMoveSide) { Text("Move to other side") }
                         },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+        }
+        if (!expanded && cardVisible && maxHeight >= 230.dp) {
+            DisposableEffect(Unit) { onDispose { onPanelPositioned(null) } }
+            Surface(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 90.dp)
+                .widthIn(max = 400.dp).fillMaxWidth().heightIn(max = 200.dp)
+                .testTag("nova-companion-incoming-popup").onGloballyPositioned { onPanelPositioned(it) },
+                color = Color(0xFF10283E), shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, when (incoming) {
+                    CompanionIncomingAnalysis.HARMFUL -> Color(0xFFFF6868)
+                    CompanionIncomingAnalysis.CAUTION -> Color(0xFFFFC85C)
+                    else -> Color(0xFF72D8EC)
+                }), shadowElevation = 12.dp) {
+                Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NovaCompanionCharacter(Modifier.size(34.dp), attention = incoming)
+                        Spacer(Modifier.size(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Nova Companion", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                            Text("Private message", color = Color(0xFF72E0CC), style = MaterialTheme.typography.labelSmall)
+                        }
+                        IconButton(onClick = ::dismissSignal) {
+                            Icon(Icons.Default.KeyboardArrowDown, "Dismiss this alert", tint = Color.White)
+                        }
+                    }
+                    Text(incoming.popupBody(normalPreviews && CompanionIncomingSignal.normalPreviews(context),showReminder,safePreview),
+                        color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium)
+                    if (incoming.reviewable) Button(onClick = { reviewSignal(practical = showReminder) },
+                        colors = ButtonDefaults.buttonColors(containerColor = when(incoming) {
+                            CompanionIncomingAnalysis.HARMFUL -> Color(0xFFAD3731)
+                            CompanionIncomingAnalysis.CAUTION -> Color(0xFF7F4C16)
+                            else -> Color(0xFF0F7492)
+                        }, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().testTag("nova-companion-popup-action")) {
+                        Text(incoming.popupAction(showReminder))
+                    }
                 }
             }
         }
@@ -514,7 +575,7 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming, practicalReady = showReminder)
+            NovaCompanionCharacter(Modifier.size(48.dp), attention = incoming, practicalReady = showReminder, hasCard = cardVisible)
         }
     }
 }

@@ -160,7 +160,9 @@ internal class PhotoDeviceReviewController(
             lifecycle.close { mutableState.value=State.Closed }
             throw cancelled
         }catch(failure:Exception){
-            if(!lifecycle.publish { mutableState.value=State.Failed("Offline photo review unavailable. Originals unchanged.") })
+            val message=if(failure is PhotoModelUnavailable)checkNotNull(failure.message)
+                else "Offline photo review unavailable. Originals unchanged."
+            if(!lifecycle.publish { mutableState.value=State.Failed(message) })
                 lifecycle.close { mutableState.value=State.Closed }
         }finally{
             val owned=session;session=null;runCatching{owned?.close()}

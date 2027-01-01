@@ -124,6 +124,15 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpOpened by mutableStateOf(emptySet<String>())
     private var whatsUpConcealed by mutableStateOf(emptyMap<String, Set<String>>())
     private var whatsUpConcealmentLoaded by mutableStateOf(false)
+    private var whatsUpListLoaded by mutableStateOf(false)
+    // Only a non-sensitive navigation destination survives a reader lock.
+    // The wizard reloads encrypted progress and requires explicit Resume.
+    private var whatsUpHistoryDestination by mutableStateOf<MessageIntelligenceDestination?>(null)
+    private var whatsUpIndexRows by mutableStateOf(emptyList<GuardianWhatsUpIndexRow>())
+    private val whatsUpConversationMemo = WhatsUpConversationMemo()
+    // Worker-side grouping cache contains metadata only, never decrypted message bodies.
+    private var whatsUpSnapshotMemo = WhatsUpConversationMemo()
+    private var whatsUpReadSession = GuardianWhatsUpReadSession()
     private var whatsUpLoad = 0
     private var whatsUpArchiveGeneration = 0L
     private var whatsUpRevealVersion = 0L
@@ -474,6 +483,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUp) {
             clearWhatsUpProof()
             biometrics.cancel()
+            whatsUpReadSession.close()
         }
         nativeRoleObserver?.close()
         clearNativePicker()
@@ -560,6 +570,12 @@ class GuardianInboxActivity : ComponentActivity() {
             whatsUpTrusted = emptySet()
             whatsUpConcealed = emptyMap()
             whatsUpConcealmentLoaded = false
+            whatsUpListLoaded = false
+            whatsUpIndexRows = emptyList()
+            whatsUpConversationMemo.clear()
+            whatsUpSnapshotMemo = WhatsUpConversationMemo()
+            whatsUpReadSession.close()
+            whatsUpReadSession = GuardianWhatsUpReadSession()
         }
         cloudConversations = emptySet()
         operation?.cancel()
@@ -1424,7 +1440,8 @@ class GuardianInboxActivity : ComponentActivity() {
             }
         }
         val entries = remember(rows, showSenders, whatsUpPreviews, whatsUpReadIds, whatsUpConcealed, adaptivePause) {
-            whatsUpConversationEntries(rows.filterNot { adaptivePause?.blocks(it) == true }, showSenders, readIds = whatsUpReadIds, listPreviews = whatsUpPreviews).map { entry ->
+            whatsUpConversationMemo.update(rows.filterNot { adaptivePause?.blocks(it) == true }, showSenders,
+                whatsUpReadIds, whatsUpPreviews).map { entry ->
                 if (whatsUpThreadConcealed(entry)) entry.copy(preview = null, previewState = WhatsUpPreviewState.CONCEALED) else entry
             }
         }
@@ -1464,6 +1481,23 @@ class GuardianInboxActivity : ComponentActivity() {
                             canTransfer = ::canTransferNativeMessaging, onClose = { nativeHistory = false })
                     } else if (active && whatsUpConcealmentLoaded && composeTarget != null) {
                         WhatsUpSmsComposer(composeTarget, ::openApprovedSmsDraft) { smsTarget = null }
+                    } else if (active && whatsUpConcealmentLoaded && !whatsUpListLoaded && whatsUpHistoryDestination != null) {
+                        // Restore only after current metadata and concealment have
+                        // been revalidated. No request starts automatically.
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator()
+                                Text(failure ?: "Restoring review after unlock…")
+                                if (failure != null) TextButton(onClick = { whatsUpHistoryDestination = null }) { Text("Back") }
+                            }
+                        }
+                    } else if (active && whatsUpConcealmentLoaded && !whatsUpListLoaded &&
+                        whatsUpIndexRows.isNotEmpty() && adaptivePause == null) {
+                        WhatsUpFastIndexList(whatsUpIndexRows) { id ->
+                            // Only resolve this capture against the live archive; the
+                            // projection never grants thread access or marks a row read.
+                            if (canReview() && !whatsUpListLoaded) whatsUpLinkedMessageId = id
+                        }
                     } else if (active && whatsUpConcealmentLoaded) {
                         Column(Modifier.fillMaxSize()) {
                             GuardianWhatsUpPauseControls(adaptivePause, showArm = thread == null, canReview = ::canReview)
@@ -1635,6 +1669,11 @@ class GuardianInboxActivity : ComponentActivity() {
                                         }
                                     },
                                     onLockReader = { if (canReview()) lock() },
+                                    listLoading = !whatsUpListLoaded,
+                                    restoreHistoryDestination = whatsUpHistoryDestination,
+                                    onHistoryDestinationChanged = { destination ->
+                                        if (canReview()) whatsUpHistoryDestination = destination
+                                    },
                                     nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                         {
@@ -2059,49 +2098,102 @@ class GuardianInboxActivity : ComponentActivity() {
     private suspend fun updateWhatsUp() {
         if (!canReview()) return
         val generation = ++whatsUpArchiveGeneration
+        val revision = GuardianCaptureStore.archiveChanges.value
+        fun current() = canReview() && generation == whatsUpArchiveGeneration &&
+            revision == GuardianCaptureStore.archiveChanges.value
+        val startedAt = SystemClock.elapsedRealtime()
+        val snapshotMemo = whatsUpSnapshotMemo
+        val readSession = whatsUpReadSession
+        fun publishInitialMetadata(snapshot: List<GuardianInboxRow>) {
+            if (!current() || whatsUpListLoaded) return
+            rows = snapshot
+            whatsUpPreviews = emptyMap()
+            whatsUpListLoaded = true
+            whatsUpIndexRows = emptyList()
+            ++whatsUpLoad
+            if (uk.co.traynor.privategallery.BuildConfig.DEBUG)
+                android.util.Log.d("WhatsUpPerformance", "first_metadata_ms=${SystemClock.elapsedRealtime()-startedAt} rows=${snapshot.size}")
+        }
+        if (!whatsUpListLoaded) {
+            whatsUpIndexRows = emptyList()
+            val index = withContext(Dispatchers.IO) {
+                GuardianCaptureStore(applicationContext).readWhatsUpIndex(
+                    GuardianCapture.retention(applicationContext), showSenders, ::current)
+            }
+            if (!current()) return
+            whatsUpIndexRows = index.orEmpty()
+        }
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val now = guardianInboxClock(applicationContext)
-                val snapshot = store.whatsUpRows(days, now)
-                val pause = GuardianWhatsUpPause.current(applicationContext)
-                val entries = whatsUpConversationEntries(snapshot.filterNot { pause?.blocks(it) == true }, showSenders)
-                val job = kotlinx.coroutines.currentCoroutineContext()[Job]
-                Triple(snapshot, entries, store.whatsUpListPreviews(entries, days, now) {
-                    job?.isActive == true && canReview() && generation == whatsUpArchiveGeneration
-                })
+                store.whatsUpInitialSnapshot(days, now, showSenders, snapshotMemo, readSession,
+                    onMetadataReady = { metadata, _ ->
+                        runOnUiThread { publishInitialMetadata(metadata) }
+                    }, allowed = ::current)
             }
         }
-        if (!canReview() || generation != whatsUpArchiveGeneration) return
-        result.onSuccess { (snapshot, entries, previews) ->
-            // Drop bodies immediately when Guardian's live metadata retracts eligibility.
-            val safeIds = snapshot.filter { it.mayShowWhatsUpBody() }.mapTo(hashSetOf()) { it.id }
-            whatsUpBodies = whatsUpBodies.filterKeys { it in safeIds }
-            if (whatsUpReveal?.first?.let { id ->
-                    snapshot.none { it.id == id && it.section != GuardianInboxSection.COOLING }
-                } == true) { ++whatsUpRevealVersion; whatsUpReveal = null }
-            rows = snapshot
-            whatsUpPreviews = previews
-            ++whatsUpLoad
-            whatsUpLinkedMessageId?.let { id ->
-                whatsUpLinkedMessageId = null
-                intent.removeExtra(WHATS_UP_LINKED_MESSAGE)
-                val linked = entries.firstOrNull { id in it.sourceIds }
-                if (linked != null) openWhatsUpThread(linked)
-                else failure = "The linked message is no longer available."
-            }
-        }.onFailure {
+        if (!current()) return
+        val (snapshot, entries) = result.getOrElse {
             closeWhatsUpThread()
             whatsUpPreviews = emptyMap()
             rows = emptyList()
+            whatsUpListLoaded = false
+            whatsUpIndexRows = emptyList()
             failure = "The encrypted Guardian archive could not be read."
+            return
+        }
+        // A queued main-thread publication may have painted already. The
+        // authoritative result is still required before resolving exact links.
+        publishInitialMetadata(snapshot)
+        whatsUpLinkedMessageId?.let { id ->
+            whatsUpLinkedMessageId = null
+            intent.removeExtra(WHATS_UP_LINKED_MESSAGE)
+            val linked = entries.firstOrNull { id in it.sourceIds }
+            if (linked != null) openWhatsUpThread(linked)
+            else failure = "The linked message is no longer available."
+        }
+        if (uk.co.traynor.privategallery.BuildConfig.DEBUG)
+            android.util.Log.d("WhatsUpPerformance", "metadata_ms=${SystemClock.elapsedRealtime()-startedAt} rows=${snapshot.size}")
+        val previews = withContext(Dispatchers.IO) {
+            runCatching {
+                val store = GuardianCaptureStore(applicationContext)
+                val days = GuardianCapture.retention(applicationContext)
+                val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                store.whatsUpListPreviews(entries, days, guardianInboxClock(applicationContext), readSession) {
+                    job?.isActive == true && current()
+                }
+            }
+        }
+        if (!current()) return
+        // Drop previously shown bodies the moment the new metadata retracts eligibility.
+        val safeIds = snapshot.filter { it.mayShowWhatsUpBody() }.mapTo(hashSetOf()) { it.id }
+        whatsUpBodies = whatsUpBodies.filterKeys { it in safeIds }
+        if (whatsUpReveal?.first?.let { id ->
+                snapshot.none { it.id == id && it.section != GuardianInboxSection.COOLING }
+            } == true) { ++whatsUpRevealVersion; whatsUpReveal = null }
+        rows = snapshot
+        whatsUpPreviews = previews.getOrElse { emptyMap() }
+        whatsUpListLoaded = true
+        if (previews.isFailure) failure = "Conversation previews could not be verified. Message history remains available."
+        ++whatsUpLoad
+        if (uk.co.traynor.privategallery.BuildConfig.DEBUG)
+            android.util.Log.d("WhatsUpPerformance", "preview_ms=${SystemClock.elapsedRealtime()-startedAt} conversations=${entries.size}")
+        whatsUpLinkedMessageId?.let { id ->
+            whatsUpLinkedMessageId = null
+            intent.removeExtra(WHATS_UP_LINKED_MESSAGE)
+            val linked = entries.firstOrNull { id in it.sourceIds }
+            if (linked != null) openWhatsUpThread(linked)
+            else failure = "The linked message is no longer available."
         }
     }
 
     private suspend fun loadWhatsUpBodies(ids: Set<String>, thread: WhatsUpConversationEntry, opened: Set<String>) {
         if (!canReview() || adaptivePauseBlocks(thread)) return
         val generation = whatsUpArchiveGeneration
+        val readSession = whatsUpReadSession
+        val revision = GuardianCaptureStore.archiveChanges.value
         val unload = ids - whatsUpBodies.keys
         if (unload.isEmpty()) return
         val unread = thread.messages.asSequence().filterNot { it.whatsUpRead || it.id in whatsUpReadIds }
@@ -2111,11 +2203,14 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val clock = guardianInboxClock(applicationContext)
-                store.whatsUpThreadBodies(unload, days, clock, opened)
+                store.whatsUpThreadBodies(unload, days, clock, opened, readSession = readSession) {
+                    canReview() && generation == whatsUpArchiveGeneration &&
+                        revision == GuardianCaptureStore.archiveChanges.value
+                }
             }
         }
-        if (!canReview() || generation != whatsUpArchiveGeneration || whatsUpAnchor !in thread.sourceIds ||
-            whatsUpThreadConcealed(thread) || adaptivePauseBlocks(thread)) return
+        if (!canReview() || generation != whatsUpArchiveGeneration || revision != GuardianCaptureStore.archiveChanges.value ||
+            whatsUpAnchor !in thread.sourceIds || whatsUpThreadConcealed(thread) || adaptivePauseBlocks(thread)) return
         result.onSuccess { bodies ->
             whatsUpBodies = whatsUpBodies + bodies
             val readIds = bodies.keys.intersect(unread)
@@ -2177,6 +2272,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (!canReview() || adaptivePauseBlocks(thread) || busy || whatsUpAnchor !in thread.sourceIds) return
         if (concealed) {
             whatsUpConcealed = whatsUpConcealed + (thread.stableId to thread.sourceIds)
+            whatsUpPreviews = whatsUpPreviews - thread.sourceIds
             whatsUpOpened = emptySet()
             whatsUpBodies = emptyMap()
             ++whatsUpRevealVersion

@@ -39,6 +39,19 @@ final class LauncherWidgetViewportPolicy {
         return Math.floor(top) >= captionHeight;
     }
 
+    /** Reserve a real, separate caption band only if the resulting native widget
+     * retains at least 75% of its former scale and an adequate visible height.
+     * Never overlay provider controls to display a title. */
+    static boolean reserveCaptionFits(int width, int height, int childWidth, int childHeight,
+            int reservedChildHeight, int captionHeight, int minimumNativeHeight) {
+        if (captionHeight <= 0 || minimumNativeHeight <= 0 || height <= captionHeight) return false;
+        int nativeHeight = height - captionHeight;
+        float original = fitScale(width, height, childWidth, childHeight);
+        float reserved = fitScale(width, nativeHeight, childWidth, reservedChildHeight);
+        return original > 0f && reserved > 0f && reserved >= original * .75f
+                && reservedChildHeight * (double) reserved >= minimumNativeHeight;
+    }
+
     static float fitScale(int width, int height, int childWidth, int childHeight) {
         if (width <= 0 || height <= 0 || childWidth <= 0 || childHeight <= 0) return 0f;
         return Math.min(1f, Math.min((float) width / childWidth, (float) height / childHeight));

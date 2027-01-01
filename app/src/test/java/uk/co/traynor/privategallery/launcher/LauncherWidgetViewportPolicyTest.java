@@ -39,6 +39,14 @@ public class LauncherWidgetViewportPolicyTest {
         eq(0, LauncherWidgetViewportPolicy.topCaptionFits(0, 144, 400, 96, 24) ? 1 : 0);
         eq(0, LauncherWidgetViewportPolicy.topCaptionFits(336, 144, 336, 96, 0) ? 1 : 0);
     }
+    @Test public void reservedCaptionUsesSeparateSpaceWithoutExcessiveControlScaling() {
+        eq(1, LauncherWidgetViewportPolicy.reserveCaptionFits(336, 96, 336, 96, 96, 18, 48) ? 1 : 0);
+        eq(1, LauncherWidgetViewportPolicy.reserveCaptionFits(260, 96, 336, 96, 96, 18, 48) ? 1 : 0);
+        eq(1, LauncherWidgetViewportPolicy.reserveCaptionFits(320, 72, 336, 96, 96, 18, 48) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.reserveCaptionFits(320, 64, 336, 96, 96, 18, 48) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.reserveCaptionFits(336, 96, 336, 96, 96, 28, 48) ? 1 : 0);
+        eq(0, LauncherWidgetViewportPolicy.reserveCaptionFits(0, 96, 336, 96, 96, 18, 48) ? 1 : 0);
+    }
     @Test public void scaledOddDimensionsKeepRealEdgesWithinTheFootprint() {
         scale(-.5f, LauncherWidgetViewportPolicy.scaledCenterCorrection(319, 336, .95f));
         scale(.5f, LauncherWidgetViewportPolicy.scaledCenterCorrection(97, 96, .95f));
@@ -58,6 +66,7 @@ public class LauncherWidgetViewportPolicyTest {
     public static void main(String[] args) {
         new LauncherWidgetViewportPolicyTest().declaredTargetRetainsProviderInitialViewportButCompactResizeDoesNot();
         new LauncherWidgetViewportPolicyTest().captionCannotSqueezeOrCoverCenteredNativeControls();
+        new LauncherWidgetViewportPolicyTest().reservedCaptionUsesSeparateSpaceWithoutExcessiveControlScaling();
         new LauncherWidgetViewportPolicyTest().scaledOddDimensionsKeepRealEdgesWithinTheFootprint();
         System.out.println("PASS native widget geometry checks=" + checks);
     }

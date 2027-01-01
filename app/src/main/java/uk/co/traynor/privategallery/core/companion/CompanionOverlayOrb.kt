@@ -11,17 +11,50 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
 /** Original Nova artwork: a verified advisory severity ring and a separate practical marker. */
-internal class CompanionOverlayOrb : Drawable() {
+internal class CompanionOverlayOrb(private val animate: Boolean = true) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var opacity = 255
     private var attention = CompanionIncomingAnalysis.NONE
     private var practicalReady = false
+    private var hasCard = false
+    private var pulse = false
+    private var pulseSteps = 0
+    private val pulseTick = object : Runnable {
+        override fun run() {
+            if (!hasCard || pulseSteps <= 0) { pulse = false; invalidateSelf(); return }
+            pulse = !pulse
+            pulseSteps--
+            invalidateSelf()
+            scheduleSelf(this, android.os.SystemClock.uptimeMillis() + 260L)
+        }
+    }
 
-    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false) {
+    // Compose owns its own animation frame state; the View drawable schedules
+    // only a finite attention pulse. Both surfaces draw exactly the same artwork.
+    fun composePulse(active: Boolean) {
+        if (!animate) pulse = active
+    }
+    fun stopPulse() {
+        unscheduleSelf(pulseTick)
+        pulseSteps = 0
+        pulse = false
+    }
+
+    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false, card: Boolean = false) {
         val practical = status.practicalReady(exactPractical)
-        if (attention == status && practicalReady == practical) return
+        if (attention == status && practicalReady == practical && hasCard == card) return
+        val changedCard = hasCard != card || attention != status
         attention = status
         practicalReady = practical
+        hasCard = card
+        if (animate && changedCard) {
+            stopPulse()
+            if (card && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                pulseSteps = 5
+                pulse = true
+                scheduleSelf(pulseTick, android.os.SystemClock.uptimeMillis() + 260L)
+            }
+        }
         invalidateSelf()
     }
 
@@ -30,6 +63,7 @@ internal class CompanionOverlayOrb : Drawable() {
         val y = bounds.exactCenterY()
         val r = minOf(bounds.width(), bounds.height()) * .5f
         if (r <= 0f) return
+        paint.strokeCap = Paint.Cap.BUTT
         val dark = Color.rgb(16, 38, 66)
         val light = Color.rgb(212, 247, 255)
         paint.style = Paint.Style.FILL
@@ -46,6 +80,13 @@ internal class CompanionOverlayOrb : Drawable() {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = r * if (attention.warning) .085f else .045f
         canvas.drawCircle(x, y, r * .84f, paint)
+        if (pulse) {
+            paint.strokeWidth = r * .045f
+            paint.strokeCap = Paint.Cap.ROUND
+            val arc = RectF(x-r*.96f,y-r*.96f,x+r*.96f,y+r*.96f)
+            canvas.drawArc(arc,145f,70f,false,paint)
+            canvas.drawArc(arc,-35f,70f,false,paint)
+        }
         paint.style = Paint.Style.FILL
         paint.color = dark
         paint.alpha = opacity
@@ -57,9 +98,12 @@ internal class CompanionOverlayOrb : Drawable() {
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = r * .045f
-        canvas.drawArc(RectF(x-r*.25f,y+r*.02f,x+r*.25f,y+r*.28f),18f,144f,false,paint)
+        canvas.drawArc(RectF(x-r*.25f,y+r*.02f,x+r*.25f,y+r*.28f),if (attention.warning) 198f else 18f,144f,false,paint)
         paint.style = Paint.Style.FILL
-        if (practicalReady) {
+        paint.alpha = (opacity * .75f).toInt()
+        canvas.drawCircle(x-r*.48f,y-r*.57f,r*.065f,paint)
+        paint.alpha = opacity
+        if (practicalReady && !hasCard) {
             val bx = x + r * .69f
             val by = y - r * .69f
             paint.color = dark
@@ -68,6 +112,20 @@ internal class CompanionOverlayOrb : Drawable() {
             paint.color = Color.rgb(114,224,204)
             paint.alpha = opacity
             canvas.drawCircle(bx, by, r * .16f, paint)
+        }
+        if (hasCard) {
+            val bx = x + r * .67f
+            val by = y - r * .67f
+            paint.color = Color.WHITE
+            paint.alpha = opacity
+            canvas.drawCircle(bx,by,r*.30f,paint)
+            paint.color = Color.rgb(231,71,84)
+            canvas.drawCircle(bx,by,r*.26f,paint)
+            paint.color = Color.WHITE
+            paint.alpha = opacity
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = r*.34f
+            canvas.drawText("1",bx,by-(paint.ascent()+paint.descent())*.5f,paint)
         }
     }
 

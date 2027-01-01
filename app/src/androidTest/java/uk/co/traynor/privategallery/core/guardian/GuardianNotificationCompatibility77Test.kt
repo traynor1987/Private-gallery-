@@ -45,6 +45,71 @@ class GuardianNotificationCompatibility77Test {
         assertFalse(guardianIsPhoneMessageNotification(generic, source, source))
     }
 
+    @Test fun secondaryCaptureWithoutStableConversationStaysIsolatedAndFiltersOtp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = "example.approved.sms"
+        val now = System.currentTimeMillis()
+        val owner = Person.Builder().setName("Fixture owner").setKey("owner-key").build()
+        // Some OEM SMS notifications expose only the display name. That is
+        // insufficient to establish a durable, trusted conversation identity.
+        val sender = Person.Builder().setName("Fictional sender").build()
+        val payload = Notification.Builder(context, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_email).setCategory(Notification.CATEGORY_MESSAGE)
+            .setStyle(Notification.MessagingStyle(owner).setGroupConversation(false)
+                .addMessage("Ordinary fictional message", now - 3, sender)
+                .addMessage("Your verification code is 123456", now - 2, sender)
+                .addMessage("Outgoing owner message", now - 1, owner)).build()
+        val event = checkNotNull(guardianPhoneMessageNotificationEvent(payload, 0L, now,
+            source, source, null, "exact-sms-publication"))
+        assertEquals("notification:exact-sms-publication", event.conversation)
+        assertEquals(GUARDIAN_PHONE_MESSAGES_ACCOUNT, event.captureAccount)
+        assertTrue(event.requiresContactConsent)
+        assertNull(event.whatsUpIdentity)
+        assertEquals(listOf("Ordinary fictional message"), event.entries.map { it.text })
+        assertTrue(guardianSecondaryTransientCapture(event.captureAccount, event.conversation))
+        assertNull(guardianPhoneMessageNotificationEvent(payload, 0L, now, source, source, null))
+        assertNull(guardianPhoneMessageNotificationEvent(payload, 0L, now, source, "example.other", null, "key"))
+        assertNull(guardianPhoneMessageNotificationEvent(payload, -1L, now, source, source, null, "key"))
+        payload.visibility = Notification.VISIBILITY_SECRET
+        assertNull(guardianPhoneMessageNotificationEvent(payload, 0L, now, source, source, null, "key"))
+        payload.visibility = Notification.VISIBILITY_PRIVATE
+        payload.flags = payload.flags or Notification.FLAG_GROUP_SUMMARY
+        assertNull(guardianPhoneMessageNotificationEvent(payload, 0L, now, source, source, null, "key"))
+
+        val group = Notification.Builder(context, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_email).setCategory(Notification.CATEGORY_MESSAGE)
+            .setStyle(Notification.MessagingStyle(owner).setGroupConversation(true)
+                .setConversationTitle("Fictional Friends group")
+                .addMessage("Friends update", now - 3, sender)
+                .addMessage("Owner reply", now - 2, owner)).build()
+        assertNull(guardianFriendsNotificationEvent(group, 12L, now, null))
+        val friend = checkNotNull(guardianFriendsNotificationEvent(group, 12L, now, null, "exact-friends-publication"))
+        assertEquals("DUAL_MESSENGER", friend.captureAccount)
+        assertEquals(12L, friend.profileSerial)
+        assertTrue(friend.requiresContactConsent)
+        assertEquals("notification:exact-friends-publication", friend.conversation)
+        assertEquals(listOf("Friends update"), friend.entries.map { it.text })
+        assertNull(friend.whatsUpIdentity)
+        assertTrue(guardianSecondaryTransientCapture(friend.captureAccount, friend.conversation))
+        val stable = checkNotNull(guardianFriendsNotificationEvent(group, 12L, now, "ranked-conversation", "ignored-key"))
+        assertEquals("shortcut:ranked-conversation", stable.conversation)
+        assertTrue(stable.whatsUpIdentity?.group == true)
+        group.visibility = Notification.VISIBILITY_SECRET
+        assertNull(guardianFriendsNotificationEvent(group, 12L, now, null, "key"))
+
+        // Reused notification keys cannot merge into a thread or grant a shield.
+        val rows = listOf(event, friend).flatMapIndexed { index, captured ->
+            List(2) { part ->
+                GuardianInboxRow("fallback-$index-$part", now - part, GuardianInboxSection.READY, 0,
+                    conversation = GuardianConversationKey(captured.app, captured.profileSerial, captured.conversation),
+                    captureAccount = captured.captureAccount, whatsUpIdentity = captured.whatsUpIdentity)
+            }
+        }
+        val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(rows, true)
+        assertEquals(4, entries.size)
+        assertTrue(entries.all { it.count == 1 && it.trustKeys.isEmpty() && it.thread == null })
+    }
+
     @Test fun optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName.endsWith(".hiddenprototype"))

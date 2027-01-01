@@ -138,5 +138,35 @@ class LauncherHomeCellsTest {
         assertEquals(clock.id, placed.widgets.single().id)
         assertEquals(LauncherCell(0, 0), placed.homePage(false, 1).widgets.getValue(clock.id).cell)
     }
+    @Test fun movingLegacyWidgetPreservesProjectedShortcutsAcrossPagesAndRejectsCollisions() {
+        val state = NovaLauncherState(
+            cover = LauncherLayout(pages = listOf(listOf(mail), listOf(maps))),
+            widgets = listOf(clock),
+        )
+        val sourceBefore = state.homePage(false, 0)
+        val targetBefore = state.homePage(false, 1)
+        val span = LauncherCellSpan(2, 2)
+        assertNull(state.placeWidget(clock, 1, span, targetBefore.shortcuts.single().cell))
+        val moved = checkNotNull(state.placeWidget(clock, 1, span, LauncherCell(0, 1)))
+        assertEquals(sourceBefore.shortcuts, moved.homePage(false, 0).shortcuts)
+        assertEquals(targetBefore.shortcuts, moved.homePage(false, 1).shortcuts)
+        val placed = moved.widgets.single()
+        assertEquals(clock.id, placed.id)
+        assertEquals(1, placed.page)
+        assertEquals(LauncherCell(0, 1).rect(span), placed.footprint)
+        assertNull(moved.placeWidget(placed, 1, LauncherCellSpan(2, 3), LauncherCell(0, 0)))
+        assertEquals(state.inner, moved.inner)
+    }
+
+    @Test fun movingOneWidgetDoesNotRepositionOtherLegacyWidgets() {
+        val other = clock.copy(id = 8, footprint = LauncherCell(0, 0).rect(LauncherCellSpan(1, 1)))
+        val state = NovaLauncherState(cover = LauncherLayout(pages = listOf(listOf(mail), emptyList())),
+            widgets = listOf(clock, other))
+        val oldPage = state.homePage(false, 0)
+        val moved = checkNotNull(state.placeWidget(other, 1, LauncherCellSpan(1, 1), LauncherCell(0, 0)))
+        assertEquals(oldPage.widgets[clock.id], moved.homePage(false, 0).widgets[clock.id])
+        assertEquals(oldPage.shortcuts, moved.homePage(false, 0).shortcuts)
+    }
+
 }
 

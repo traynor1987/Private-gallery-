@@ -1374,20 +1374,29 @@ class NovaLauncherActivity : ComponentActivity() {
             BoxWithConstraints(modifier.fillMaxWidth()) {
                 val widthPx = if (constraints.hasBoundedWidth) with(density) { maxWidth.roundToPx() } else 0
                 val heightPx = if (constraints.hasBoundedHeight) with(density) { maxHeight.roundToPx() } else 0
-                val captionHeight = with(density) { 24.dp.roundToPx() }
-                val hasCaptionSpace = constraints.hasBoundedWidth && constraints.hasBoundedHeight &&
-                    runCatching {
-                        LauncherWidgetViewportPolicy.topCaptionFits(widthPx, heightPx,
-                            bounds.horizontal.hostSize(widthPx, footprint?.columns ?: 0),
-                            bounds.vertical.hostSize(heightPx, footprint?.rows ?: 0), captionHeight)
-                    }.getOrDefault(false)
-                // Never take space from the provider or cover its actual controls merely
-                // to duplicate metadata. The actual native widget fills the footprint.
-                NativeWidget(Modifier.fillMaxSize().then(if (track != null && !hasCaptionSpace)
-                    Modifier.semantics { stateDescription = track.label } else Modifier))
-                if (hasCaptionSpace && track != null) {
+                // Prefer unused native letterbox space; when none exists reserve a
+                // small real caption band only if geometry preserves the controls.
+                val captionDp = maxOf(18.dp, with(density) { MaterialTheme.typography.labelSmall.fontSize.toDp() } + 5.dp)
+                val captionHeight = with(density) { captionDp.roundToPx() }
+                val minimumNativeHeight = with(density) { 48.dp.roundToPx() }
+                val (hasCaptionSpace, reserveCaption) = if (track != null && constraints.hasBoundedWidth &&
+                    constraints.hasBoundedHeight) runCatching {
+                    val hostWidth = bounds.horizontal.hostSize(widthPx, footprint?.columns ?: 0)
+                    val hostHeight = bounds.vertical.hostSize(heightPx, footprint?.rows ?: 0)
+                    val free = LauncherWidgetViewportPolicy.topCaptionFits(widthPx, heightPx, hostWidth, hostHeight, captionHeight)
+                    val reserved = !free && heightPx > captionHeight && LauncherWidgetViewportPolicy.reserveCaptionFits(
+                        widthPx, heightPx, hostWidth, hostHeight,
+                        bounds.vertical.hostSize(heightPx - captionHeight, footprint?.rows ?: 0),
+                        captionHeight, minimumNativeHeight)
+                    free to reserved
+                }.getOrDefault(false to false) else false to false
+                NativeWidget(Modifier.fillMaxSize()
+                    .then(if (reserveCaption) Modifier.padding(top = captionDp) else Modifier)
+                    .then(if (track != null && !hasCaptionSpace && !reserveCaption)
+                        Modifier.semantics { stateDescription = track.label } else Modifier))
+                if ((hasCaptionSpace || reserveCaption) && track != null) {
                     Text(track.label, Modifier.align(Alignment.TopCenter).padding(horizontal = 6.dp)
-                        .heightIn(max = 24.dp).clipToBounds(), style = MaterialTheme.typography.labelSmall,
+                        .heightIn(max = captionDp).clipToBounds(), style = MaterialTheme.typography.labelSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

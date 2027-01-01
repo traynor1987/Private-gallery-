@@ -6,6 +6,7 @@ import uk.co.traynor.privategallery.ui.NovaCompactRow
 import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import uk.co.traynor.privategallery.ui.NovaCompactStatus
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsAppBrand
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIndexRow
 import uk.co.traynor.privategallery.ui.NovaSegment
 import uk.co.traynor.privategallery.ui.NovaSegments
 import uk.co.traynor.privategallery.ui.novaPanel
@@ -77,6 +78,7 @@ import uk.co.traynor.privategallery.core.guardian.guardianCaptureSourceLabel
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
 import uk.co.traynor.privategallery.core.guardian.GuardianCapture
+import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.LocalHistoryReviewBatch
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
@@ -151,6 +153,9 @@ internal fun WhatsUpScreen(
     onShowSendersChanged: ((Boolean) -> Unit)? = null,
     onLockReader: (() -> Unit)? = null,
     scheduleMessageReminder: (suspend (GuardianInboxRow, String, String, CompanionReminderDraft, Boolean, () -> Boolean) -> Boolean)? = null,
+    listLoading: Boolean = false,
+    restoreHistoryDestination: MessageIntelligenceDestination? = null,
+    onHistoryDestinationChanged: (MessageIntelligenceDestination?) -> Unit = {},
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -180,9 +185,16 @@ internal fun WhatsUpScreen(
     val showOverview = selectedOverview && thread == null
     var showSettings by remember { mutableStateOf(false) }
     var settingsInitialPage by remember { mutableStateOf<WhatsUpSettingsPage?>(null) }
-    var showHistoryReview by remember { mutableStateOf(false) }
-    var historyDestination by remember { mutableStateOf(MessageIntelligenceDestination.DASHBOARD) }
+    // Only the nonsensitive destination can be restored after authentication.
+    // Exact conversation selection and consent always start afresh.
+    var showHistoryReview by remember { mutableStateOf(restoreHistoryDestination != null) }
+    var historyDestination by remember { mutableStateOf(restoreHistoryDestination ?: MessageIntelligenceDestination.DASHBOARD) }
     var historyConversation by remember { mutableStateOf<String?>(null) }
+    fun closeHistoryReview() {
+        showHistoryReview = false
+        historyConversation = null
+        onHistoryDestinationChanged(null)
+    }
     LaunchedEffect(thread?.key) {
         if (thread != null && requestedAccount != ALL_MESSAGES) requestedAccount = thread.accountBucket()
     }
@@ -198,12 +210,12 @@ internal fun WhatsUpScreen(
     // but discard it when switching provider, overview mode, or leaving the authenticated reader.
     val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
     BackHandler(showHistoryReview || showSettings || thread != null) {
-        if (showHistoryReview) { showHistoryReview = false; historyConversation = null }
+        if (showHistoryReview) closeHistoryReview()
         else if (showSettings) showSettings = false else onBack()
     }
     if (showHistoryReview && reviewHistoryBatch != null) {
         WhatsUpHistoryReviewWizard(historyReviewEntries, canChangeAlerts, reviewHistoryBatch,
-            onBack = { showHistoryReview = false; historyConversation = null }, remote = remoteMessageReview,
+            onBack = ::closeHistoryReview, remote = remoteMessageReview,
             initialDestination = historyDestination, exactConversation = historyConversation)
         return
     }
@@ -222,6 +234,7 @@ internal fun WhatsUpScreen(
                 historyDestination = destination
                 historyConversation = null
                 showHistoryReview = true
+                onHistoryDestinationChanged(destination)
             }) else null,
             initialPage = settingsInitialPage,
             retainedCount = historyReviewEntries.sumOf { it.count },
@@ -272,6 +285,7 @@ internal fun WhatsUpScreen(
                         showSettings = true
                     },
                     modifier = panel,
+                    loading = listLoading,
                 )
             }
             if (split) VerticalDivider()
@@ -321,6 +335,7 @@ internal fun WhatsUpScreen(
                         historyConversation = thread.stableId
                         historyDestination = MessageIntelligenceDestination.HISTORY
                         showHistoryReview = true
+                        onHistoryDestinationChanged(MessageIntelligenceDestination.HISTORY)
                     }) else null,
                 )
             } else if (split) {
@@ -359,6 +374,7 @@ private fun WhatsUpList(
     onManageTrusted: () -> Unit,
     onComposeSms: () -> Unit,
     modifier: Modifier,
+    loading: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val query = navigation.query
@@ -452,7 +468,12 @@ private fun WhatsUpList(
             }
         }
         failure?.let { WhatsUpError(it) }
-        if (showOverview) {
+        if (loading && entries.isEmpty() && failure == null) {
+            Box(Modifier.weight(1f).fillMaxWidth().testTag("whats-up-loading"), contentAlignment = Alignment.Center) {
+                Text("Loading conversations…", color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (showOverview) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 WhatsUpOverview(entries, trusted, onSelect, onManageTrusted)
             }
@@ -463,7 +484,7 @@ private fun WhatsUpList(
                     entry.trustKeys.any { it in trusted }, selectedAccount == ALL_MESSAGES,
                     onClick = { onSelect(entry) })
             }
-            if (shown.isEmpty()) item {
+            if (shown.isEmpty() && !loading && failure == null) item {
                 Text(if (entries.isEmpty()) "No captured conversations" else "No matching conversations",
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
@@ -472,6 +493,51 @@ private fun WhatsUpList(
             if (account != selectedAccount) {
                 onAccount(account)
                 if (!showOverview) scope.launch { state.scrollToItem(0) }
+            }
+        }
+    }
+}
+
+/** Fast authenticated projection while the live archive and its eligibility rules are
+ * revalidated. No previews, message bodies, trust changes or thread actions here. */
+@Composable
+internal fun WhatsUpFastIndexList(rows: List<GuardianWhatsUpIndexRow>, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val firstAccount = remember(rows) { rows.firstOrNull { it.account == MAIN_ACCOUNT }?.account ?: rows.firstOrNull()?.account }
+    val shown = remember(rows, firstAccount) { rows.filter { it.account == firstAccount } }
+    val context = LocalContext.current
+    val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    Column(Modifier.fillMaxSize().background(whatsUpBackground()).testTag("whats-up-index-list")) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            WhatsUpMark(Modifier.size(42.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("What's Up", style = MaterialTheme.typography.titleLarge)
+                Text("Checking message previews…", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 14.dp)) {
+            items(shown, key = { it.newestId }) { entry ->
+                Row(Modifier.fillMaxWidth().clickable { onSelect(entry.newestId) }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.ChatBubbleOutline, null, tint = colors.onSecondaryContainer)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("Preview loading · ${entry.count} captured", style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(timeFormat.format(java.util.Date(entry.messageAt)), style = MaterialTheme.typography.labelSmall)
+                        if (entry.unreadCount > 0) Badge { Text(entry.unreadCount.coerceAtMost(999).toString()) }
+                    }
+                }
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = .5f))
             }
         }
     }
@@ -1036,7 +1102,10 @@ private fun WhatsUpSettings(
                                 val source = if (currentPage == WhatsUpSettingsPage.MESSENGER) GuardianNotificationSource.MESSENGER
                                     else GuardianNotificationSource.PHONE_MESSAGES
                                 item { WhatsUpNotificationSources(canChangeAlerts, source) }
-                            } else item { WhatsUpBrandRoutingCard(canChangeAlerts) }
+                            } else {
+                                if (currentPage == WhatsUpSettingsPage.FRIENDS) item { WhatsUpFriendsCapture(canChangeAlerts) }
+                                item { WhatsUpBrandRoutingCard(canChangeAlerts) }
+                            }
                             if (currentPage == WhatsUpSettingsPage.SMS) item {
                                 if (nativeMessagingOptions != null) nativeMessagingOptions()
                                 else NovaCompactStatus("Android messaging",
@@ -1083,6 +1152,65 @@ private fun WhatsUpServiceRouting(service: GuardianAlertService, canChange: () -
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WhatsUpFriendsCapture(canChange: () -> Boolean) {
+    val context = LocalContext.current.applicationContext
+    val capture by GuardianCapture.state.collectAsState()
+    val authorised by rememberUpdatedState(canChange)
+    val enrolled = GuardianNotificationListener.configuredFriendsSerial(context)
+    val selected = capture.includesFriends && GuardianCapture.hasFriendsCaptureConsent(context)
+    var pendingProfile by remember(enrolled) { mutableStateOf<Long?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { GuardianCapture.refresh(context) }
+    LaunchedEffect(capture.busy) { if (!capture.busy && !capture.limited) saving = false }
+
+    fun save(profile: Long, enabled: Boolean) {
+        val permitted = { authorised() && GuardianNotificationListener.configuredFriendsSerial(context) == profile }
+        if (!permitted()) return
+        pendingProfile = null
+        saving = true
+        GuardianCapture.setFriendsCapture(context, enabled, permitted)
+    }
+
+    WhatsUpSettingsCard {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Capture notification text", style = MaterialTheme.typography.titleMedium)
+            Text("Save supported incoming Friends WhatsApp notifications in encrypted local history.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        NovaCompactDivider()
+        NovaCompactRow(title = "Friends WhatsApp", detail = when {
+            enrolled == null -> "Enroll Friends WhatsApp in Sanctuary first."
+            !capture.enabled || !GuardianNotificationListener.hasAccess(context) -> "Enable Guardian notification capture first."
+            selected -> "Enrolled profile selected for local capture"
+            else -> "Enrolled profile: capture not selected"
+        }, icon = Icons.Outlined.ChatBubbleOutline, trailing = {
+            Switch(checked = selected,
+                enabled = enrolled != null && capture.enabled && GuardianNotificationListener.hasAccess(context) && !capture.busy && authorised(),
+                onCheckedChange = { enable ->
+                    if (enrolled != null && authorised()) {
+                        if (enable) pendingProfile = enrolled else save(enrolled, false)
+                    }
+                }, modifier = Modifier.testTag("whats-up-capture-friends"))
+        })
+        pendingProfile?.let { profile ->
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                NovaCompactDivider()
+                Text("Save Friends WhatsApp notifications?", style = MaterialTheme.typography.titleSmall)
+                Text("Applies only to the enrolled Friends profile. Conversation exclusions still apply. This does not enable cloud analysis or notification dismissal.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { pendingProfile = null }) { Text("Cancel") }
+                    Button(enabled = capture.enabled && GuardianNotificationListener.hasAccess(context) && !capture.busy && authorised() && enrolled == profile,
+                        onClick = { save(profile, true) }) { Text("Enable capture") }
+                }
+            }
+        }
+        if (saving && !capture.busy && capture.limited) Text("Could not update message capture.",
+            modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -1361,21 +1489,23 @@ private fun WhatsUpThread(
                 id in currentBodies && latestVisible.any { it.id == id && eligibleMessageAdvisoryDisplay(it) }
             }
         }, load = loadMessageAdvisories)
-    // The meter has an independent aggregate-only reader over the complete conversation.
-    // No off-screen message summary or raw text is loaded for the meter.
+    // The meter is always visible in an authenticated thread. Its aggregate-only
+    // evidence is not a chat action: disabling the Nova composer must not erase
+    // verified health evidence or reveal any individual off-screen messages.
     val evidenceIds = remember(thread.messages) { thread.messages.mapTo(linkedSetOf()) { it.id } }
-    val liveEvidenceIds by rememberUpdatedState(evidenceIds)
-    val liveEvidenceLoader by rememberUpdatedState(loadConversationEvidence)
-    val evidenceRevision by uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore.archiveChanges.collectAsState()
-    var cloudEvidence by remember(thread.key, evidenceIds, evidenceRevision) { mutableStateOf<Map<String, ConversationMessageEvidence>?>(null) }
-    LaunchedEffect(thread.key, evidenceIds, evidenceRevision, advisoryForeground, advisoryRenderAllowed, loadConversationEvidence != null) {
-        cloudEvidence = null
-        fun allowed() = advisoryAllowed() && liveEvidenceIds == evidenceIds
-        if (advisoryForeground && advisoryRenderAllowed && allowed()) {
-            val result = liveEvidenceLoader?.invoke(evidenceIds, ::allowed)
-            if (allowed()) cloudEvidence = result?.filterKeys { it in evidenceIds }
-        }
+    val meterRenderAllowed = !concealed && canUseNova() && advisoryForeground &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
+    val meterProvider = remember(adaptiveContext) {
+        uk.co.traynor.privategallery.core.brain.AssistantProviderSelection(adaptiveContext.applicationContext)
     }
+    val meterProviderChoice = uk.co.traynor.privategallery.core.brain.rememberAssistantProviderChoice(meterProvider)
+    val cloudEvidence = rememberConversationMeterEvidence(
+        ids = evidenceIds, sourceKey = thread.key to meterProviderChoice, enabled = meterRenderAllowed,
+        allowed = {
+            !latestConcealed && latestNovaAccess() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                window.isWindowFocused && !nova.datePickerOpen
+        }, load = loadConversationEvidence,
+    )
     val sessionNow = nova.enabled && !concealed && canUseNova() &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && automaticReminderAllowed()
     LaunchedEffect(sessionNow, autoReminders) {
@@ -1517,7 +1647,7 @@ private fun WhatsUpThread(
             }
         }
         if (!concealed) {
-            val verified = cloudEvidence.takeIf { advisoryForeground && advisoryRenderAllowed }
+            val verified = cloudEvidence.takeIf { meterRenderAllowed }
             ConversationConcernMeter(thread.messages, verified.orEmpty(), remoteEvidenceChecked = verified != null)
         }
         val guarded = thread.messages.filter { !it.mayOpenInWhatsUpThread() && it.id != revealed?.first }

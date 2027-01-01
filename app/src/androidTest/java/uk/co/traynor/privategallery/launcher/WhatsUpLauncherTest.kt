@@ -776,6 +776,23 @@ class WhatsUpLauncherTest {
                 settings.performScrollToNode(hasTestTag("whats-up-capture-messenger"))
                 messenger.assertIsOn()
                 phone.assertIsOff()
+                compose.onNodeWithContentDescription("Back from What’s Up settings").performClick()
+                settings.performScrollToNode(hasTestTag("whats-up-settings-friends"))
+                compose.onNodeWithTag("whats-up-settings-friends").performClick()
+                settings.performScrollToNode(hasTestTag("whats-up-capture-friends"))
+                val friends = compose.onNodeWithTag("whats-up-capture-friends")
+                friends.assertIsOff()
+                if (GuardianNotificationListener.configuredFriendsSerial(context) == null) {
+                    friends.assertIsNotEnabled()
+                    compose.onNodeWithText("Enroll Friends WhatsApp in Sanctuary first.").assertIsDisplayed()
+                } else {
+                    friends.performClick()
+                    friends.assertIsOff()
+                    settings.performScrollToNode(hasText("Cancel"))
+                    compose.onNodeWithText("Cancel").performClick()
+                    friends.assertIsOff()
+                }
+                assertFalse(GuardianCapture.hasFriendsCaptureConsent(context))
             }
         } finally {
             GuardianCapture.setEnabled(context, false)

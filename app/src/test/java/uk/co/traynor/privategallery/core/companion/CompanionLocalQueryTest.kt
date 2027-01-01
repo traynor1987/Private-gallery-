@@ -20,6 +20,24 @@ class CompanionLocalQueryTest {
         assertEquals(CompanionLocalIntent.GUARDIAN, CompanionLocalQuery.intent("Any concerning messages?", null))
         assertEquals(CompanionLocalIntent.GUARDIAN, CompanionLocalQuery.intent("Now?", CompanionLocalIntent.GUARDIAN))
     }
+    @Test fun latestMessageQuestionsStayLocalAndDoNotGrantAccess() {
+        listOf("What does my latest message say?", "Read my last message", "Tell me what my latest message says",
+            "What did my latest WhatsApp message say?", "What does my latest authorised message say?").forEach {
+            assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, null))
+        }
+        assertEquals(CompanionLocalIntent.LATEST_MESSAGE,
+            CompanionLocalQuery.intent("refresh", CompanionLocalIntent.LATEST_MESSAGE))
+        assertNull(CompanionLocalQuery.intent("Send my latest message to AI", null))
+    }
+    @Test fun offlineHelpIsHonestAndGivesUsefulLocalCommands() {
+        val greeting = CompanionLocalQuery.offlineHelp("Hi Nova", true)
+        assertTrue(greeting.contains("offline"))
+        assertTrue(greeting.contains("permitted messages"))
+        val unknown = CompanionLocalQuery.offlineHelp("Explain quantum mechanics", false)
+        assertTrue(unknown.contains("local-only"))
+        assertTrue(unknown.contains("No cloud question was sent"))
+        assertTrue(unknown.contains("can't answer arbitrary AI questions"))
+    }
     @Test fun historyAndGuardianResultsNeverTreatMissingResultsAsSafety() {
         assertTrue(CompanionLocalQuery.history(null, false).contains("unavailable"))
         assertTrue(CompanionLocalQuery.history(4, false).contains("including already-read"))
@@ -41,5 +59,22 @@ class CompanionLocalQueryTest {
         assertTrue(CompanionLocalQuery.messages(null, true).contains("today unavailable"))
         assertTrue(CompanionLocalQuery.messages(1).contains("1 eligible"))
         assertTrue(CompanionLocalQuery.notifications(null).contains("unavailable"))
+    }
+    @Test fun ordinaryLatestWordingStaysLocalWithoutMatchingBroaderDisclosure() {
+        listOf("Please read my most recent message?", "What did the last text say?",
+            "Tell me what my latest authorised message says please", "What was my newest permitted message?")
+            .forEach { assertEquals(it, CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalQuery.intent(it, null)) }
+        listOf("Read all my messages", "Forward my latest message", "Tell me what Allison said",
+            "Export my most recent message", "What did my latest message say and send it to AI")
+            .forEach { assertNull(it, CompanionLocalQuery.intent(it, null)) }
+    }
+
+    @Test fun offlineUtilitiesAreBoundedAndDeterministic() {
+        assertEquals("= 60 · Calculated locally.", CompanionLocalQuery.localUtility("What is 12 × 5?"))
+        assertEquals("= 3.5 · Calculated locally.", CompanionLocalQuery.localUtility("calculate 7 / 2"))
+        assertTrue(CompanionLocalQuery.localUtility("5/0")!!.contains("undefined"))
+        assertNull(CompanionLocalQuery.localUtility("5/2 + 5"))
+        assertNull(CompanionLocalQuery.localUtility("calculate my bank balance"))
+        assertNull(CompanionLocalQuery.localUtility("999999999999999999999999 + 1"))
     }
 }

@@ -7,6 +7,9 @@ import android.provider.Telephony
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +23,10 @@ import androidx.compose.material.icons.filled.AppSettingsAlt
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -32,6 +39,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -65,6 +74,37 @@ private data class NotificationCentreState(
     val history: List<CentreWhatsUpPreview>,
     val guardian: IntelligenceGuardian?,
 )
+
+private enum class CentreFilter(val title: String, val tag: String) {
+    ALL("All", "all"), MESSAGES("Messages", "messages"), ANDROID("Android", "android")
+}
+
+@Composable
+private fun CentreSection(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceContainerHigh,
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
+
+@Composable
+private fun CentreNoticeText(title: String, detail: String?) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
 
 private val publicStatusCategories = setOf(
     Notification.CATEGORY_STATUS, Notification.CATEGORY_PROGRESS, Notification.CATEGORY_TRANSPORT,
@@ -129,6 +169,7 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
     val window = LocalActivity.current?.window
     var feed by remember(active) { mutableStateOf<NotificationCentreState?>(null) }
     var query by remember(active) { mutableStateOf("") }
+    var filter by remember(active) { mutableStateOf(CentreFilter.ALL) }
     var removed by remember(active) { mutableStateOf(emptySet<String>()) }
     DisposableEffect(window) {
         val flag = WindowManager.LayoutParams.FLAG_SECURE
@@ -161,16 +202,33 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
         Modifier.fillMaxWidth().testTag(if (host.wide) "notification-centre-inner" else "notification-centre-cover")
             .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ControlActionCard("Control Centre", Icons.Default.Tune, active && NovaSystemId.CONTROL in host.available,
-            subtitle = "Device controls and Quick Launch", onClick = { host.open(NovaSystemId.CONTROL) })
-        Text("Swipe from the very top edge for Android’s notification shade.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
         val current = feed.takeIf { active && host.foregroundAllowed() && intelligencePrivateAllowed(context) }
-        if (active) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("notification-centre-search"),
-            label = { Text("Search notifications") }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Android shade: swipe from the top edge.", Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { host.open(NovaSystemId.CONTROL) },
+                enabled = active && NovaSystemId.CONTROL in host.available) {
+                Icon(Icons.Default.Tune, null, Modifier.size(18.dp))
+                Text("Control Centre", Modifier.padding(start = 6.dp))
+            }
+        }
+        if (active) {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("notification-centre-search"),
+                label = { Text("Search notifications") }, singleLine = true,
+                shape = RoundedCornerShape(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CentreFilter.entries.forEach { option ->
+                    FilterChip(selected = filter == option, onClick = { filter = option },
+                        label = { Text(option.title) },
+                        modifier = Modifier.testTag("notification-centre-filter-${option.tag}"))
+                }
+            }
+        }
+
         fun matches(vararg fields: String?) = query.isBlank() || fields.any { it?.contains(query.trim(), ignoreCase = true) == true }
         val android: @Composable () -> Unit = {
-            NovaSystemSection("Android notifications") {
+            CentreSection("Android notifications", Icons.Default.Notifications) {
                 when {
                     !active -> Text("Notifications are paused while Nova Home is out of focus.")
                     BuildConfig.NOVAOS_TEST_EDITION -> Text("Android notification access is available in Production.")
@@ -184,11 +242,12 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
                     else -> {
                         val filtered = current.android.filter { matches(it.app, it.title, it.body) }
                         if (filtered.isEmpty()) Text("No matching notifications.")
-                        filtered.groupBy(CentreAndroidNotice::app).forEach { (app, notices) ->
-                            Text(app, style = MaterialTheme.typography.titleSmall)
-                            notices.forEach { notice ->
-                                ControlInformationCard(notice.title ?: "Active notification", Icons.Default.Notifications,
-                                    notice.body ?: "Android notification")
+                        filtered.groupBy(CentreAndroidNotice::app).entries.forEachIndexed { groupIndex, (app, notices) ->
+                            if (groupIndex > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(app, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            notices.forEachIndexed { index, notice ->
+                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                CentreNoticeText(notice.title ?: "Active notification", notice.body)
                             }
                         }
                     }
@@ -196,21 +255,25 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
             }
         }
         val protection: @Composable () -> Unit = {
-            NovaSystemSection("What’s Up") {
+            CentreSection("What’s Up", Icons.Default.Sms) {
                 val previews = current?.previews.orEmpty().filter { matches("What’s Up", it) }
                 if (previews.isEmpty()) Text("No safe previews to show.")
-                previews.forEach { ControlInformationCard("Safe preview", Icons.Default.Sms, it) }
+                previews.forEachIndexed { index, preview ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    CentreNoticeText("Safe preview", preview)
+                }
                 if (!BuildConfig.NOVAOS_TEST_EDITION) {
                     ControlActionCard("Open What’s Up", Icons.Default.Sms, active) { openBuiltIn(LauncherBuiltIn.WHATS_UP) }
                 }
             }
-            NovaSystemSection("Dismissed safe previews") {
+            CentreSection("Dismissed safe previews", Icons.Default.Sms) {
                 val history = current?.history.orEmpty().filter {
                     it.receipt !in removed && matches("What’s Up", it.text)
                 }
                 if (history.isEmpty()) Text("No available dismissed previews.")
-                history.forEach { preview ->
-                    ControlInformationCard("What’s Up history", Icons.Default.Sms, preview.text)
+                history.forEachIndexed { index, preview ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    CentreNoticeText("What’s Up history", preview.text)
                     TextButton(
                         onClick = {
                             if (active && host.foregroundAllowed() && intelligencePrivateAllowed(context)) {
@@ -222,7 +285,7 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
                     ) { Text("Remove from history") }
                 }
             }
-            NovaSystemSection("Guardian protection") {
+            CentreSection("Guardian protection", Icons.Default.Security) {
                 current?.guardian?.let { ControlNoticeCards(it) } ?: Text("Guardian summary is unavailable.")
                 if (!BuildConfig.NOVAOS_TEST_EDITION) {
                     ControlActionCard("Safe Notifications history", Icons.Default.Security, active) {
@@ -231,14 +294,17 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
                 }
             }
         }
-        if (host.wide) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        when {
+            active && filter == CentreFilter.MESSAGES -> protection()
+            active && filter == CentreFilter.ANDROID -> android()
+            host.wide -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { android() }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { protection() }
             }
-        } else {
-            android()
-            protection()
+            else -> {
+                android()
+                protection()
+            }
         }
     }
 }

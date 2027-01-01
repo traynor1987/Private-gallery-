@@ -248,26 +248,38 @@ internal fun LauncherWidgetPlacementDialog(
     onApply: (NovaLauncherState) -> Unit,
 ) {
     val current = state.homePage(widget.wide, widget.page).widgets[widget.id]
+    val pages = state.layout(widget.wide).pages.indices
+    var requestedPage by remember(widget, page) { mutableIntStateOf(page) }
+    val destinationPage = requestedPage.coerceIn(pages)
     var span by remember(widget, options) { mutableStateOf(current?.span?.takeIf { it in options } ?: options.firstOrNull()) }
     val selected = span
-    val target = state.homePage(widget.wide, page)
+    val target = state.homePage(widget.wide, destinationPage)
     val occupied = target.occupied(exceptWidget = widget.id)
-    var cell by remember(widget, page) { mutableStateOf(current?.cell?.takeIf { widget.page == page }) }
-    val anchor = selected?.let { size ->
-        cell?.takeIf { target.grid.canPlace(it.rect(size), occupied) } ?: target.grid.firstVacancy(size, occupied)?.cell
+    var cell by remember(widget, destinationPage) {
+        mutableStateOf(if (widget.page == destinationPage) current?.cell else null)
     }
-    val next = if (selected == null || anchor == null) null else state.placeWidget(widget, page, selected, anchor)
+    val anchor = selected?.let { size -> cell?.takeIf { target.grid.canPlace(it.rect(size), occupied) } }
+    val next = if (selected == null || anchor == null) null else state.placeWidget(widget, destinationPage, selected, anchor)
     GuardianAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Move or resize widget") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Page ${page + 1}")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { requestedPage = destinationPage - 1 }, enabled = destinationPage > pages.first) { Text("Previous") }
+                    Text("Page ${destinationPage + 1} of ${pages.count()}")
+                    TextButton(onClick = { requestedPage = destinationPage + 1 }, enabled = destinationPage < pages.last) { Text("Next") }
+                }
                 if (selected == null) Text("This widget is unavailable.") else {
                     LauncherWidgetSizeChoices(options, selected) { span = it }
                     WidgetTargetGrid(target.grid, occupied, selected, anchor, options,
                         onSelect = { cell = it }, onChange = { rect -> span = rect.span; cell = rect.cell })
-                    if (anchor == null) Text("This size needs more free space on this page.")
+                    if (anchor == null) Text(
+                        if (target.grid.firstVacancy(selected, occupied) == null) "This size needs more free space on this page."
+                        else "Choose a free position for this widget.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         },

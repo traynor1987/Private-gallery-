@@ -102,6 +102,51 @@ internal fun rememberScopedMessageAdvisories(
     return if (enabled && load != null && allowed()) results else emptyMap()
 }
 
+/** Aggregate-only meter reader. Independent of chat mode and scoped to a complete,
+ * authenticated conversation. Null remains distinct from a verified empty result.
+ * Retry a temporarily unavailable reader at most twice; an archive revision or a
+ * later authenticated visit is required to start a new attempt. No model calls. */
+@Composable
+internal fun rememberConversationMeterEvidence(
+    ids: Set<String>,
+    sourceKey: Any?,
+    enabled: Boolean,
+    allowed: () -> Boolean,
+    load: (suspend (Set<String>, () -> Boolean) -> Map<String, ConversationMessageEvidence>?)?,
+): Map<String, ConversationMessageEvidence>? {
+    val liveAllowed by rememberUpdatedState(allowed)
+    val liveIds by rememberUpdatedState(ids)
+    val liveSource by rememberUpdatedState(sourceKey)
+    val liveEnabled by rememberUpdatedState(enabled)
+    val liveLoad by rememberUpdatedState(load)
+    val archiveRevision by GuardianCaptureStore.archiveChanges.collectAsState()
+    val ledgerRevision by GuardianCaptureStore.knowledgeChanges.collectAsState()
+    val revision = archiveRevision to ledgerRevision
+    val liveRevision by rememberUpdatedState(revision)
+    var results by remember(ids, sourceKey, enabled, revision) {
+        mutableStateOf<Map<String, ConversationMessageEvidence>?>(null)
+    }
+    LaunchedEffect(ids, sourceKey, enabled, revision, load != null) {
+        if (!enabled || ids.isEmpty() || liveLoad == null) return@LaunchedEffect
+        fun current() = liveEnabled && liveAllowed() && liveIds == ids &&
+            liveSource == sourceKey && liveRevision == revision
+        for (attempt in 0..2) {
+            if (!current()) return@LaunchedEffect
+            val fresh = try {
+                liveLoad?.invoke(ids, ::current)?.filterKeys { it in ids }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { null }
+            if (!current()) return@LaunchedEffect
+            if (fresh != null) {
+                results = fresh
+                return@LaunchedEffect
+            }
+            if (attempt < 2) delay(if (attempt == 0) 300L else 1_200L)
+        }
+    }
+    return results.takeIf { enabled && allowed() && load != null }
+}
+
 @Composable
 internal fun ScopedMessageAdvisoryCard(advisory: ScopedMessageAdvisory, showSummary: Boolean = true) {
     val concern = advisory.concern()

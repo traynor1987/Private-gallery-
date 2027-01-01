@@ -1,19 +1,37 @@
 package uk.co.traynor.privategallery.core.companion
 
 import java.util.Locale
+import java.math.BigDecimal
+import java.math.MathContext
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Narrow local intent vocabulary. Unsupported wording never grants broader record access. */
 internal enum class CompanionLocalIntent {
-    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY
+    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY, LATEST_MESSAGE
 }
 
 internal object CompanionLocalQuery {
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
         val text = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
+            .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
+        // Bounded recogniser for ordinary owner wording. It cannot match a request
+        // to send/export a message, identify a contact, or read a full conversation.
+        val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
+        if (Regex("^(?:(?:what (?:does|did) $latest say)|(?:what (?:is|was) $latest)|(?:read|show|tell me) $latest|tell me what $latest (?:says|said)|$latest)$").matches(text))
+            return CompanionLocalIntent.LATEST_MESSAGE
         return when (text) {
             "now", "and now", "refresh", "check again", "what about now" -> previous
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
             "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES
+            "latest message", "last message", "latest messages", "read my latest message",
+            "read my last message", "what does my latest message say", "what does my last message say",
+            "what did my latest message say", "what did my last message say", "what does my newest message say",
+            "what was my last message", "what was my latest message", "show my latest message",
+            "tell me my latest message", "tell me what my latest message says",
+            "what does my latest authorised message say", "what does my latest authorized message say",
+            "what did my latest whatsapp message say" -> CompanionLocalIntent.LATEST_MESSAGE
             "notifications", "safe notifications", "any notifications", "what notifications do i have" -> CompanionLocalIntent.NOTIFICATIONS
             "what have i missed", "anything new" -> CompanionLocalIntent.MISSED
             "what have i missed today", "anything new today" -> CompanionLocalIntent.MISSED_TODAY
@@ -35,6 +53,42 @@ internal object CompanionLocalQuery {
             "my notes", "what notes do i have", "any notes" -> CompanionLocalIntent.NOTES
             else -> null
         }
+    }
+
+    /** Simple, exact local utilities. They never inspect private records, evaluate
+     * arbitrary code, or imply that a local language model is running. */
+    fun localUtility(raw: String, now: ZonedDateTime = ZonedDateTime.now()): String? {
+        if (raw.length > 120 || raw.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) return null
+        val text = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
+        when (text) {
+            "what is today's date", "what is the date today", "what date is it today", "what day is today" ->
+                return now.toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+            "what is tomorrow's date", "what date is tomorrow", "what day is tomorrow" ->
+                return now.toLocalDate().plusDays(1).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+        }
+        val expression = Regex("""^(?:what is |what's |calculate )?(-?[0-9]{1,12}(?:\.[0-9]{1,8})?) *([+\-*/×÷]) *(-?[0-9]{1,12}(?:\.[0-9]{1,8})?)$""")
+            .matchEntire(text) ?: return null
+        val left = BigDecimal(expression.groupValues[1])
+        val right = BigDecimal(expression.groupValues[3])
+        val op = expression.groupValues[2]
+        if (op in setOf("/", "÷") && right.signum() == 0) return "Division by zero is undefined. Calculated locally."
+        val result = when (op) {
+            "+" -> left.add(right)
+            "-" -> left.subtract(right)
+            "*", "×" -> left.multiply(right)
+            else -> left.divide(right, MathContext.DECIMAL64)
+        }
+        return "= ${result.stripTrailingZeros().toPlainString()} · Calculated locally."
+    }
+
+    /** A deterministic, honest offline assistant. This is not a local language model. */
+    fun offlineHelp(raw: String, disconnected: Boolean): String {
+        val text = raw.trim().lowercase(Locale.ROOT).trimEnd('?', '.', '!').trim()
+        val state = if (disconnected) "I'm offline right now." else "I'm in local-only mode."
+        val greeting = text in setOf("hi", "hello", "hey", "hey nova", "hello nova", "hi nova",
+            "good morning", "good afternoon", "good evening", "how are you")
+        return if (greeting) "Hey! $state I can still check your permitted messages, tasks and reminders, or help you set a reminder. What do you need?"
+        else "$state No cloud question was sent. Try “What does my latest message say?”, “What have I missed?”, “What's on today?”, or “Remind me to buy bread tomorrow at 10:00”. I can't answer arbitrary AI questions without a connected provider."
     }
 
     /** Null denotes unavailable, not zero. Only aggregate safe counts leave the source. */

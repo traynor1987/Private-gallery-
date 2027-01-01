@@ -142,9 +142,8 @@ internal class CompanionChatPanel(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(2), dp(4), dp(4))
-            val avatar = label("N", teal, 19f, bold = true).apply {
-                background = rounded(ownerBlue, 24, teal)
-                gravity = Gravity.CENTER
+            val avatar = View(context).apply {
+                background = CompanionOverlayOrb(animate = false)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(8) })

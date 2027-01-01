@@ -24,7 +24,7 @@ public final class PhotoModelAssets {
     private PhotoModelAssets() {}
     /** Returns owned bytes; never reopens a path after validation. Always closes stream. */
     static byte[] readVerified(InputStream in,int limit,int exactSize,String sha) {
-        if(in==null)throw new IllegalArgumentException("Missing model asset");
+        if(in==null)throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.MISSING);
         byte[] data=null;
         try(InputStream stream=in) {
             if(limit<1 || limit>100_000_000 || exactSize==0 || exactSize< -1 ||
@@ -32,13 +32,15 @@ public final class PhotoModelAssets {
                 throw new IllegalArgumentException("Invalid model pin");
             data=stream.readNBytes((exactSize>0?exactSize:limit)+1);
             if(data.length==0 || data.length>limit || (exactSize>0 && data.length!=exactSize))
-                throw new IllegalStateException("Unexpected model size");
+                throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.INTEGRITY);
             byte[] actual=MessageDigest.getInstance("SHA-256").digest(data);
             if(!MessageDigest.isEqual(actual,HexFormat.of().parseHex(sha)))
-                throw new IllegalStateException("Model integrity check failed");
+                throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.INTEGRITY);
             byte[] result=data;data=null;return result;
-        } catch(IOException|NoSuchAlgorithmException e){
-            throw new IllegalStateException("Model asset unavailable");
+        } catch(IOException e){
+            throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.UNREADABLE);
+        } catch(NoSuchAlgorithmException e){
+            throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.RUNTIME);
         } finally {if(data!=null)Arrays.fill(data,(byte)0);}
     }
     public static byte[] semantic(InputStream in){return readVerified(in,SEMANTIC_BYTES,SEMANTIC_BYTES,SEMANTIC_SHA);}

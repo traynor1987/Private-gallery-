@@ -44,6 +44,28 @@ internal data class IntelligenceGuardian(
     val evidencePresent: Boolean,
 )
 
+/** Staged briefing reads expose the inexpensive source status before the archive
+ * projection. No scrolling event or retained private data is needed to start either.
+ * Owner/lifecycle admission is rechecked after each suspend boundary. */
+internal suspend fun loadIntelligenceGuardianBriefing(
+    allowed: () -> Boolean,
+    readStatus: suspend () -> String,
+    readSummary: suspend () -> IntelligenceGuardian,
+    publish: (IntelligenceGuardian?, String) -> Unit,
+) {
+    if (!allowed()) return
+    val status = try { readStatus() }
+    catch (cancel: kotlin.coroutines.cancellation.CancellationException) { throw cancel }
+    catch (_: Exception) { "Guardian status unavailable" }
+    if (!allowed()) return
+    publish(null, "$status · loading activity…")
+    val result = try { Result.success(readSummary()) }
+    catch (cancel: kotlin.coroutines.cancellation.CancellationException) { throw cancel }
+    catch (error: Exception) { Result.failure(error) }
+    if (!allowed()) return
+    publish(result.getOrNull(), if (result.isSuccess) status else "Encrypted archive unavailable")
+}
+
 internal fun intelligenceDeviceReady(context: Context): Boolean =
     context.getSystemService(UserManager::class.java)?.isUserUnlocked == true &&
         context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false

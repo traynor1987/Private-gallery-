@@ -21,4 +21,12 @@ class LauncherWidgetMediaTitle111Test {
         assertEquals("Title", selectLauncherWidgetTrack(music, listOf(
             LauncherWidgetSession(music, false, "Title\n", null)))?.label)
     }
+    @Test fun blankPrimaryMetadataFallsBackAndIdenticalCastTrackIsNotAmbiguous() {
+        assertEquals("Actual display title", firstWidgetMetadata(" ", "\n", "Actual display title"))
+        assertNull(firstWidgetMetadata("", "\u202E"))
+        val active = LauncherWidgetSession(music, true, "Song", "Artist")
+        assertEquals("Song · Artist", selectLauncherWidgetTrack(music, listOf(active, active.copy()))?.label)
+        assertNull(selectLauncherWidgetTrack(music, listOf(active, active.copy(title = null))))
+    }
+
 }

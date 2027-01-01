@@ -251,15 +251,38 @@ internal fun NovaLauncherState.placeWidget(
     if (homeOptions.layoutLocked) return null
     val layout = if (widget.wide) inner else cover
     if (page !in layout.pages.indices || span.columns > MAX_HOME_CELL_COLUMNS || span.rows > MAX_HOME_WIDGET_ROWS) return null
-    val geometry = (if (widget.wide && !separateDisplays) copy(separateDisplays = true) else this).homePage(widget.wide, page)
+    val owner = if (widget.wide && !separateDisplays) copy(separateDisplays = true) else this
+    val geometry = owner.homePage(widget.wide, page)
     val existing = widgets.firstOrNull { it.id == widget.id }
     if (existing != null && existing != widget || existing == null && widgets.size >= MAX_LAUNCHER_WIDGETS) return null
     val occupied = geometry.occupied(exceptWidget = widget.id)
-    val grid = (if (widget.wide && !separateDisplays) copy(separateDisplays = true) else this).homeGrid(widget.wide)
+    val grid = owner.homeGrid(widget.wide)
     val placement = if (anchor == null) grid.firstVacancy(span, occupied)
         else anchor.rect(span).takeIf { grid.canPlace(it, occupied) }
     if (placement == null || placement.row >= MAX_HOME_CELL_ROWS) return null
     val placed = widget.copy(page = page, footprint = placement)
-    return copy(widgets = if (existing == null) widgets + placed else widgets.map { if (it.id == widget.id) placed else it })
+    // Freeze projected anchors on both affected pages before changing occupancy.
+    // Otherwise legacy shortcuts/widgets without saved coordinates may jump into
+    // the space vacated by this widget even though the user only moved/resized it.
+    val affected = setOfNotNull(existing?.page, page)
+    val originalPages = affected.associateWith { owner.homePage(widget.wide, it) }
+    val positioned = owner.withLayout(widget.wide, owner.positionedLayout(widget.wide, affected))
+    val retained = widgets.map { other ->
+        if (other.id == widget.id) placed
+        else if (other.wide != widget.wide) other
+        else {
+            val previous = originalPages[other.page]
+            val previousRect = previous?.widgets?.get(other.id)
+            // Shared legacy stacks remain stacks until edited; do not persist
+            // two overlapping footprints as if they were independent widgets.
+            val remainingStack = previous?.legacyWidgetStack.orEmpty() - widget.id
+            if (previousRect != null && previousRect in owner.homeGrid(widget.wide) &&
+                !(other.id in remainingStack && remainingStack.size > 1))
+                other.copy(footprint = previousRect)
+            else other
+        }
+    }
+    return positioned.copy(separateDisplays = separateDisplays,
+        widgets = if (existing == null) retained + placed else retained)
 }
 

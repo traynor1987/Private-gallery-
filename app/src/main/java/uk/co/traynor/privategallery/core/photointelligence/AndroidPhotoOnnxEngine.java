@@ -6,6 +6,7 @@ import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import android.content.res.AssetManager;
 import java.io.IOException;
+import java.io.FileNotFoundException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -58,12 +59,18 @@ final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
                 !sem.getOutputNames().containsAll(Set.of("image_embeds","text_embeds","logits_per_image","logits_per_text")) ||
                 !sens.getInputNames().equals(Set.of("pixel_values")) ||
                 !sens.getOutputNames().equals(Set.of("logits")))
-                throw new IllegalStateException("Unsupported offline model signature");
+                throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.FORMAT);
             AndroidPhotoOnnxEngine result=new AndroidPhotoOnnxEngine(env,sem,sens,opts,tok);
             sem=null;sens=null;opts=null;return result;
-        }catch(IOException|JSONException|OrtException|LinkageError e){
+        }catch(FileNotFoundException e){
+            throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.MISSING);
+        }catch(IOException e){
+            throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.UNREADABLE);
+        }catch(JSONException|IllegalArgumentException e){
+            throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.FORMAT);
+        }catch(OrtException|LinkageError e){
             // Do not disclose local paths or private model inputs through exceptions or logs.
-            throw new IllegalStateException("Offline photo models unavailable");
+            throw new PhotoModelUnavailable(PhotoModelUnavailable.Reason.RUNTIME);
         }finally{
             closeQuietly(sem);closeQuietly(sens);
             if(opts!=null)opts.close();
