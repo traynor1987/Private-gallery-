@@ -1,99 +1,227 @@
 package uk.co.traynor.privategallery.core.update
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import uk.co.traynor.privategallery.ui.novaScene
+import uk.co.traynor.privategallery.R
+import uk.co.traynor.privategallery.core.ui.NovaBundledComponents
 
-/** Presentation only. The transfer, APK identity checks and Android installer remain in the updater. */
+private val UpdateDeep = Color(0xFF071823)
+private val UpdateCard = Color(0xFF102731)
+private val UpdateBorder = Color(0xFF355661)
+private val UpdateTeal = Color(0xFF65E3E1)
+private val UpdateText = Color(0xFFF2F8FA)
+private val UpdateMuted = Color(0xFFABC8D8)
+
 @Composable
-internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () -> Unit, onRetry: () -> Unit) {
+private fun UpdatePanel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = UpdateCard, shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, UpdateBorder), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+@Composable
+private fun UpdateStage(label: String, status: String, complete: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(if (complete) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            contentDescription = null, tint = if (complete) UpdateTeal else UpdateBorder,
+            modifier = Modifier.size(24.dp))
+        Text(label, Modifier.weight(1f), color = UpdateText)
+        Text(status, color = if (complete) UpdateTeal else UpdateMuted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun WifiOnlyChoice() {
+    val context = LocalContext.current
+    var wifi by remember { mutableStateOf(UpdateDownloadPolicy.wifiOnly(context)) }
+    var failed by remember { mutableStateOf(false) }
+    UpdatePanel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Wi-Fi-only downloads", fontWeight = FontWeight.SemiBold)
+                Text("Prevent APK downloads over the cellular network.", color = UpdateMuted,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = wifi, onCheckedChange = { next ->
+                failed = !UpdateDownloadPolicy.setWifiOnly(context, next)
+                wifi = UpdateDownloadPolicy.wifiOnly(context)
+            }, modifier = Modifier.testTag("update-wifi-only"))
+        }
+        if (failed) Text("Setting could not be saved. Try again.", color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** Presentation only: READY is emitted by the existing verified package path, not a UI timer. */
+@Composable
+internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () -> Unit, onRetry: () -> Unit, onOpen: () -> Unit = {}) {
     var visible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.phase) {
         if (state.phase == UpdatePhase.DOWNLOADING) visible = true
         if (state.phase == UpdatePhase.UP_TO_DATE || state.phase == UpdatePhase.CANCELLED) visible = false
     }
     val transferring = state.phase == UpdatePhase.DOWNLOADING || state.phase == UpdatePhase.VERIFYING
+    val verified = state.phase == UpdatePhase.READY || state.phase == UpdatePhase.INSTALLATION_REQUESTED
     if (!visible) {
-        if (transferring) TextButton(onClick = { visible = true }) { Text("View download") }
+        if (transferring || verified || (state.release != null && state.phase in setOf(UpdatePhase.AVAILABLE, UpdatePhase.FAILED))) {
+            TextButton(onClick = { onOpen(); visible = true }) {
+                Text(if (transferring) "View download" else "View update details")
+            }
+        }
         return
     }
 
     Dialog(onDismissRequest = { visible = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().testTag("update-full-screen")) {
-            Box(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("NovaOS update", style = MaterialTheme.typography.headlineSmall)
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        state.release?.let { release ->
-                            Text("${release.version.raw} · Build ${release.versionCode ?: "—"}",
-                                style = MaterialTheme.typography.titleMedium)
-                        }
-                        if (transferring) {
-                            val progress = state.progress
-                            Box(Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                                contentAlignment = Alignment.Center) {
-                                if (progress != null && state.phase == UpdatePhase.DOWNLOADING) {
-                                    CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(112.dp),
-                                        strokeWidth = 7.dp)
-                                    Text("${(progress * 100).toInt()}%", Modifier.testTag("update-percent"),
-                                        style = MaterialTheme.typography.headlineMedium)
-                                } else CircularProgressIndicator(modifier = Modifier.size(112.dp), strokeWidth = 7.dp)
+        MaterialTheme(colorScheme = darkColorScheme(primary = UpdateTeal, onPrimary = UpdateDeep,
+            surface = UpdateCard, onSurface = UpdateText, background = UpdateDeep,
+            onBackground = UpdateText, onSurfaceVariant = UpdateMuted, outline = UpdateBorder)) {
+            Surface(Modifier.fillMaxSize().testTag("update-full-screen"), color = UpdateDeep) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                    Column(Modifier.widthIn(max = 600.dp).fillMaxHeight().fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { visible = false }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = UpdateText)
                             }
+                            Text("NovaOS · Software update", style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold)
                         }
-                        Text(state.message, Modifier.testTag("update-transfer-status"))
-                        when (state.phase) {
-                            UpdatePhase.DOWNLOADING -> {
-                                Text(if (state.total > 0) "${updateMegabytes(state.bytes)} / ${updateMegabytes(state.total)} MB"
-                                    else "${updateMegabytes(state.bytes)} MB downloaded · total unavailable",
-                                    Modifier.testTag("update-byte-count"))
-                                state.bytesPerSecond?.takeIf { it > 0 }?.let { speed ->
-                                    Text("${updateMegabytes(speed)} MB/s")
-                                    if (state.total > state.bytes) {
-                                        val remaining = state.total - state.bytes
-                                        val seconds = 1 + (remaining - 1) / speed
-                                        Text(if (seconds < 60) "About $seconds seconds remaining"
-                                            else "About ${1 + (seconds - 1) / 60} minutes remaining")
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (transferring) {
+                                    Image(painterResource(R.drawable.nova_identity), null, Modifier.size(44.dp))
+                                    val progress = state.progress
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                        if (progress != null && state.phase == UpdatePhase.DOWNLOADING) {
+                                            CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(112.dp),
+                                                strokeWidth = 9.dp, color = UpdateTeal, trackColor = UpdateBorder)
+                                            Text("${(progress * 100).toInt()}%", Modifier.testTag("update-percent"),
+                                                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                        } else CircularProgressIndicator(Modifier.size(112.dp), strokeWidth = 9.dp,
+                                            color = UpdateTeal, trackColor = UpdateBorder)
+                                    }
+                                } else if (verified) {
+                                    Icon(Icons.Default.Shield, null, tint = UpdateTeal, modifier = Modifier.size(78.dp))
+                                } else {
+                                    Image(painterResource(R.drawable.nova_identity), null, Modifier.size(78.dp))
+                                }
+                                val heading = when (state.phase) {
+                                    UpdatePhase.DOWNLOADING -> "Downloading update"
+                                    UpdatePhase.VERIFYING -> "Verifying update"
+                                    UpdatePhase.READY -> "Ready to install"
+                                    UpdatePhase.INSTALLATION_REQUESTED -> "Installing update"
+                                    UpdatePhase.FAILED -> "Update interrupted"
+                                    UpdatePhase.AVAILABLE -> "Update available"
+                                    else -> state.message
+                                }
+                                Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                state.release?.let { release ->
+                                    Text("NovaOS ${release.version.raw} · Build ${release.versionCode ?: "—"}", color = UpdateMuted)
+                                    if (!transferring && !verified) release.apkSizeBytes?.let {
+                                        Text("${updateMegabytes(it)} MB", color = UpdateMuted)
                                     }
                                 }
+                                Text(state.message, Modifier.testTag("update-transfer-status"), color = UpdateMuted)
                             }
-                            UpdatePhase.VERIFYING ->
-                                Text("Checking SHA-256, NovaOS package, original signing certificate and build number.")
-                            UpdatePhase.READY ->
-                                Text("Verification passed. Continue to Android to review and confirm installation.")
-                            UpdatePhase.INSTALLATION_REQUESTED ->
-                                Text("Confirm the update in Android. NovaOS will check the installed version when you return.")
-                            else -> Unit
-                        }
-                        state.release?.notes?.takeIf { it.isNotBlank() }?.let {
-                            HorizontalDivider()
-                            Text("Release notes", style = MaterialTheme.typography.titleSmall)
-                            Text(it)
-                        }
-                    }
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when {
-                            transferring -> OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                                Text("Cancel download")
+                            when (state.phase) {
+                                UpdatePhase.DOWNLOADING -> {
+                                    UpdatePanel {
+                                        Text(if (state.total > 0) "${updateMegabytes(state.bytes)} / ${updateMegabytes(state.total)} MB"
+                                            else "${updateMegabytes(state.bytes)} MB downloaded · total unavailable",
+                                            Modifier.testTag("update-byte-count"))
+                                        val speed = state.bytesPerSecond?.takeIf { it > 0 }
+                                        if (speed != null) {
+                                            Text("${updateMegabytes(speed)} MB/s")
+                                            if (state.total > state.bytes) {
+                                                val seconds = 1 + (state.total - state.bytes - 1) / speed
+                                                Text(if (seconds < 60) "About $seconds seconds remaining"
+                                                    else "About ${1 + (seconds - 1) / 60} minutes remaining", color = UpdateMuted)
+                                            }
+                                        } else Text("Download speed and time remaining unavailable", color = UpdateMuted)
+                                    }
+                                }
+                                UpdatePhase.VERIFYING -> Text("Checking SHA-256, NovaOS package, original signing certificate and build number.",
+                                    color = UpdateMuted)
+                                UpdatePhase.READY -> Text("Verification passed. Continue to Android to review and confirm installation.",
+                                    color = UpdateMuted)
+                                UpdatePhase.INSTALLATION_REQUESTED -> Text("Confirm the update in Android. NovaOS will check the installed version when you return.",
+                                    color = UpdateMuted)
+                                else -> Unit
                             }
-                            state.phase == UpdatePhase.FAILED && state.release != null ->
-                                Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Retry download") }
-                            state.phase == UpdatePhase.READY ->
-                                Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Continue to Android installer") }
+                            if (transferring || verified) {
+                                UpdatePanel {
+                                    UpdateStage("Download", if (state.phase == UpdatePhase.DOWNLOADING) "In progress" else "Complete",
+                                        state.phase != UpdatePhase.DOWNLOADING)
+                                    HorizontalDivider(color = UpdateBorder)
+                                    UpdateStage("Verify package", if (verified) "Verified" else if (state.phase == UpdatePhase.VERIFYING) "In progress" else "Pending", verified)
+                                    HorizontalDivider(color = UpdateBorder)
+                                    UpdateStage("Ready to install", if (verified) "Ready" else "Pending", verified)
+                                    HorizontalDivider(color = UpdateBorder)
+                                    UpdateStage("Install", if (state.phase == UpdatePhase.INSTALLATION_REQUESTED) "Awaiting Android" else "Pending", false)
+                                }
+                            }
+                            if (verified) {
+                                UpdatePanel {
+                                    UpdateStage("Download complete", "Passed", true)
+                                    UpdateStage("Package integrity verified", "Passed", true)
+                                    UpdateStage("Signing certificate verified", "Passed", true)
+                                    UpdateStage("Package and version validated", "Passed", true)
+                                }
+                            }
+                            if (state.phase == UpdatePhase.AVAILABLE || state.phase == UpdatePhase.FAILED) {
+                                NovaBundledComponents.publicReleaseNotes(state.release?.notes)?.let { notes ->
+                                    UpdatePanel { Text("What's new", fontWeight = FontWeight.Bold); Text(notes) }
+                                }
+                                WifiOnlyChoice()
+                            }
                         }
-                        TextButton(onClick = { visible = false }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (transferring) "Keep downloading" else "Close")
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            when {
+                                transferring -> OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Cancel download")
+                                }
+                                state.phase == UpdatePhase.AVAILABLE && state.release != null ->
+                                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Download update") }
+                                state.phase == UpdatePhase.FAILED && state.release != null ->
+                                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Retry download") }
+                                state.phase == UpdatePhase.READY ->
+                                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Continue to Android installer") }
+                            }
+                            OutlinedButton(onClick = { visible = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text(when {
+                                    transferring -> "Keep downloading"
+                                    state.phase == UpdatePhase.READY -> "Install later"
+                                    state.phase == UpdatePhase.AVAILABLE -> "Later"
+                                    else -> "Close"
+                                })
+                            }
+                            if (transferring) Text("The download continues while this panel is closed. Restart recovery is not yet available.",
+                                color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

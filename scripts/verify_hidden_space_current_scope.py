@@ -121,6 +121,15 @@ DRAFT_SOURCE_PINS = {
     'update/UpdateArchiveSettings.kt': (
         '0a2be67ebf96ae10aa9105db6364a0c73fa64ce0', '8149f73cade36c5f708dd9b5c08ca4820ac62fb3', '51868ea3bdfb8adcaa14babc1ea6fa5c44936a5977920172401ee14acda0cee2',
     ),
+    'update/NovaUpdateDownloadInterface.kt': (
+        'ecc7682132033850d557c179f12ebba656695278', 'f06d9289de1562c67134e60b0307ba446bbe4481', '53aa6431a4f9ca2d55b413c7a8279562dbb605291b4f36fc2f7df94a80c6a03f',
+    ),
+    'update/NovaUpdateModel.kt': (
+        'f1c61a60fda20099105f9044a376c9882c0c9fd1', '450f2f3c2e82fe0d48a8ea96d98ad48036d82f51', '3901e7628bcfaa724225c6adcd5674dcdfeeaa9b6a87aae4da3363789e44fd91',
+    ),
+    'update/UpdateDownloadPolicy.kt': (
+        None, '30dc5170832f7af717515be9edddc8bba69563ce', '6da6d6d336f88b84964d65e5f7bc332408b625bd2cce9352b2e6338064a5128a',
+    ),
 }
 
 # Narrow reviewed presentation/memory and isolated next-build About changes; exact before and after bytes only.
@@ -129,7 +138,7 @@ EXACT_SURFACE_PINS = {
         '3686703addaaa4aedb9c29df31614aa6dc3ecf95', '858c84e4747aafe31f83504898a8df1f95721f2e', 'fbc0cd18b83fed7fc7316bc9d785e5dd8c31c4f583a18fa00759eb7e04ae50d4',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt': (
-        'f3a4eee390804ba1c4d58a3b7c0f3a950203055c', 'd0385159c284a0944fbb0392fdea918b3b79895b', 'd822db17c493367b86bf79e4d278f004ee54454940604f66b82aa37e2580291f',
+        'f3a4eee390804ba1c4d58a3b7c0f3a950203055c', 'ec34f5b70a8f0501efcba3907e7299c6ff010b30', '05d5da196062ff6fc26baa109acd643adbb2e20b2bd83e293c2fbb22893b600c',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt': (
         '7b42a3b9f6ecb85ed42d3275f8634d224db40a77', '9ea37b5c50d68948e585178824cd4bee90736263', '12fc381ebc0bfb3f46824ba64a131665be31cbe07e6062a7a16e42c77efb2410',
@@ -165,7 +174,7 @@ EXACT_SURFACE_PINS = {
         '3b7583452e0ce2e7bf7a7dba6724a08482f6972c', '593f2514f755fb8bfa40e22e2d0426a8bba212e6', '54ea3701586c4170f18e4d3d674c6e2abda65c21ade8ff436dbae203e368d48a',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/NovaFirstPartyStore.kt': (
-        'b7cb5206742fc82155791b561ba12dba2a45059b', '030a7561e426d7e80728f7849361b422dad962c5', '1ab98791bdf0f2fe197fed96b47dac11d04ebbef4c51537bfec6c7832e0007a1',
+        'b7cb5206742fc82155791b561ba12dba2a45059b', '45442a5918217ea4283502c8cbf759903893144b', '206ad075008f0537218dba78bf220eaf39ba5992f8b51651e9a576045964dac2',
     ),
     'app/src/main/java/uk/co/traynor/privategallery/home2/NovaNotesDraft.kt': (
         'ef5a9c2924daa71b45d3f6ba0e0362d10e88d466', 'afb6072c193e43b7e7fa10ccb1407842cad3eb35', '956cb320b995b6e51c1c819db047be07751b1ee57c8b89553fe3a856986cb32b',

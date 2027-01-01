@@ -75,6 +75,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
     cancelled: () -> Boolean = { false },
     onVerifying: () -> Unit = {},
     expectedSize: Long? = null,
+    downloadNetwork: android.net.Network? = null,
 ): File {
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val staging = File(directory, "pending").apply { mkdirs() }
@@ -87,7 +88,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
             if (finished) return@repeat
             check(!cancelled()) { "Download cancelled" }
             check(trustedNovaReleaseUrl(target.toString(), initial = false))
-            val connection = target.toURL().openConnection() as HttpURLConnection
+            val connection = (downloadNetwork?.openConnection(target.toURL()) ?: target.toURL().openConnection()) as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15_000

@@ -116,6 +116,12 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         if(context.packageName!=NOVA_PACKAGE) {state=state.copy(phase=UpdatePhase.FAILED,message="Production updates require installed NovaOS.");return}
         if(state.phase==UpdatePhase.READY && apk?.isFile==true) {onReady();return}
         val release=state.release ?: return
+        val wifiOnly = UpdateDownloadPolicy.wifiOnly(context)
+        val downloadNetwork = if (wifiOnly) UpdateDownloadPolicy.wifiNetwork(context) else null
+        if (wifiOnly && downloadNetwork == null) {
+            state = state.copy(phase = UpdatePhase.FAILED, message = "Connect to Wi-Fi to download the update, or turn off Wi-Fi-only downloads.")
+            return
+        }
         val ticket=++generation
         state=NovaUpdateState(UpdatePhase.DOWNLOADING,"Downloading…",release,total=release.apkSizeBytes ?: -1)
         job=viewModelScope.launch {
@@ -125,7 +131,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                     val identity=checkNotNull(releases.verifiedIdentity(release))
                     check(identity.versionCode>installed().longVersionCode)
                     val meter=UpdateTransferMeter()
-                    downloadVerifiedNovaApk(context,identity,expectedSize=release.apkSizeBytes,onProgress={ bytes,total ->
+                    downloadVerifiedNovaApk(context,identity,expectedSize=release.apkSizeBytes,downloadNetwork=downloadNetwork,onProgress={ bytes,total ->
                         val sample=meter.sample(bytes,total)
                         if(sample!=null)viewModelScope.launch { if(generation==ticket && state.phase==UpdatePhase.DOWNLOADING)state=state.copy(bytes=bytes,total=total,bytesPerSecond=sample.bytesPerSecond) }
                     },cancelled={ !active.isActive || generation!=ticket },onVerifying={
@@ -137,7 +143,12 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                 state=state.copy(phase=UpdatePhase.READY,message="Ready to install")
             } catch(failure:CancellationException) { throw failure }
             catch(failure:Exception) {
-                if(generation==ticket)state=state.copy(phase=UpdatePhase.FAILED,message=if(failure.message?.contains("storage",true)==true)"Insufficient storage. Free space and retry." else "Download or verification failed. Retry safely.")
+                if(generation==ticket)state=state.copy(phase=UpdatePhase.FAILED,message=when {
+                    failure.message?.contains("storage",true)==true -> "Insufficient storage. Free space and retry."
+                    wifiOnly && UpdateDownloadPolicy.wifiNetwork(context) == null -> "Wi-Fi connection lost. Reconnect and retry safely."
+                    failure is java.io.IOException -> "Connection interrupted. Reconnect and retry safely."
+                    else -> "Download or verification failed. Retry safely."
+                })
             }
         }
     }

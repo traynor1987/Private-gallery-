@@ -6514,7 +6514,8 @@ internal fun SettingsHome(
             }) else null
             val progressContent: (@Composable () -> Unit)? = if (liveUpdate != null) ({
                 uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface(
-                    liveUpdate, onCancel = { liveUpdater?.cancel() }, onRetry = { resetAboutNavigation(); onDownloadUpdate() })
+                    liveUpdate, onCancel = { liveUpdater?.cancel() }, onRetry = { resetAboutNavigation(); onDownloadUpdate() },
+                    onOpen = ::resetAboutNavigation)
             }) else null
             uk.co.traynor.privategallery.ui.NovaUpdatesAboutHub(
                 installedVersion = BuildConfig.VERSION_NAME,
