@@ -2427,7 +2427,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         } else if (expected.warning) {
             val severity = AdaptiveSanctuaryEvidence112.severity(advisory.lesson.assessment,
                 advisory.lesson.uncertainty, advisory.lesson.patterns, advisory.conversationEvidence().points)
-            uk.co.traynor.privategallery.core.companion.CompanionPopupDetails.warning(expected, advisory.lesson.patterns,
+            uk.co.traynor.privategallery.core.companion.CompanionPopupDetails.warning(expected, advisory.lesson.patterns.toSet(),
                 severity == AdaptiveSanctuaryDecision112.Severity.HIGH ||
                     severity == AdaptiveSanctuaryDecision112.Severity.THREAT_LIKE)
         } else return@synchronized null

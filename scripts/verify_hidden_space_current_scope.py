@@ -72,8 +72,8 @@ DRAFT_SOURCE_PINS = {
         "cf58b5db2c546febc2b649b8587b9b213b06703f16c998d3c3d046fa72708454",
     ),
     "guardian/GuardianCaptureStore.kt": (
-        '67ed5d123dddfb831a1b94a1d0cf3fa81c65297c', "74bf9d916c4d412159d43be37e1d9b9bf197be20",
-        "23ce989d609d1293a61f9a4aa80cefe4715c8e4bbad4e8198eb79d7b44f99629",
+        '67ed5d123dddfb831a1b94a1d0cf3fa81c65297c', "770923fc1a91e2b58e65ba7d3115bd8f925b1b4c",
+        "f8daea134d03d15fdcb38142fb6e7416b09f3bed0ecc9df0b5880ea7092b5a6f",
     ),
     "companion/CompanionMessageTarget.java": (
         None, "55da27f85818f4d7b9c2552ad489550d3c15132b",

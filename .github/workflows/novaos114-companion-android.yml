@@ -1,6 +1,6 @@
 name: NovaOS 114 Companion offline consent and UI diagnostics
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
-# Reverify consent/panel and encrypted queue recovery, reservation reuse, and SMS source-policy fixtures.
+# Reverify consent/panel, encrypted queue recovery, SMS policy and popup warning formatter compile correction.
 on:
   push:
     branches: [feature/novaos-build114-companion-ai]
