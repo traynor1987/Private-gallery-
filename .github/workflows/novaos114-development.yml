@@ -6,6 +6,7 @@ on:
       - 'app/**'
       - 'docs/novaos113/**'
       - 'scripts/**'
+      - 'tests/home2/**'
       - 'gradle/**'
       - '*.gradle.kts'
       - '.github/workflows/novaos114-development.yml'
