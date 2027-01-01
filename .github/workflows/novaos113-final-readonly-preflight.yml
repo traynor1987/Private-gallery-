@@ -1,0 +1,37 @@
+name: NovaOS 113 isolated read-only release evidence preflight
+on:
+  push:
+    branches: [diagnostic/novaos113-final-readonly-preflight-v1]
+permissions: {}
+concurrency:
+  group: novaos113-final-readonly-preflight-v1
+  cancel-in-progress: false
+jobs:
+  readiness:
+    name: Read-only release controls and authenticated evidence (no signing)
+    if: >-
+      github.repository == 'traynor1987/Private-gallery-' &&
+      github.repository_id == '1374324372' &&
+      github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+      github.event_name == 'push' && github.run_attempt == 1 &&
+      github.ref == 'refs/heads/diagnostic/novaos113-final-readonly-preflight-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Check exact read-only source and host validation
+        run: |
+          test "$(git rev-parse HEAD^)" = ee9fe50cbcae7a1063a845927ca9b4a531a6b9bf
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD | sort)" = "$(printf '%s\n' .github/workflows/novaos113-final-readonly-preflight.yml scripts/novaos_build113_readonly_preflight.py scripts/tests/test_build113_readonly_preflight.py | sort)"
+          PYTHONPATH=scripts python3 -B -m unittest discover -s scripts/tests -p test_build113_readonly_preflight.py
+      - name: Verify controls and retained inputs then await the exact aggregate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: '1'
+          PYTHONOPTIMIZE: '0'
+        run: python3 -B scripts/novaos_build113_readonly_preflight.py
