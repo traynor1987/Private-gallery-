@@ -1,0 +1,18 @@
+{
+  "actual_manifest_sha256": null,
+  "actual_unsigned_apk_sha256": null,
+  "candidate_gradle_blob": "1d3e2fa21d49fd9286610cbd39fe60e2081bfcf4",
+  "candidate_source": "5777117f7a79e98c0b55e1ee14fb5e6841b3fac1",
+  "expected_canonical_manifest_sha256": "74f1961ab0770e1226bdb7b6fcfe7ed999ce4bd093c3d6418e6ee6176560b115",
+  "expected_raw_manifest_sha256": "8a589eaabc9ff4bc971395d53d6e5d49cd68eb548e6de1dcca2aa5b0628baca5",
+  "prior_canonical_manifest_sha256": "2e8cd1fc0cd9aad556fc4f1e9d3680960ade938e60ce2083590aa2ddf18adc93",
+  "prior_gradle_blob": "07f45fa0abc85af039adb862d44fce90addc7aeb",
+  "prior_raw_manifest_sha256": "58c97d3557745f0c439ad42094c5046b623e6fbc9a6fe2ae2a0e08ea44c10850",
+  "prior_source": "13d4b78edb06244cdb654b8061a9ac16323f5fd9",
+  "prior_unsigned_metadata_artifact": 18395644861,
+  "prior_unsigned_metadata_artifact_sha256": "74c285f8c608c1550cbf006ad14d13fe2486a8c4eb39c3a026ab0a7ba4b224bc",
+  "prior_unsigned_run": 53124325454,
+  "schema": "novaos114-unsigned-manifest-expectation-DRAFT-v1",
+  "source_declarations_prior_count": 77,
+  "status": "DRAFT_VERSION_ONLY_CONTRACT_EXPECTATION_NOT_ACTUAL_PACKAGE_VERIFICATION"
+}
