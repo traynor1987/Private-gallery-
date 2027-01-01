@@ -1,0 +1,326 @@
+{
+  "domains": [
+    {
+      "domain": "AI-local-authority-no-paid",
+      "review": "Independent bounded source review. Exact grants, same-thread context of up to three within 30 minutes, pre-body reservation, unconfirmed outcomes not retried, separate hidden-history permission, visibility checks and explicit manual approval. An unmatched contact can be excluded when another excluded rule exists for the same app and profile. No live provider or billing test. Independent recovery review: Guardian uses its existing parent scroll, exact row/preview, foreground, authentication, non-cooling, evidence/provider, preview-seen and explicit approval checks retained; standalone composer remains bounded. Focused consent regressions passed on the new source.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "5069cc35031e19e1e0e2454d13187339fbd88a8d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClient.kt"
+        },
+        {
+          "git_blob_sha": "1df4f5847b233dd907a7e552734349f29eeda763",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt"
+        },
+        {
+          "git_blob_sha": "1f10090c5af1973088f0921802a8d1442777f5e6",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt"
+        },
+        {
+          "git_blob_sha": "7986531460546404e5c12b8a580c8061beb24347",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisDispatcher.kt"
+        },
+        {
+          "git_blob_sha": "ce6bf9a184db9b85bc1ea509e9d21357377da944",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt"
+        },
+        {
+          "git_blob_sha": "bfaeecee17f972b55067174dd327b02644441563",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt"
+        },
+        {
+          "git_blob_sha": "7fd98effb436b9fb3cb47d2036689f94065e5195",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt"
+        },
+        {
+          "git_blob_sha": "d6e55457362daae5ae8f72ae4ff86dcdba0c48fa",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpNovaMode.kt"
+        },
+        {
+          "git_blob_sha": "d5b8920c90c7c9539ff78e86add55af83e7ce7f9",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "encrypted-backup-compatibility",
+      "review": "Independent source comparison found the portable receipt merge and authorised advisory intersection preserved. Restore clears scope and deferred work. Backup and restore memory methods unchanged. No physical device restore claimed.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "1f10090c5af1973088f0921802a8d1442777f5e6",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt"
+        },
+        {
+          "git_blob_sha": "7fd98effb436b9fb3cb47d2036689f94065e5195",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt"
+        },
+        {
+          "git_blob_sha": "02e9bb46ce5b742efadbf58ef93f9fd78b7c4938",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianDurableAnalysis111Test.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "guardian-camera-sms-notification",
+      "review": "Independent source review of profile-aware badge and protected capture authority, session expiry, lock, overlay, Sanctuary, driving, foreground freshness and secure window. Eligible complete unassessed captures may contribute a number only. Repost suppression is transient. Preview permissions are unchanged. No expansion of camera or SMS role. Physical suppression during foreground transitions needs acceptance. Independent V5 recovery review: authenticated task delivery publishes the real index paired with exact document revision and ordered content. Equivalent instances match, stale revision cannot publish, local authority and scheduling unchanged. Actual due/snooze/completion and exact snapshot regression passed.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "d16b76e90262d975d1519587515c9c23a953145d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt"
+        },
+        {
+          "git_blob_sha": "987490f36fe967f039ea7d661c6b0e01dfa6e808",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadges.kt"
+        },
+        {
+          "git_blob_sha": "755f3707ed19ad85b58acbf0773c22946fdcf894",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt"
+        },
+        {
+          "git_blob_sha": "f09656bd7e6f4293347c63684213e37948308639",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadge111UiTest.kt"
+        },
+        {
+          "git_blob_sha": "5e359b7cf724a7096ee965131b66f29d9811139b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt"
+        },
+        {
+          "git_blob_sha": "94dc34f402105b5c1080adbd1f66b5909878554d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt"
+        },
+        {
+          "git_blob_sha": "7d5de9178848f8dfadbf6cfd829742e5e1a99eb8",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion111UiTest.kt"
+        },
+        {
+          "git_blob_sha": "e0d68c5b1d480f0a2df004114220cc43939e492f",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadges.kt"
+        },
+        {
+          "git_blob_sha": "a354553b0da868dfa950b78dbe9256ed3cc876f9",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadgePolicy.java"
+        },
+        {
+          "git_blob_sha": "6f619e49abc03769d744b6349f07eddbc6742a33",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt"
+        },
+        {
+          "git_blob_sha": "561e7108b2658a7f7e51a8c6af1ffbfa9118547b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicy.java"
+        },
+        {
+          "git_blob_sha": "39636ea883e9bba2dcb005cfa014bcc253f25d4a",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceActivity.kt"
+        },
+        {
+          "git_blob_sha": "16d76eb88aa6272ddb08aba98033f538b5e962e9",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt"
+        },
+        {
+          "git_blob_sha": "18eb9bfc5ddcb03f5280b653518b8d0e33a4ff7d",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaReminderReceiver.kt"
+        },
+        {
+          "git_blob_sha": "ae269dd4d2fa9a14112922272bd017ba9e7983e1",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt"
+        },
+        {
+          "git_blob_sha": "f92ff58c37693b24992c7e0c4bdd754f0bd8c498",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionReminder107UiTest.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "inherited-browser-vpn",
+      "review": "Independent source review. Fixed HTTPS page opens externally. Session, key and epoch checks, strict bounded UTF-8 and full tunnel import, atomic encrypted replacement, earlier profiles retained. No Tor, routing or Android lockdown change. Browser navigation after handoff and real handshake not verified. Rollback after an unreachable peer requires manual selection.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt"
+        },
+        {
+          "git_blob_sha": "11b874bc5c3526eb7a4cd23d1614ec604c09325b",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/vpn/IPVanishSetup.kt"
+        },
+        {
+          "git_blob_sha": "cf9eb07d4162c3a3e51f0ff75f17d82bf75e682e",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/vpn/VpnProfileRepository.kt"
+        },
+        {
+          "git_blob_sha": "2885cad1bfd47666286a5d833f0dbe06f81413f1",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/vpn/EncryptedVpnProfileStore.kt"
+        },
+        {
+          "git_blob_sha": "d101773b88972d1843b62ba75925a24ab02f356b",
+          "path": "app/src/test/java/uk/co/traynor/privategallery/core/vpn/IPVanishImport111Test.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "recovery",
+      "review": "Independent source review of launcher PIN, phrase and hold, recovery controls, secure photo review, source and destination authority. Hidden review remains read-only. Fold acceptance pending. Independent recovery review aligned exact presentation assertions with the intentionally redesigned palette and exact photo tags; callback identity, read-only controls and permission revocation checks retained.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt"
+        },
+        {
+          "git_blob_sha": "ab6b2ed8b4ac4b0f2f9439a7fb7d4804d1dd1c2e",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceSearch.kt"
+        },
+        {
+          "git_blob_sha": "2c0cb5f58c33137dc6ef09f05afaae3c33c3579e",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt"
+        },
+        {
+          "git_blob_sha": "4fe2b5c90d9da361011c1e630be6fd635afadf1c",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherExitProtectionUi.kt"
+        },
+        {
+          "git_blob_sha": "d7f60074983936878d54a9653a086273d4420baf",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoDeviceReviewHost.kt"
+        },
+        {
+          "git_blob_sha": "43e58e3320a7a72e88b61ff22b95b88f2a9e1f58",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReviewHost.kt"
+        },
+        {
+          "git_blob_sha": "fee91937290930fd6495af197b9658150cba550f",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIntelligenceReviewDialog.kt"
+        },
+        {
+          "git_blob_sha": "940addc2a519532e7ca5a085ac4c49c2dce57e94",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/ProtectedReviewImage.kt"
+        },
+        {
+          "git_blob_sha": "3dab015a992daa87476736eb984459f01ac4fa46",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReadOnlyReviewUiTest.kt"
+        },
+        {
+          "git_blob_sha": "5a1481b7085f80f1b5d1400552d2e4ff85db7dfb",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherHomeLibraryPager73UiTest.kt"
+        },
+        {
+          "git_blob_sha": "fde52982afbf7567a11cd164b655b6a4c5388440",
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/NovaHomePresentation17101Test.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "effective-test-edition-isolation",
+      "review": "Independent source review found no new outside voice session in Test Edition. Its service and network permission are removed. The private voice activity requires a live ticket from the absent service.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "038dceaa7eab54f7a71b8333bc175dd01375a9c2",
+          "path": "app/build.gradle.kts"
+        },
+        {
+          "git_blob_sha": "2be5205fe72983f899ad0324428179bc7c98e58b",
+          "path": "app/src/main/AndroidManifest.xml"
+        },
+        {
+          "git_blob_sha": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674",
+          "path": "app/src/rehearsalEdition/AndroidManifest.xml"
+        },
+        {
+          "git_blob_sha": "6f619e49abc03769d744b6349f07eddbc6742a33",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt"
+        },
+        {
+          "git_blob_sha": "39636ea883e9bba2dcb005cfa014bcc253f25d4a",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceActivity.kt"
+        },
+        {
+          "git_blob_sha": "9f423e84ba24b2a09417e95cba16140019fdb5ad",
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionOutsideSetting.kt"
+        }
+      ],
+      "status": "pass-bounded-source-delta"
+    },
+    {
+      "domain": "model-runtime-notices",
+      "review": "Independent comparison of the full product delta found no model byte, runtime or notice changes. Both qualification workflows retain producer pins. Photo UI changes are covered separately.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "c965943d2a5e46272079469dbc28c6a0a7557946",
+          "path": "docs/novaos107/photo-model-release-admission.json"
+        },
+        {
+          "git_blob_sha": "54cb6417971eb46305e040e6945818623c58499a",
+          "path": "docs/novaos107/owned-runtime-production-pins.json"
+        },
+        {
+          "git_blob_sha": "038dceaa7eab54f7a71b8333bc175dd01375a9c2",
+          "path": "app/build.gradle.kts"
+        }
+      ],
+      "status": "pass-no-domain-source-delta"
+    },
+    {
+      "domain": "main-release-manifest",
+      "review": "Independent expected manifest derivation from the prior witness, version delta, overlay hiding permission, private no-recents voice activity and revised service property. Actual merged evidence required separately. Checked against unsigned verification 52193526507, artifact SHA-256 2a22c3d6dcddf0eb782babfba567739323681d179c3340534f411b9e841f1b0d.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "2be5205fe72983f899ad0324428179bc7c98e58b",
+          "path": "app/src/main/AndroidManifest.xml"
+        },
+        {
+          "git_blob_sha": "d01566078a0cb85a21982ab856933b58aaa440f3",
+          "path": "app/src/release/AndroidManifest.xml"
+        },
+        {
+          "git_blob_sha": "038dceaa7eab54f7a71b8333bc175dd01375a9c2",
+          "path": "app/build.gradle.kts"
+        }
+      ],
+      "status": "pass-expected-witness-actual-merged"
+    },
+    {
+      "domain": "no-production-signing-publication",
+      "review": "Read-only qualification workflows. Independently checked unsigned derivative excludes permanent signing material. Actual receipts required separately. Checked against unsigned verification 52193526507, artifact SHA-256 2a22c3d6dcddf0eb782babfba567739323681d179c3340534f411b9e841f1b0d. V5 focused 109/109, model equipped and unsigned exact-source runs passed; no production signer or paid provider. Old exact Tor diagnostic independently observed lock closure 372ms and abrupt loss 619ms; not V5 certification.",
+      "reviewed_paths": [
+        {
+          "git_blob_sha": "038dceaa7eab54f7a71b8333bc175dd01375a9c2",
+          "path": "app/build.gradle.kts"
+        },
+        {
+          "git_blob_sha": "20ae2dd62728e1c421853a8435ab8d22d8d1478b",
+          "path": ".github/workflows/novaos111-development.yml"
+        },
+        {
+          "git_blob_sha": "ea38a9ac5304f5816d0d4afb81564edbc08e95d6",
+          "path": ".github/workflows/fast-development.yml"
+        }
+      ],
+      "status": "pass-bounded-observed-receipt"
+    }
+  ],
+  "independent_review": "Three independent read-only source reviews. Bounded to listed files, proposed manifest and qualification controls. Independent recovery-delta review of V4 and V5, with unchanged domain receipts retained and updated exact reviewed blob identities.",
+  "manifest_evidence": {
+    "actual_merged_contract_sha256_from_unsigned_receipt": "40971532e1c534f188329c2bca070ba6c410eabb87288701dfd1349875d9551a",
+    "exact_candidate_raw_independently_decoded": false,
+    "expected_voice_and_version_sha256": "a428616cef05a84c6c08b606f58bc252042e20be3dade4cce0b061a9b19d6edb",
+    "independently_accepted_expected_witness": true,
+    "independently_reproduced_expected_canonical_sha256": "40971532e1c534f188329c2bca070ba6c410eabb87288701dfd1349875d9551a",
+    "independently_verified_exact_voice_and_version_transform": true,
+    "original_authenticated_decoded_run": 50935020157,
+    "original_authenticated_raw_run": 50925198627,
+    "original_decoded_artifact_sha256": "312d42593d879a62b0ad749de19ca58b0e1165e2b33c55b8043ee02f344985e6",
+    "original_raw_artifact_sha256": "ea54910e53fd1442dd2e619ed6b62b1102e810ee81b7f4432763667d6202c0eb",
+    "previous_canonical_contract_sha256": "f8491b09023773a0641e7efee42e5847b47ff48deeec1069526be6c925ed3e02",
+    "previous_decoded_sha256": "2e38578f07e94a365a9dcb97ddb4f828bf31b41c73bca16ed3d45a546997e7cc",
+    "source_declarations_checked": 76
+  },
+  "release_blockers": [
+    "Physical Fold acceptance and remaining end-to-end risks",
+    "Owner authorisation for any production signing, publication or live provider testing"
+  ],
+  "schema": 1,
+  "source": "4b013c94dd9a36e9f020c875e4bbbed926a2c334",
+  "source_tree": "98dac4bf01a4f76cd72c18fa08472427fe307af8"
+}

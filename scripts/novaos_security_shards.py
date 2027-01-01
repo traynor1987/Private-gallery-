@@ -4,6 +4,7 @@
 import argparse
 from collections import defaultdict
 import json
+import os
 from pathlib import Path
 import re
 
@@ -29,6 +30,42 @@ NEW_CASE_MS = 12_000
 FIXTURE_OVERHEAD_MS = dict(zip(FIXTURES, (120_000, 120_000, 180_000, 50_000)))
 FIXTURE_OVERHEAD_MS["sms-role"] = 90_000
 NATIVE_FRESH = set(TOR_ORIGINS) | REFUSALS
+BUILD111_BRANCH = "refs/heads/review/novaos-build111-certified-security-v4"
+BUILD112_BRANCH = "refs/heads/review/novaos-build112-certified-security-v1"
+BUILD113_BRANCH = "refs/heads/review/novaos-build113-certified-security-v1"
+BUILD114_BRANCH = "refs/heads/review/novaos-build114-certified-security-v1"
+BUILD111_FRESH = {
+    "uk.co.traynor.privategallery.core.companion.CompanionContinuity111Test#optInReopensOnlyCompletedDialogueWithoutRestoringActionAuthority",
+    "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#exactDurableAdvisoryCanFinalizeInterruptedReceiptAfterReopenWithoutSendingAgain",
+    "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#oldConsentDoesNotExpandAndExplicitNewScopePreservesEveryEncryptedReceipt",
+    "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#undoCannotDeleteEditedReminderAndRevocationRetiresReceipt",
+    "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#unreadableDeliveryIndexIsNotAbsence",
+    "uk.co.traynor.privategallery.core.guardian.GuardianContextConsent110Test#legacyGrantsCannotSendContextAndEncryptedReceiptsSurviveReconsent",
+    "uk.co.traynor.privategallery.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages",
+    "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder",
+}
+
+BUILD112_FRESH = BUILD111_FRESH | {
+    "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#changedOrMissingSignerRetiresRestorationAndLiveGrant",
+    "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#durablePauseAndRevokeSurviveReopenedStore",
+    "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#failedPauseWriteRetiresOldUnpausedGrant",
+    "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#failedRevocationReportsUncertaintyAndImmediatelyRetiresCache",
+    "uk.co.traynor.privategallery.core.companion.CompanionAlwaysGrant112Test#legacyBackupCannotRestoreWithoutExactAdmission",
+    "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#compactMenuKeepsDedicatedSectionsAndPinnedComposer",
+    "uk.co.traynor.privategallery.core.companion.CompanionChatPanel111Test#practicalReminderMarkerIsVisibleWithoutChangingWarningSeverity",
+    "uk.co.traynor.privategallery.core.companion.CompanionLocalRefresh112Test#optedInRefreshRestoresIntentNotResultAndRechecksScope",
+    "uk.co.traynor.privategallery.core.companion.CompanionLocalUnread112Test#consentAndFreshCountsMatchTheEncryptedUnreadProjectionWithoutLeakingText",
+    "uk.co.traynor.privategallery.core.guardian.GuardianDurableAnalysis111Test#verifiedWarningSupportsOnlyReviewedShortCooldownAndFailsClosedOnRevocation",
+    "uk.co.traynor.privategallery.core.guardian.OwnerHistoryJournal112Test#journalSurvivesReopenWithoutTouchingReceiptLedger",
+    "uk.co.traynor.privategallery.home2.CompanionPrimaryQuery112Test#scopedPrimaryRecordsRefreshAndProtectedNotesNeverLeaveTheirNotebook",
+    "uk.co.traynor.privategallery.launcher.LauncherPageCarousel112UiTest#coverEmptyHomeLongPressCarouselMovesPagesWithoutChangingInner",
+    "uk.co.traynor.privategallery.launcher.LauncherPageCarousel112UiTest#innerCarouselRetiresPageMutationsOnLockOrProtection",
+    "uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#coverVisualSearchPlacesOnlyTheExactSelectedWidgetAndFreeCell",
+    "uk.co.traynor.privategallery.launcher.LauncherWidgetStudio112UiTest#innerExpandableProviderNeverPlacesUnsupportedOrNonmatchingWidgets",
+    "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#individualHistoryNeverGrantsOrRevealsAndNeedsBothConsents",
+    "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#restoredInFlightClaimSettlesWithoutRepeatingIt",
+    "uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#stopDuringInFlightReviewRetainsJournalWhenClearFailsAndAllowsExplicitRetry",
+}
 
 
 def baseline(path=BASELINE):
@@ -70,7 +107,7 @@ def measured_android_timings(path=ANDROID_TIMINGS):
     return timings
 
 
-def plan(android, jvm, history, *, android_timings=None):
+def plan(android, jvm, history, *, android_timings=None, fresh=FRESH):
     for platform, cases in (("android", android), ("jvm", jvm)):
         require(history[platform].keys() <= cases, f"Missing Build 100 {platform} coverage: "
                 f"{sorted(history[platform].keys() - cases)}")
@@ -92,7 +129,7 @@ def plan(android, jvm, history, *, android_timings=None):
         return sum(timings.get(case, NEW_CASE_MS) for case in cases)
 
     # Live origin and refusal assertions retain their dedicated, fresh app batches.
-    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, FRESH, limit=65))
+    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, fresh, limit=65))
     native_batches = [selection for selection in selections if selection in NATIVE_FRESH]
     require(set(native_batches) == NATIVE_FRESH, "Missing native Tor fresh batches")
     work = []
@@ -162,12 +199,30 @@ def build_plan(discovery, jvm_reports, app_apk, test_apk, toolchain, source, tre
             require(required and not required.intersection(history[platform]),
                     f"Build 101 {platform} manifest must identify new regression cases")
             require(required <= cases, f"Missing Build 101 {platform} regression coverage: {sorted(required - cases)}")
+    # The eight Build111 state-changing tests each need their own app-data clear.
+    # Scope this requirement to the actual new lane, never historical planners.
+    branch=os.environ.get("GITHUB_REF")
+    fresh=FRESH | (BUILD112_FRESH if branch==BUILD112_BRANCH else BUILD111_FRESH if branch==BUILD111_BRANCH else set())
+    if branch in (BUILD113_BRANCH, BUILD114_BRANCH):
+        # Exact compiled discovery must match the independently reviewed partition.
+        # Keep the prior Build112 batches and isolated fixtures, not a new balance.
+        if branch == BUILD114_BRANCH:
+            from novaos_build114_coverage import reviewed_partition
+        else:
+            from novaos_build113_coverage import reviewed_partition
+        for platform, cases in (("android", android), ("jvm", jvm)):
+            require(history[platform].keys() <= cases,
+                    f"Missing Build 100 {platform} baseline")
+        shards = reviewed_partition(android, jvm)
+        verify_partition(shards, android)
+    else:
+        shards = plan(android, jvm, history, android_timings=measured_android_timings(), fresh=fresh)
     return {
         "schema": 1, "source": source, "tree": tree, "run_id": int(run_id),
         "baseline_sha256": sha256_file(BASELINE), "discovery_sha256": sha256_file(discovery),
         "app_sha256": sha256_file(app_apk), "instrumentation_sha256": sha256_file(test_apk),
         "toolchain_sha256": sha256_file(toolchain),
-        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history, android_timings=measured_android_timings()),
+        "jvm_cases": sorted(jvm), "shards": shards,
     }
 
 
@@ -192,4 +247,6 @@ def cli():
 
 if __name__ == "__main__":
     cli()
+
+
 

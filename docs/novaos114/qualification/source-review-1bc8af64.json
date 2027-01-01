@@ -1,0 +1,1142 @@
+{
+  "attempt": 1,
+  "baseline": {
+    "commit": "13d4b78edb06244cdb654b8061a9ac16323f5fd9",
+    "tree": "29cda9f4fa685f9a3411fb7c51c04c6de0e3140f"
+  },
+  "candidate": {
+    "commit": "1bc8af6488ab8e867715de33c0d8501969922a1d",
+    "tree": "edc03a40b182d2265e87fd67f1b861004414c3bf",
+    "versionCode": 114,
+    "versionName": "2.6.11"
+  },
+  "changedEntries": {
+    ".github/workflows/hidden-space-development.yml": {
+      "baseline_blob": "ee7e768fc05e67fa0f4a92922857d44fb2c9ff1b",
+      "product_blob": "6ec6aed9401c5713fb994e5b50c51aef4e0ca23f",
+      "status": "modified"
+    },
+    ".github/workflows/novaos114-companion-android.yml": {
+      "baseline_blob": null,
+      "product_blob": "7553b805fff41542d51bf61d3c44e7c7497633f4",
+      "status": "added"
+    },
+    ".github/workflows/novaos114-development.yml": {
+      "baseline_blob": null,
+      "product_blob": "c8048002b1f63fec33ffce7ef37577a450ac6044",
+      "status": "added"
+    },
+    "app/build.gradle.kts": {
+      "baseline_blob": "07f45fa0abc85af039adb862d44fce90addc7aeb",
+      "product_blob": "1d3e2fa21d49fd9286610cbd39fe60e2081bfcf4",
+      "status": "modified"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionCapturedContextConsent114AndroidTest.kt": {
+      "baseline_blob": null,
+      "product_blob": "2c7bbd3691bd7fac3ae258e44057cfd8c2102a76",
+      "status": "added"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionCapturedResultRetirement114Test.kt": {
+      "baseline_blob": null,
+      "product_blob": "23d9f67ac26134aa176cecb21e2e4117c5a753fe",
+      "status": "added"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel111Test.kt": {
+      "baseline_blob": "8dad6b5d27ef9ed240ab03b1f9c7a37a391102d8",
+      "product_blob": "8a84131a5215a0d6427077b2ea103c0622c80ca6",
+      "status": "modified"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionContinuity111Test.kt": {
+      "baseline_blob": "993bef0934e0e34d094f8f6e7c908bad3a432d3c",
+      "product_blob": "c9bde538dc548eff51612bb03d5b3bcaf3764bb5",
+      "status": "modified"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionNotificationPipeline114Test.kt": {
+      "baseline_blob": null,
+      "product_blob": "b9444a7e859d712a9097468f24c80a259449521a",
+      "status": "added"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionNamedArchive114Test.kt": {
+      "baseline_blob": null,
+      "product_blob": "3044b506c785a74ef4f6a7e3459720b052fd70f7",
+      "status": "added"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianDurableAnalysis111Test.kt": {
+      "baseline_blob": "ebb8fa6c58ee36869fc08da2d8ed3f5533a75019",
+      "product_blob": "7c1acb7e14c5215a6be37846c2327e49332e0c47",
+      "status": "modified"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery112Test.kt": {
+      "baseline_blob": "39076a6e7caa3b69bbb4107371952f637e609e14",
+      "product_blob": "66995a5eb620b9803b76da5669faf8632fd8d346",
+      "status": "modified"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionSurfaceComparison114Test.kt": {
+      "baseline_blob": null,
+      "product_blob": "1f08eaeb0e630e3822b6256e457f8fe4c04c1a16",
+      "status": "added"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion111UiTest.kt": {
+      "baseline_blob": "bdc2227407ee80de0117f8871b1d95d5bd472f05",
+      "product_blob": "54ab0ef4dc2291841459b9b9c3731a5445df17ba",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt": {
+      "baseline_blob": "891717ef5afffe69a8eaabcb239eff094c84a9e5",
+      "product_blob": "bc16e079d9251a24bd6aa25ffb3d7777dab7d12a",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel.kt": {
+      "baseline_blob": "ea888c2bcb93c4cfea35411aa7113b374e653023",
+      "product_blob": "670caaa592eb0a68a8123bde234cc74df8640870",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentPolicy.kt": {
+      "baseline_blob": "24a5349211d7aa85d74033e47e594b30ef93f695",
+      "product_blob": "46d7756f983eedca83dd384956b877c4ae08f2e9",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentStore.kt": {
+      "baseline_blob": "44c7fda67d958bde36d5cdd0ce442d37a8d32e83",
+      "product_blob": "effcf281dae817a45cde4aa477247ac804c386a5",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionConsentScope.java": {
+      "baseline_blob": null,
+      "product_blob": "9fa4dcbe83960f1839726693b4efcf52aac916d9",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionDomainIntent.java": {
+      "baseline_blob": null,
+      "product_blob": "3c3bdfc83025faace83d222e865e814bbddcb9fc",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionDomainPayload.java": {
+      "baseline_blob": null,
+      "product_blob": "ca103a07b96b3e0c38a0c66fe441e7a6788b1ffb",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt": {
+      "baseline_blob": "a4bd0b7b8b21807b3e13a528c065f6b19c108c65",
+      "product_blob": "026e5b0346e1159c83032cf94d525bb31c704771",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java": {
+      "baseline_blob": "a023e2f50f980dc3235145775f7a193544435027",
+      "product_blob": "b5f2007fe19ef123ee77f28a1ca4207b6360cad7",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalData.kt": {
+      "baseline_blob": "36c49df44e86e0feb7f05c5de62ecfa751414836",
+      "product_blob": "a95f3ed2fed170973542bd26fcd0cbbcad41a462",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQuery.kt": {
+      "baseline_blob": "ea64fb2e48df9831f3868f0c9a39995ecd44408e",
+      "product_blob": "717b6595781db39254e8e6853655fc29b9c1b323",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContextPayload.java": {
+      "baseline_blob": null,
+      "product_blob": "c7f543fc256fd2e20bb1fe4faf041dee882b50c5",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget.java": {
+      "baseline_blob": null,
+      "product_blob": "71910875e4fa209fd576031d5901d613473507de",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt": {
+      "baseline_blob": "23932d72365a14b7c0cdd03deee4c40297c84d4c",
+      "product_blob": "bdf841d12c62cb002eade760a6b9bf372a7d91e3",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOverlayOrb.kt": {
+      "baseline_blob": "a5c1fb0fdd7f8504f2f73607b706303d135112e7",
+      "product_blob": "59d83c92ef3c7dfa1c5d88c8d9ae4dc7bc5b91ea",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPopupDetails.java": {
+      "baseline_blob": null,
+      "product_blob": "163d31426521a461071dd27b4df88529f52ed1eb",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPresentation.kt": {
+      "baseline_blob": null,
+      "product_blob": "4e0721c9c95bc6432d1a87e5ed2adf1259097cd6",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt": {
+      "baseline_blob": "fdb1130c2e50473b49de60ca382d7315208f0d3e",
+      "product_blob": "d33c17d2bc1ef078f80c2c2cd1e6b3304f79647c",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": {
+      "baseline_blob": "67ed5d123dddfb831a1b94a1d0cf3fa81c65297c",
+      "product_blob": "409ece485c36f7fabde1bab179044169be69ff10",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt": {
+      "baseline_blob": "061b1e7df61ddd58d9ac1574219ea9790ece746f",
+      "product_blob": "5c5477c5404989cb77323a18369e49e522ae8187",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryDomainCloud.kt": {
+      "baseline_blob": null,
+      "product_blob": "92ae66982f38fdb50838dcf0541c504eaac179e3",
+      "status": "added"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery.kt": {
+      "baseline_blob": "00d51c67b2459cc36d2cb453a5c0707ec4fde432",
+      "product_blob": "f50d200fbd220d86ea5094039283e7c7f28b7e2b",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt": {
+      "baseline_blob": "7a02830301d9deeb9f8c0da5ece6ae6813db0245",
+      "product_blob": "71766229bf8c0fcc50ca9bc9722b22f715252e1d",
+      "status": "modified"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": {
+      "baseline_blob": "01065821df6c706bb97984608be3ab2262576e34",
+      "product_blob": "3842f91c1ba6aebb42dcbd74b74168f89cc7aa49",
+      "status": "modified"
+    },
+    "app/src/main/res/raw/discover_roadmap.json": {
+      "baseline_blob": "ca3e3cf488f3902306d824661efa5c3a54502a77",
+      "product_blob": "29d4877bf5c881992be1f40169346ece61874356",
+      "status": "modified"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClientTest.kt": {
+      "baseline_blob": "41893791e409b30156816f7828eec5f234e7a0ea",
+      "product_blob": "22ae2b673a7a23d41cf7b9e643680ae874ca9544",
+      "status": "modified"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentPolicy112Test.kt": {
+      "baseline_blob": "a9a394c5aabeda5bf9d2aa02e0319e1e2cb50606",
+      "product_blob": "8f6b21cca9ae989d449d1c0ffc1068cb6cb8506c",
+      "status": "modified"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextConsent114Host.java": {
+      "baseline_blob": null,
+      "product_blob": "13a3079ae8cd8fd0029d276c4c2049581fe8072f",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextConsent114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "c1091111382f02237855ebff9372f81abd10c56f",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationContext114Host.java": {
+      "baseline_blob": null,
+      "product_blob": "41b43d49fb3296862855b409041063e26f339087",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationContext114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "9a7122583e30fd88a78ac164b500ab973df65f9f",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionDomainIntent114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "ffbe16e5740c4bc77f9355c463a8880179bfb43f",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionDomainPayload114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "a4f35996ddcb29ac2d1bb50fdbb5fa62936c5a01",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicyTest.java": {
+      "baseline_blob": "f7cd866919d9014df4c31becef42b74b50ebd451",
+      "product_blob": "1e417f41879c97a4129242fe06f6e767fa15c7e7",
+      "status": "modified"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQueryTest.kt": {
+      "baseline_blob": "dc83194b6ac8d04c4caffa305d14a27a07e4e5e5",
+      "product_blob": "b7b99dc7fb69a11978cc2bb7c44112d5776d6521",
+      "status": "modified"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContext114Host.java": {
+      "baseline_blob": null,
+      "product_blob": "a200fffb7cc38a3fc7a136a1a6b2a5021b23b1a7",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContextPayload114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "cc68841cb8de156d92ee41995498c68d01cd09e8",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "6d3608a6e243d026d59b85ff1b28b0dba0769e48",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionPopup114Test.java": {
+      "baseline_blob": null,
+      "product_blob": "3ce0d3334d3d747fb57b73686419195e1c138abe",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionResultConsent114Test.kt": {
+      "baseline_blob": null,
+      "product_blob": "0fe35634c0bbae5771bea26dd861c262704e5a5b",
+      "status": "added"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/intelligence/IntelligenceCloudTest.kt": {
+      "baseline_blob": "86655e73f5a752f9c806a30bed76c823478a2c13",
+      "product_blob": "9c343ef06935640a3df8b5d5dffc0ad5ce38e6a3",
+      "status": "modified"
+    },
+    "docs/novaos114/companion-1.0-acceptance-ledger.md": {
+      "baseline_blob": null,
+      "product_blob": "14b246d39ca56552417bc4961a2d2e32eed3e87c",
+      "status": "added"
+    },
+    "docs/novaos114/companion-ai-acceptance.md": {
+      "baseline_blob": null,
+      "product_blob": "843fece36a4c0a23ebf44b8507ffa9def147c288",
+      "status": "added"
+    },
+    "docs/novaos114/hidden-space-scope-modernisation.md": {
+      "baseline_blob": null,
+      "product_blob": "d738bfd883b9733b111189ec00483bbbb31234a0",
+      "status": "added"
+    },
+    "docs/novaos114/live-ai-verification.md": {
+      "baseline_blob": null,
+      "product_blob": "e970675736a2595cd33a9d3467876c9e3fa92d4c",
+      "status": "added"
+    },
+    "scripts/check_home2_host.sh": {
+      "baseline_blob": "cad75df007ed05e2d6d79ff2259cc73c9cd34fbe",
+      "product_blob": "c234f5283f59a2d5ff6dc90ee926070e8a658668",
+      "status": "modified"
+    },
+    "scripts/tests/test_hidden_space_current_scope.py": {
+      "baseline_blob": null,
+      "product_blob": "e5a3be6223be1aff1a1ac6d7d6eb5186f9bcb074",
+      "status": "added"
+    },
+    "scripts/verify_hidden_space_current_scope.py": {
+      "baseline_blob": null,
+      "product_blob": "37173f9ad4b3a4bc8cbac5bc6576f7baba1a76bf",
+      "status": "added"
+    },
+    "tests/home2/verify_space_preferences.py": {
+      "baseline_blob": "dc5b96920915c91ceca42d3f989aad16a238daaa",
+      "product_blob": "f5173aeb9ce012895bdda4d99055546ac3d1a6e3",
+      "status": "modified"
+    }
+  },
+  "changedModes": {
+    ".github/workflows/hidden-space-development.yml": [
+      "100644",
+      "100644"
+    ],
+    ".github/workflows/novaos114-companion-android.yml": [
+      "000000",
+      "100644"
+    ],
+    ".github/workflows/novaos114-development.yml": [
+      "000000",
+      "100644"
+    ],
+    "app/build.gradle.kts": [
+      "100644",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionCapturedContextConsent114AndroidTest.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionCapturedResultRetirement114Test.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel111Test.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionContinuity111Test.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionNotificationPipeline114Test.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionNamedArchive114Test.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianDurableAnalysis111Test.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery112Test.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionSurfaceComparison114Test.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion111UiTest.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentPolicy.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentStore.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionConsentScope.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionDomainIntent.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionDomainPayload.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalData.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQuery.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContextPayload.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOverlayOrb.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPopupDetails.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPresentation.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryDomainCloud.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/intelligence/ConversationMemory.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/main/res/raw/discover_roadmap.json": [
+      "100644",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClientTest.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionCloudConsentPolicy112Test.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextConsent114Host.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextConsent114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationContext114Host.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionConversationContext114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionDomainIntent114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionDomainPayload114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicyTest.java": [
+      "100644",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQueryTest.kt": [
+      "100644",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContext114Host.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageContextPayload114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionPopup114Test.java": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionResultConsent114Test.kt": [
+      "000000",
+      "100644"
+    ],
+    "app/src/test/java/uk/co/traynor/privategallery/intelligence/IntelligenceCloudTest.kt": [
+      "100644",
+      "100644"
+    ],
+    "docs/novaos114/companion-1.0-acceptance-ledger.md": [
+      "000000",
+      "100644"
+    ],
+    "docs/novaos114/companion-ai-acceptance.md": [
+      "000000",
+      "100644"
+    ],
+    "docs/novaos114/hidden-space-scope-modernisation.md": [
+      "000000",
+      "100644"
+    ],
+    "docs/novaos114/live-ai-verification.md": [
+      "000000",
+      "100644"
+    ],
+    "scripts/check_home2_host.sh": [
+      "100755",
+      "100755"
+    ],
+    "scripts/tests/test_hidden_space_current_scope.py": [
+      "000000",
+      "100644"
+    ],
+    "scripts/verify_hidden_space_current_scope.py": [
+      "000000",
+      "100644"
+    ],
+    "tests/home2/verify_space_preferences.py": [
+      "100644",
+      "100644"
+    ]
+  },
+  "independentReview": {
+    "approved": true,
+    "limitations": [
+      "Unchanged inherited blobs independently checked using CI equality and GitHub compare; not every unchanged blob independently fetched.",
+      "Not every assertion of 26 changed JVM/instrumentation tests reviewed line by line.",
+      "No signing, publishing, physical Fold acceptance or live provider proof authorized."
+    ],
+    "reviewer": "Independent full_source_boundary code review",
+    "scope": "Static exact source-boundary review for qualification only. All 63 candidate blob bytes and 25 packaged source/resource SHA-256 pins verified; detailed review prioritized protected runtime and workflows. No unresolved critical or important issue under distinct explicit Primary domain authorization; not physical or live AI evidence."
+  },
+  "priorDomainPaths": {
+    "AI-local-authority-no-paid": {
+      "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt": "ba0e58263552c660ae209645957cb6a9f079fe81",
+      "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClient.kt": "5069cc35031e19e1e0e2454d13187339fbd88a8d",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt": "bc16e079d9251a24bd6aa25ffb3d7777dab7d12a",
+      "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt": "d33c17d2bc1ef078f80c2c2cd1e6b3304f79647c",
+      "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": "409ece485c36f7fabde1bab179044169be69ff10",
+      "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisDispatcher.kt": "7986531460546404e5c12b8a580c8061beb24347",
+      "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt": "d76adc309c59eff4b49daec17064ffeb944238ea",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt": "c73232277216aa33fc2469dea4e47c5f25f94270",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpNovaMode.kt": "a2ee7e034ac99dcc4e7524b081a2a8fb0912dcaf"
+    },
+    "effective-test-edition-isolation": {
+      "app/build.gradle.kts": "1d3e2fa21d49fd9286610cbd39fe60e2081bfcf4",
+      "app/src/main/AndroidManifest.xml": "3686703addaaa4aedb9c29df31614aa6dc3ecf95",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt": "bdf841d12c62cb002eade760a6b9bf372a7d91e3",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceActivity.kt": "39636ea883e9bba2dcb005cfa014bcc253f25d4a",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionOutsideSetting.kt": "481e40c83e73d5c66aa6aca162f33f96a59597bb",
+      "app/src/rehearsalEdition/AndroidManifest.xml": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674"
+    },
+    "encrypted-backup-compatibility": {
+      "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianDurableAnalysis111Test.kt": "7c1acb7e14c5215a6be37846c2327e49332e0c47",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt": "bc16e079d9251a24bd6aa25ffb3d7777dab7d12a",
+      "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": "409ece485c36f7fabde1bab179044169be69ff10"
+    },
+    "guardian-camera-sms-notification": {
+      "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionReminder107UiTest.kt": "f92ff58c37693b24992c7e0c4bdd754f0bd8c498",
+      "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadge111UiTest.kt": "f09656bd7e6f4293347c63684213e37948308639",
+      "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion111UiTest.kt": "54ab0ef4dc2291841459b9b9c3731a5445df17ba",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicy.java": "6a27f7a1dfe8c3d1bb39ce203c828b75ed867466",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt": "bdf841d12c62cb002eade760a6b9bf372a7d91e3",
+      "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceActivity.kt": "39636ea883e9bba2dcb005cfa014bcc253f25d4a",
+      "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt": "5c5477c5404989cb77323a18369e49e522ae8187",
+      "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt": "9d3bf905f520ca284191475fa3cbbe2318fda6e8",
+      "app/src/main/java/uk/co/traynor/privategallery/home2/NovaReminderReceiver.kt": "18eb9bfc5ddcb03f5280b653518b8d0e33a4ff7d",
+      "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt": "ae269dd4d2fa9a14112922272bd017ba9e7983e1",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadgePolicy.java": "a354553b0da868dfa950b78dbe9256ed3cc876f9",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadges.kt": "e0d68c5b1d480f0a2df004114220cc43939e492f",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadges.kt": "987490f36fe967f039ea7d661c6b0e01dfa6e808",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": "3842f91c1ba6aebb42dcbd74b74168f89cc7aa49",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt": "5c68afc8d2d42ce90d15fb9a96c7f42a47f24ade",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt": "79acf9c8e5a7cf6da0e30ea119ff58478be1c48c"
+    },
+    "inherited-browser-vpn": {
+      "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c",
+      "app/src/main/java/uk/co/traynor/privategallery/core/vpn/EncryptedVpnProfileStore.kt": "2885cad1bfd47666286a5d833f0dbe06f81413f1",
+      "app/src/main/java/uk/co/traynor/privategallery/core/vpn/IPVanishSetup.kt": "11b874bc5c3526eb7a4cd23d1614ec604c09325b",
+      "app/src/main/java/uk/co/traynor/privategallery/core/vpn/VpnProfileRepository.kt": "cf9eb07d4162c3a3e51f0ff75f17d82bf75e682e",
+      "app/src/test/java/uk/co/traynor/privategallery/core/vpn/IPVanishImport111Test.kt": "d101773b88972d1843b62ba75925a24ab02f356b"
+    },
+    "main-release-manifest": {
+      "app/build.gradle.kts": "1d3e2fa21d49fd9286610cbd39fe60e2081bfcf4",
+      "app/src/main/AndroidManifest.xml": "3686703addaaa4aedb9c29df31614aa6dc3ecf95",
+      "app/src/release/AndroidManifest.xml": "d01566078a0cb85a21982ab856933b58aaa440f3"
+    },
+    "model-runtime-notices": {
+      "app/build.gradle.kts": "1d3e2fa21d49fd9286610cbd39fe60e2081bfcf4",
+      "docs/novaos107/owned-runtime-production-pins.json": "54cb6417971eb46305e040e6945818623c58499a",
+      "docs/novaos107/photo-model-release-admission.json": "c965943d2a5e46272079469dbc28c6a0a7557946"
+    },
+    "no-production-signing-publication": {
+      ".github/workflows/fast-development.yml": "ea38a9ac5304f5816d0d4afb81564edbc08e95d6",
+      ".github/workflows/novaos111-development.yml": "20ae2dd62728e1c421853a8435ab8d22d8d1478b",
+      "app/build.gradle.kts": "1d3e2fa21d49fd9286610cbd39fe60e2081bfcf4"
+    },
+    "recovery": {
+      "app/src/androidTest/java/uk/co/traynor/privategallery/NovaHomePresentation17101Test.kt": "fde52982afbf7567a11cd164b655b6a4c5388440",
+      "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReadOnlyReviewUiTest.kt": "3dab015a992daa87476736eb984459f01ac4fa46",
+      "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherHomeLibraryPager73UiTest.kt": "d6eaeb8347c6c4c4254c63268691a1cde81412b2",
+      "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c",
+      "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoDeviceReviewHost.kt": "d7f60074983936878d54a9653a086273d4420baf",
+      "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIntelligenceReviewDialog.kt": "fee91937290930fd6495af197b9658150cba550f",
+      "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReviewHost.kt": "43e58e3320a7a72e88b61ff22b95b88f2a9e1f58",
+      "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/ProtectedReviewImage.kt": "940addc2a519532e7ca5a085ac4c49c2dce57e94",
+      "app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceSearch.kt": "ab6b2ed8b4ac4b0f2f9439a7fb7d4804d1dd1c2e",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherExitProtectionUi.kt": "4fe2b5c90d9da361011c1e630be6fd635afadf1c",
+      "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt": "0fd690cbaeee3a34a3e6243e37cf836c9885743c"
+    }
+  },
+  "prior_boundary_sha256": "65fda45834c46e7733159b1d72f2e5ae346dada89a524ce9d55a86d434a1c929",
+  "prior_source_review_sha256": "8fa25b8953f91dea61ce7c3992f2980dd04479af045b66a3e2dd02e39dda2ab2",
+  "rawProductDeltaSha256": "04016b443ed2e197956497dae2a7c1075c28a2c57603c565db3d7d59c9fbca2d",
+  "run": 53198528350,
+  "schema": 1,
+  "status": "SOURCE_ONLY_INDEPENDENT_REVIEW_QUALIFICATION_ADMISSION_RECOMMENDED_NOT_CERTIFIED",
+  "unchangedProtectedEntries": {
+    ".github/workflows/acceptance175.yml": {
+      "baseline_blob": "bce0a25a71765e2575873e98c0ab90e6ffbae982",
+      "product_blob": "bce0a25a71765e2575873e98c0ab90e6ffbae982"
+    },
+    ".github/workflows/acceptance1751.yml": {
+      "baseline_blob": "7e4fff64b15651eb1e8c22883c95b021698e770c",
+      "product_blob": "7e4fff64b15651eb1e8c22883c95b021698e770c"
+    },
+    ".github/workflows/acceptance1752.yml": {
+      "baseline_blob": "9b6e401dba09f4d7d16b69132c3649dfa8d9e44f",
+      "product_blob": "9b6e401dba09f4d7d16b69132c3649dfa8d9e44f"
+    },
+    ".github/workflows/acceptance176.yml": {
+      "baseline_blob": "3f7289ff7dc223132fac322836ac6fa2e5243577",
+      "product_blob": "3f7289ff7dc223132fac322836ac6fa2e5243577"
+    },
+    ".github/workflows/acceptance1761.yml": {
+      "baseline_blob": "5d29a48b44e1ae9b8d01e750de15778db2f4659d",
+      "product_blob": "5d29a48b44e1ae9b8d01e750de15778db2f4659d"
+    },
+    ".github/workflows/acceptance1762.yml": {
+      "baseline_blob": "eeebb185a4568f00b28104412d4558afec29502f",
+      "product_blob": "eeebb185a4568f00b28104412d4558afec29502f"
+    },
+    ".github/workflows/android.yml": {
+      "baseline_blob": "d5e167896aad2a3863ba08374ea1ebe75cd26d06",
+      "product_blob": "d5e167896aad2a3863ba08374ea1ebe75cd26d06"
+    },
+    ".github/workflows/camera-acceptance.yml": {
+      "baseline_blob": "f170b6cdc41a32924ca24593ebc3e280fd26e8fd",
+      "product_blob": "f170b6cdc41a32924ca24593ebc3e280fd26e8fd"
+    },
+    ".github/workflows/code80-upgrade-preflight.yml": {
+      "baseline_blob": "20835eaaa6c76f95255d4e94235a3e693a679650",
+      "product_blob": "20835eaaa6c76f95255d4e94235a3e693a679650"
+    },
+    ".github/workflows/diagnose1761-tor.yml": {
+      "baseline_blob": "1af8fad028c0047807faebb9b4e36002e727a8aa",
+      "product_blob": "1af8fad028c0047807faebb9b4e36002e727a8aa"
+    },
+    ".github/workflows/fast-development.yml": {
+      "baseline_blob": "ea38a9ac5304f5816d0d4afb81564edbc08e95d6",
+      "product_blob": "ea38a9ac5304f5816d0d4afb81564edbc08e95d6"
+    },
+    ".github/workflows/finish175.yml": {
+      "baseline_blob": "fa6625a3207fb7716ab5505611dbcd6bc0fb796c",
+      "product_blob": "fa6625a3207fb7716ab5505611dbcd6bc0fb796c"
+    },
+    ".github/workflows/focused1762.yml": {
+      "baseline_blob": "0cb9118996f9e2f3633145194fa9d5ca6cdfe5ad",
+      "product_blob": "0cb9118996f9e2f3633145194fa9d5ca6cdfe5ad"
+    },
+    ".github/workflows/guardian-fold-acceptance.yml": {
+      "baseline_blob": "54f223f78548fdfa9dac13fb68069c8980950dad",
+      "product_blob": "54f223f78548fdfa9dac13fb68069c8980950dad"
+    },
+    ".github/workflows/launcher-acceptance.yml": {
+      "baseline_blob": "585639e999420dbcda9f4b9c90c963109e8ced80",
+      "product_blob": "585639e999420dbcda9f4b9c90c963109e8ced80"
+    },
+    ".github/workflows/media176.yml": {
+      "baseline_blob": "e731978ba12c8547d8dcc14479d3ef4dea159f0e",
+      "product_blob": "e731978ba12c8547d8dcc14479d3ef4dea159f0e"
+    },
+    ".github/workflows/nova-home-intelligence.yml": {
+      "baseline_blob": "ffada9f813bc0940bdb0e1f956dad66ca51a255c",
+      "product_blob": "ffada9f813bc0940bdb0e1f956dad66ca51a255c"
+    },
+    ".github/workflows/novaos-build100-protected.yml": {
+      "baseline_blob": "eb1ec4fffd80bce3112480fdd1a3fb04886cf867",
+      "product_blob": "eb1ec4fffd80bce3112480fdd1a3fb04886cf867"
+    },
+    ".github/workflows/novaos-build100-publication.yml": {
+      "baseline_blob": "65033afddfd2cc73af4c736d5ad384aca1fcf867",
+      "product_blob": "65033afddfd2cc73af4c736d5ad384aca1fcf867"
+    },
+    ".github/workflows/novaos-build101-debug-upgrade.yml": {
+      "baseline_blob": "b934aeaba29114e8f09735785d6e8c664ceff4d7",
+      "product_blob": "b934aeaba29114e8f09735785d6e8c664ceff4d7"
+    },
+    ".github/workflows/novaos-build101-infrastructure.yml": {
+      "baseline_blob": "2852bb73717b6e9f27ebf4c81b27e7f89a1b66e6",
+      "product_blob": "2852bb73717b6e9f27ebf4c81b27e7f89a1b66e6"
+    },
+    ".github/workflows/novaos-build101-preview.yml": {
+      "baseline_blob": "984a497f70cebdbd5122cbd2f4b5154296b04840",
+      "product_blob": "984a497f70cebdbd5122cbd2f4b5154296b04840"
+    },
+    ".github/workflows/novaos-build102-preview.yml": {
+      "baseline_blob": "0a81a8d77fe37d628948f6b69f9d1476f8bd8782",
+      "product_blob": "0a81a8d77fe37d628948f6b69f9d1476f8bd8782"
+    },
+    ".github/workflows/novaos-build103-preview.yml": {
+      "baseline_blob": "1088eeb459c2ab62331cc2c6f52774c35120baeb",
+      "product_blob": "1088eeb459c2ab62331cc2c6f52774c35120baeb"
+    },
+    ".github/workflows/novaos-build104-preview.yml": {
+      "baseline_blob": "d026460038f7ecc80057500351eed610b8db6561",
+      "product_blob": "d026460038f7ecc80057500351eed610b8db6561"
+    },
+    ".github/workflows/novaos-build105-focused.yml": {
+      "baseline_blob": "b170998e6fd3c71ff8805a530f9a7b7c70431b3d",
+      "product_blob": "b170998e6fd3c71ff8805a530f9a7b7c70431b3d"
+    },
+    ".github/workflows/novaos-build99-protected.yml": {
+      "baseline_blob": "adac132acb1f3e79d5eb4a802b13efce4bb20a3c",
+      "product_blob": "adac132acb1f3e79d5eb4a802b13efce4bb20a3c"
+    },
+    ".github/workflows/novaos-publish-verified.yml": {
+      "baseline_blob": "c76dcb50fcc6c7c3d7bcfb28f2ccd3fe28cece84",
+      "product_blob": "c76dcb50fcc6c7c3d7bcfb28f2ccd3fe28cece84"
+    },
+    ".github/workflows/novaos-security-shards.yml": {
+      "baseline_blob": "07b5c821a10db0b691fab0c157988f55ee8d201b",
+      "product_blob": "07b5c821a10db0b691fab0c157988f55ee8d201b"
+    },
+    ".github/workflows/novaos100-whats-up-focused.yml": {
+      "baseline_blob": "3a621424f06554be70107f7bdc099cfe2845e231",
+      "product_blob": "3a621424f06554be70107f7bdc099cfe2845e231"
+    },
+    ".github/workflows/novaos100-whats-up-full.yml": {
+      "baseline_blob": "6bd86a0bf64710e2f1f88e52f3ee4b3e1a5df53a",
+      "product_blob": "6bd86a0bf64710e2f1f88e52f3ee4b3e1a5df53a"
+    },
+    ".github/workflows/novaos106-notification-centre.yml": {
+      "baseline_blob": "39fb8bf816e3f4d3942285af1a9505954d31ecb8",
+      "product_blob": "39fb8bf816e3f4d3942285af1a9505954d31ecb8"
+    },
+    ".github/workflows/novaos106-test-edition.yml": {
+      "baseline_blob": "b855d2b36ea0fb98208df36cc302d1af9e9331cf",
+      "product_blob": "b855d2b36ea0fb98208df36cc302d1af9e9331cf"
+    },
+    ".github/workflows/novaos110-development.yml": {
+      "baseline_blob": "b72c13728b6e92060f0650198e81cec645d8ecb9",
+      "product_blob": "b72c13728b6e92060f0650198e81cec645d8ecb9"
+    },
+    ".github/workflows/novaos111-development.yml": {
+      "baseline_blob": "20ae2dd62728e1c421853a8435ab8d22d8d1478b",
+      "product_blob": "20ae2dd62728e1c421853a8435ab8d22d8d1478b"
+    },
+    ".github/workflows/novaos2-api37.yml": {
+      "baseline_blob": "40312ed33d5919a586ce89673cff4c28e24f9afd",
+      "product_blob": "40312ed33d5919a586ce89673cff4c28e24f9afd"
+    },
+    ".github/workflows/novaos99-compare.yml": {
+      "baseline_blob": "3fea3abd2d15a6414fb36c01d90bdd3c18dd0598",
+      "product_blob": "3fea3abd2d15a6414fb36c01d90bdd3c18dd0598"
+    },
+    ".github/workflows/novaos99-full.yml": {
+      "baseline_blob": "598d9209613692e430f9e9e90521889631491139",
+      "product_blob": "598d9209613692e430f9e9e90521889631491139"
+    },
+    ".github/workflows/novaos99-reproduce.yml": {
+      "baseline_blob": "6f6b5dd09f6d579015aa00a01a6c6655cf24bfba",
+      "product_blob": "6f6b5dd09f6d579015aa00a01a6c6655cf24bfba"
+    },
+    ".github/workflows/patch1761.yml": {
+      "baseline_blob": "a7b2130c1671e9319526c8d63bbb82574a6458bb",
+      "product_blob": "a7b2130c1671e9319526c8d63bbb82574a6458bb"
+    },
+    ".github/workflows/periodic-security.yml": {
+      "baseline_blob": "309efbb9a981d025260cfdcad5005be628f88539",
+      "product_blob": "309efbb9a981d025260cfdcad5005be628f88539"
+    },
+    ".github/workflows/picker1762.yml": {
+      "baseline_blob": "119a274fa7970f999f2b95f6731860353bb665a3",
+      "product_blob": "119a274fa7970f999f2b95f6731860353bb665a3"
+    },
+    ".github/workflows/refinement174.yml": {
+      "baseline_blob": "a21672891696f47e74b6d9b065ea555f756490ed",
+      "product_blob": "a21672891696f47e74b6d9b065ea555f756490ed"
+    },
+    ".github/workflows/refinement175.yml": {
+      "baseline_blob": "e7de67b2141e01dc89a132351f4e131e4da1d247",
+      "product_blob": "e7de67b2141e01dc89a132351f4e131e4da1d247"
+    },
+    ".github/workflows/refinement1751.yml": {
+      "baseline_blob": "930e4a575e421a7d014aa6f1b6776d17a1bd7bd0",
+      "product_blob": "930e4a575e421a7d014aa6f1b6776d17a1bd7bd0"
+    },
+    ".github/workflows/release.yml": {
+      "baseline_blob": "672026668c6be0dcd3c2b9b6326312eebfb254b8",
+      "product_blob": "672026668c6be0dcd3c2b9b6326312eebfb254b8"
+    },
+    ".github/workflows/release172-acceptance.yml": {
+      "baseline_blob": "e8d0b1dbe256b8ee3c5524b36e903e56d0142f6f",
+      "product_blob": "e8d0b1dbe256b8ee3c5524b36e903e56d0142f6f"
+    },
+    ".github/workflows/repair1752.yml": {
+      "baseline_blob": "09e0642adaaaac632a239814820e5580400a6871",
+      "product_blob": "09e0642adaaaac632a239814820e5580400a6871"
+    },
+    ".github/workflows/repair1761.yml": {
+      "baseline_blob": "12632b8fdd4bdc6b839b42a90ba2030ccd53a253",
+      "product_blob": "12632b8fdd4bdc6b839b42a90ba2030ccd53a253"
+    },
+    ".github/workflows/sanctuary-production.yml": {
+      "baseline_blob": "3b3c4a2fb5f4ed1f441926f0af86eeb0e3e44e2a",
+      "product_blob": "3b3c4a2fb5f4ed1f441926f0af86eeb0e3e44e2a"
+    },
+    ".github/workflows/signed-device-test.yml": {
+      "baseline_blob": "13b9aee2eac548307127e817b1746966a6cf70fd",
+      "product_blob": "13b9aee2eac548307127e817b1746966a6cf70fd"
+    },
+    "app/src/androidTest/AndroidManifest.xml": {
+      "baseline_blob": "bb6eea6a210b884c69af1b3034132d5398171667",
+      "product_blob": "bb6eea6a210b884c69af1b3034132d5398171667"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/NovaHomePresentation17101Test.kt": {
+      "baseline_blob": "fde52982afbf7567a11cd164b655b6a4c5388440",
+      "product_blob": "fde52982afbf7567a11cd164b655b6a4c5388440"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReadOnlyReviewUiTest.kt": {
+      "baseline_blob": "3dab015a992daa87476736eb984459f01ac4fa46",
+      "product_blob": "3dab015a992daa87476736eb984459f01ac4fa46"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionReminder107UiTest.kt": {
+      "baseline_blob": "f92ff58c37693b24992c7e0c4bdd754f0bd8c498",
+      "product_blob": "f92ff58c37693b24992c7e0c4bdd754f0bd8c498"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherHomeLibraryPager73UiTest.kt": {
+      "baseline_blob": "d6eaeb8347c6c4c4254c63268691a1cde81412b2",
+      "product_blob": "d6eaeb8347c6c4c4254c63268691a1cde81412b2"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadge111UiTest.kt": {
+      "baseline_blob": "f09656bd7e6f4293347c63684213e37948308639",
+      "product_blob": "f09656bd7e6f4293347c63684213e37948308639"
+    },
+    "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt": {
+      "baseline_blob": "ba0e58263552c660ae209645957cb6a9f079fe81",
+      "product_blob": "ba0e58263552c660ae209645957cb6a9f079fe81"
+    },
+    "app/src/androidTest/res/xml/launcher_widget_fixture70.xml": {
+      "baseline_blob": "bffa889a6e15654db427bfb88b3b5c09034d4d45",
+      "product_blob": "bffa889a6e15654db427bfb88b3b5c09034d4d45"
+    },
+    "app/src/debug/AndroidManifest.xml": {
+      "baseline_blob": "c67b32cd8c759befddbfdd25716a0660374683c3",
+      "product_blob": "c67b32cd8c759befddbfdd25716a0660374683c3"
+    },
+    "app/src/debug/res/xml/ci_accessibility178.xml": {
+      "baseline_blob": "6eb20382856570c82c898da6d30fb2e763697501",
+      "product_blob": "6eb20382856570c82c898da6d30fb2e763697501"
+    },
+    "app/src/debug/res/xml/hidden_network_security.xml": {
+      "baseline_blob": "772f3c8f93fde2538784f85f21f82160cc9349a5",
+      "product_blob": "772f3c8f93fde2538784f85f21f82160cc9349a5"
+    },
+    "app/src/debug/res/xml/hidden_test_network_security.xml": {
+      "baseline_blob": "6eca58162c8a594551339e100f48489324fdf1ec",
+      "product_blob": "6eca58162c8a594551339e100f48489324fdf1ec"
+    },
+    "app/src/main/AndroidManifest.xml": {
+      "baseline_blob": "3686703addaaa4aedb9c29df31614aa6dc3ecf95",
+      "product_blob": "3686703addaaa4aedb9c29df31614aa6dc3ecf95"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": {
+      "baseline_blob": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c",
+      "product_blob": "f3a4eee390804ba1c4d58a3b7c0f3a950203055c"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClient.kt": {
+      "baseline_blob": "5069cc35031e19e1e0e2454d13187339fbd88a8d",
+      "product_blob": "5069cc35031e19e1e0e2454d13187339fbd88a8d"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicy.java": {
+      "baseline_blob": "6a27f7a1dfe8c3d1bb39ce203c828b75ed867466",
+      "product_blob": "6a27f7a1dfe8c3d1bb39ce203c828b75ed867466"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideVoiceActivity.kt": {
+      "baseline_blob": "39636ea883e9bba2dcb005cfa014bcc253f25d4a",
+      "product_blob": "39636ea883e9bba2dcb005cfa014bcc253f25d4a"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisDispatcher.kt": {
+      "baseline_blob": "7986531460546404e5c12b8a580c8061beb24347",
+      "product_blob": "7986531460546404e5c12b8a580c8061beb24347"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt": {
+      "baseline_blob": "d76adc309c59eff4b49daec17064ffeb944238ea",
+      "product_blob": "d76adc309c59eff4b49daec17064ffeb944238ea"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoDeviceReviewHost.kt": {
+      "baseline_blob": "d7f60074983936878d54a9653a086273d4420baf",
+      "product_blob": "d7f60074983936878d54a9653a086273d4420baf"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIntelligenceReviewDialog.kt": {
+      "baseline_blob": "fee91937290930fd6495af197b9658150cba550f",
+      "product_blob": "fee91937290930fd6495af197b9658150cba550f"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReviewHost.kt": {
+      "baseline_blob": "43e58e3320a7a72e88b61ff22b95b88f2a9e1f58",
+      "product_blob": "43e58e3320a7a72e88b61ff22b95b88f2a9e1f58"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/ProtectedReviewImage.kt": {
+      "baseline_blob": "940addc2a519532e7ca5a085ac4c49c2dce57e94",
+      "product_blob": "940addc2a519532e7ca5a085ac4c49c2dce57e94"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn/EncryptedVpnProfileStore.kt": {
+      "baseline_blob": "2885cad1bfd47666286a5d833f0dbe06f81413f1",
+      "product_blob": "2885cad1bfd47666286a5d833f0dbe06f81413f1"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn/IPVanishSetup.kt": {
+      "baseline_blob": "11b874bc5c3526eb7a4cd23d1614ec604c09325b",
+      "product_blob": "11b874bc5c3526eb7a4cd23d1614ec604c09325b"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn/VpnProfileRepository.kt": {
+      "baseline_blob": "cf9eb07d4162c3a3e51f0ff75f17d82bf75e682e",
+      "product_blob": "cf9eb07d4162c3a3e51f0ff75f17d82bf75e682e"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt": {
+      "baseline_blob": "9d3bf905f520ca284191475fa3cbbe2318fda6e8",
+      "product_blob": "9d3bf905f520ca284191475fa3cbbe2318fda6e8"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceSearch.kt": {
+      "baseline_blob": "ab6b2ed8b4ac4b0f2f9439a7fb7d4804d1dd1c2e",
+      "product_blob": "ab6b2ed8b4ac4b0f2f9439a7fb7d4804d1dd1c2e"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaReminderReceiver.kt": {
+      "baseline_blob": "18eb9bfc5ddcb03f5280b653518b8d0e33a4ff7d",
+      "product_blob": "18eb9bfc5ddcb03f5280b653518b8d0e33a4ff7d"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt": {
+      "baseline_blob": "ae269dd4d2fa9a14112922272bd017ba9e7983e1",
+      "product_blob": "ae269dd4d2fa9a14112922272bd017ba9e7983e1"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionOutsideSetting.kt": {
+      "baseline_blob": "481e40c83e73d5c66aa6aca162f33f96a59597bb",
+      "product_blob": "481e40c83e73d5c66aa6aca162f33f96a59597bb"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt": {
+      "baseline_blob": "c73232277216aa33fc2469dea4e47c5f25f94270",
+      "product_blob": "c73232277216aa33fc2469dea4e47c5f25f94270"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherExitProtectionUi.kt": {
+      "baseline_blob": "4fe2b5c90d9da361011c1e630be6fd635afadf1c",
+      "product_blob": "4fe2b5c90d9da361011c1e630be6fd635afadf1c"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadgePolicy.java": {
+      "baseline_blob": "a354553b0da868dfa950b78dbe9256ed3cc876f9",
+      "product_blob": "a354553b0da868dfa950b78dbe9256ed3cc876f9"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherNotificationBadges.kt": {
+      "baseline_blob": "e0d68c5b1d480f0a2df004114220cc43939e492f",
+      "product_blob": "e0d68c5b1d480f0a2df004114220cc43939e492f"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt": {
+      "baseline_blob": "0fd690cbaeee3a34a3e6243e37cf836c9885743c",
+      "product_blob": "0fd690cbaeee3a34a3e6243e37cf836c9885743c"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadges.kt": {
+      "baseline_blob": "987490f36fe967f039ea7d661c6b0e01dfa6e808",
+      "product_blob": "987490f36fe967f039ea7d661c6b0e01dfa6e808"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt": {
+      "baseline_blob": "5c68afc8d2d42ce90d15fb9a96c7f42a47f24ade",
+      "product_blob": "5c68afc8d2d42ce90d15fb9a96c7f42a47f24ade"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpNovaMode.kt": {
+      "baseline_blob": "a2ee7e034ac99dcc4e7524b081a2a8fb0912dcaf",
+      "product_blob": "a2ee7e034ac99dcc4e7524b081a2a8fb0912dcaf"
+    },
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt": {
+      "baseline_blob": "79acf9c8e5a7cf6da0e30ea119ff58478be1c48c",
+      "product_blob": "79acf9c8e5a7cf6da0e30ea119ff58478be1c48c"
+    },
+    "app/src/main/res/xml/data_extraction_rules.xml": {
+      "baseline_blob": "7c0686234d96dcdf4e00c91f337772647bb9fb27",
+      "product_blob": "7c0686234d96dcdf4e00c91f337772647bb9fb27"
+    },
+    "app/src/main/res/xml/file_paths.xml": {
+      "baseline_blob": "0c40b34806eeb0f34cdea639b976536240a78259",
+      "product_blob": "0c40b34806eeb0f34cdea639b976536240a78259"
+    },
+    "app/src/main/res/xml/hidden_network_security.xml": {
+      "baseline_blob": "041eaaa2aa30f3c23aeeda6a2eda8107fb0b472d",
+      "product_blob": "041eaaa2aa30f3c23aeeda6a2eda8107fb0b472d"
+    },
+    "app/src/main/res/xml/sanctuary_accessibility_service.xml": {
+      "baseline_blob": "7bc179d971afdc410ce7eec37346959005e4fcb1",
+      "product_blob": "7bc179d971afdc410ce7eec37346959005e4fcb1"
+    },
+    "app/src/rehearsalEdition/AndroidManifest.xml": {
+      "baseline_blob": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674",
+      "product_blob": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674"
+    },
+    "app/src/release/AndroidManifest.xml": {
+      "baseline_blob": "d01566078a0cb85a21982ab856933b58aaa440f3",
+      "product_blob": "d01566078a0cb85a21982ab856933b58aaa440f3"
+    },
+    "app/src/test/java/uk/co/traynor/privategallery/core/vpn/IPVanishImport111Test.kt": {
+      "baseline_blob": "d101773b88972d1843b62ba75925a24ab02f356b",
+      "product_blob": "d101773b88972d1843b62ba75925a24ab02f356b"
+    },
+    "docs/novaos107/owned-runtime-production-pins.json": {
+      "baseline_blob": "54cb6417971eb46305e040e6945818623c58499a",
+      "product_blob": "54cb6417971eb46305e040e6945818623c58499a"
+    },
+    "docs/novaos107/owned-runtime-production-pins.template.json": {
+      "baseline_blob": "92c812b62290f04f041b092fd58912a75d2a84b4",
+      "product_blob": "92c812b62290f04f041b092fd58912a75d2a84b4"
+    },
+    "docs/novaos107/photo-model-release-admission.json": {
+      "baseline_blob": "c965943d2a5e46272079469dbc28c6a0a7557946",
+      "product_blob": "c965943d2a5e46272079469dbc28c6a0a7557946"
+    },
+    "scripts/photointelligence/model_qualification.py": {
+      "baseline_blob": "0d1d5462ad8cbabde8ce9daea00d97abbc71b685",
+      "product_blob": "0d1d5462ad8cbabde8ce9daea00d97abbc71b685"
+    },
+    "scripts/photointelligence/model_qualification_test.py": {
+      "baseline_blob": "576963dbe6f2ef5cc184f08fc4a962a27cf3d894",
+      "product_blob": "576963dbe6f2ef5cc184f08fc4a962a27cf3d894"
+    },
+    "scripts/photointelligence/prepare_candidate_assets.sh": {
+      "baseline_blob": "75926f7173c687d86b26c98aa6166dc333dfe85e",
+      "product_blob": "75926f7173c687d86b26c98aa6166dc333dfe85e"
+    },
+    "scripts/photointelligence/prepare_reviewed_notices.py": {
+      "baseline_blob": "ba642b4af7ddaf7ff19db159530ba9ec1f32dd08",
+      "product_blob": "ba642b4af7ddaf7ff19db159530ba9ec1f32dd08"
+    },
+    "scripts/photointelligence/prepare_reviewed_notices_test.py": {
+      "baseline_blob": "a321421b45e59ef1b1034af87504081b431e7293",
+      "product_blob": "a321421b45e59ef1b1034af87504081b431e7293"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/semantic.py": {
+      "baseline_blob": "30a5e328e95ad0d84bf14ed4fd24ab29529fc6f7",
+      "product_blob": "30a5e328e95ad0d84bf14ed4fd24ab29529fc6f7"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/semantic.requirements.txt": {
+      "baseline_blob": "cad0c4d9e9118bbc8936bc38341c9dfc06874f19",
+      "product_blob": "cad0c4d9e9118bbc8936bc38341c9dfc06874f19"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/sensitive.py": {
+      "baseline_blob": "7608f22854c842eee0f4c93a43f9cefdca606565",
+      "product_blob": "7608f22854c842eee0f4c93a43f9cefdca606565"
+    },
+    "scripts/photointelligence/rebuilt-test-model-recipes/sensitive.requirements.txt": {
+      "baseline_blob": "d1b86aad3a5fe46459c00811e4d027245124f807",
+      "product_blob": "d1b86aad3a5fe46459c00811e4d027245124f807"
+    },
+    "scripts/photointelligence/rebuilt-test-runtime-recipes/owned-runtime-v6-build.txt": {
+      "baseline_blob": "abcff565693bd68c129f472509a598f2dbea101f",
+      "product_blob": "abcff565693bd68c129f472509a598f2dbea101f"
+    },
+    "scripts/photointelligence/stage_packaged_models.py": {
+      "baseline_blob": "5b55fa8e10b163fe68fb473ba69708d826d48a73",
+      "product_blob": "5b55fa8e10b163fe68fb473ba69708d826d48a73"
+    },
+    "scripts/photointelligence/stage_packaged_models_test.py": {
+      "baseline_blob": "447af1ae55c1c7e84502d33cdb6e1aac84599a21",
+      "product_blob": "447af1ae55c1c7e84502d33cdb6e1aac84599a21"
+    },
+    "scripts/photointelligence/verify_packaged_models.py": {
+      "baseline_blob": "8687f21566ee17904c0b63b49dc1d1c4993e32e3",
+      "product_blob": "8687f21566ee17904c0b63b49dc1d1c4993e32e3"
+    },
+    "scripts/photointelligence/verify_packaged_models_test.py": {
+      "baseline_blob": "39631ab92521e5e739fb2898f1f71395fc5a472e",
+      "product_blob": "39631ab92521e5e739fb2898f1f71395fc5a472e"
+    }
+  },
+  "workflow_commit": "a263a9433bc0ca66ecb6e9d4186f0a9542125c41"
+}
