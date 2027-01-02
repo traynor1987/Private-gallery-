@@ -30,9 +30,9 @@ PREVIEW_REF = "refs/heads/feature/novaos115-updates-about"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
     "photointelligence/PhotoDeviceTemporaryIndex.java": (None, "93010820c9458e2f65f178994ac0fd8441e6b675", "70072618985468a4a14626f7e9b090049e728d2f7ebd102f1081eb521e9748ff"),
-    "photointelligence/PhotoDeviceBackgroundActivity.kt": (None, "b021132a26cca6ebfa01e80d220db8c26675e2e2", "e7f0b2bd6a4cfcb872079239b52b97cf9202a4ff820b3f8c974e75752ee185a8"),
+    "photointelligence/PhotoDeviceBackgroundActivity.kt": (None, "1073afd2667d9f55e923eeeb2b2fbb349550bcc6", "db54c5a47402611b2b2c2a2b3c30291aa704a1a434bfde521d9c01ca341e9d79"),
     "photointelligence/PhotoDeviceCheckpointCodec.java": (None, "7803a977fe63b2dc384f39b6f0859ed05632750d", "3c344f3334ed1a40082b4ac66b171831fb56deb98dd932f0ec1be51ec10d3dbd"),
-    "photointelligence/PhotoDeviceDiskCheckpoint.kt": (None, "1684a2d6e4b1420fa575b862c5f4649532216493", "1394ddb2fc47cadd1fb3f0c1e97c650555936bd038fb31f2338a711ec3ff867d"),
+    "photointelligence/PhotoDeviceDiskCheckpoint.kt": (None, "20ad26e10fcfad9306bfdf871b2a26860921b461", "93802b2934987a71fadaa57bc39bf035d07f469f0eb93760db96a4f38595d9c7"),
     "update/NovaUpdateTransferJob.kt": (None, "28c33941b23fee6c9f31f0695a380f2d554d0c53", "9a76d88c8a45ef2b0acaf7868ae5176c456bc0f0d276071ddd1359b212912f6a"),
     "update/UpdateJobAdmission.java": (None, "db259296d0239a1a19da5eadc3cdb4fe8409b0ba", "f9219751215cb5ce61a3400ceefe662a3bef1eadf898f8f3daa1a086ce16a0c7"),
     "update/UpdateReadyCandidate.java": (None, "0257304262672df03f01642c623069caae0e03b6", "c3a8403719209c5f1151432ac6fe1e800530476448b0329196a04fec313cbcce"),

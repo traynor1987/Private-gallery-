@@ -2,6 +2,9 @@ package uk.co.traynor.privategallery.core.photointelligence
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.util.AtomicFile
+import java.io.File
+import java.util.UUID
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -19,5 +22,22 @@ class PhotoDeviceBackground115AndroidTest {
         assertEquals(app.packageName, info.packageName)
         assertEquals(app.applicationInfo.uid, info.applicationInfo.uid)
         assertNull(info.targetActivity)
+    }
+    @Test fun absentOrUncommittedRowIsNotConfusedWithRecoverableAtomicBackup() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(app.cacheDir, "photo-atomic-test-${UUID.randomUUID()}")
+        assertTrue(directory.mkdirs())
+        try {
+            val base = File(directory, "row-0")
+            val atomic = AtomicFile(base)
+            assertFalse(PhotoDeviceDiskCheckpoint.hasCommittedFile(atomic))
+            File(directory, "row-0.new").writeText("not committed")
+            assertFalse(PhotoDeviceDiskCheckpoint.hasCommittedFile(atomic))
+            File(directory, "row-0.new").delete()
+            File(directory, "row-0.bak").writeText("committed")
+            assertTrue(PhotoDeviceDiskCheckpoint.hasCommittedFile(atomic))
+            assertEquals("committed", atomic.openRead().use { it.readBytes().decodeToString() })
+            assertTrue(PhotoDeviceDiskCheckpoint.hasCommittedFile(atomic))
+        } finally { directory.deleteRecursively() }
     }
 }

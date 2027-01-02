@@ -25,6 +25,8 @@ internal class PhotoDeviceDiskCheckpoint private constructor(
         private val identity=PhotoModelAssets.SEMANTIC_SHA+":"+PhotoModelAssets.SENSITIVE_SHA+":"+PhotoModelAssets.TOKENIZER_SHA
         private fun keystore()=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
         private fun root(context:Context)=File(context.noBackupFilesDir,DIRECTORY)
+        internal fun hasCommittedFile(file:AtomicFile):Boolean =
+            file.baseFile.exists() || File(file.baseFile.path+".bak").exists()
         private fun requireLive(live:()->Boolean)=check(live()){"Device checkpoint authorization ended"}
         /** Cryptographic erase precedes file cleanup; never adopt an old key. */
         private fun clearLocked(context:Context){
@@ -95,7 +97,11 @@ internal class PhotoDeviceDiskCheckpoint private constructor(
         requireLive(live)
         val f=file(ordinal)
         // Missing row is unprocessed; ambiguous/corrupt/changed rows fail closed.
-        if(!f.exists())return@synchronized null
+        // Android's AtomicFile exposes baseFile, not exists(). A legacy .bak
+        // is a committed recovery candidate and must be authenticated,
+        // not silently treated as an unprocessed row. A lone .new is
+        // uncommitted and may safely be replaced by the next write.
+        if(!hasCommittedFile(f))return@synchronized null
         val aad=binding(ordinal,revision)
         val bytes=read(f,2084)
         try{

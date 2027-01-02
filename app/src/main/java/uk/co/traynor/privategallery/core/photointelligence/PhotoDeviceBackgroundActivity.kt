@@ -348,14 +348,14 @@ class PhotoDeviceBackgroundActivity : Activity() {
     }
     private val ink=0xFFE9EDF5.toInt()
     private val panel=0xFF192332.toInt()
-    private val background=0xFF0E1623.toInt()
+    private val surfaceColor=0xFF0E1623.toInt()
     private val accent=0xFF71C9F0.toInt()
     private fun dp(n:Int)=(n*resources.displayMetrics.density).roundToInt()
     private fun show(title:String){
         clearPreview()
-        body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(24),dp(32),dp(24),dp(24));setBackgroundColor(background)}
-        setContentView(ScrollView(this).apply{setBackgroundColor(background);isFillViewport=true;addView(body)})
-        window.statusBarColor=background;window.navigationBarColor=background
+        body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(24),dp(32),dp(24),dp(24));setBackgroundColor(surfaceColor)}
+        setContentView(ScrollView(this).apply{setBackgroundColor(surfaceColor);isFillViewport=true;addView(body)})
+        window.statusBarColor=surfaceColor;window.navigationBarColor=surfaceColor
         body.addView(TextView(this).apply{text=title;textSize=26f;setTextColor(ink);setTypeface(typeface,Typeface.BOLD);setPadding(0,0,0,dp(12))})
         status=TextView(this).apply{setTextColor(accent);textSize=14f};body.addView(status)
     }
