@@ -90,6 +90,40 @@ internal fun discardNovaUpdatePartial(context: Context) {
     uk.co.traynor.privategallery.core.update.UpdatePartialFile.discardSlot(File(staging, "resumable"))
 }
 
+/** Shared package policy for a newly downloaded archive and a fully rehashed
+ * restart candidate. Digest validation is mandatory before either caller. */
+private fun verifyNovaArchive(context: Context, release: NovaStoreRelease, output: File) {
+    val manager = context.packageManager
+    val candidate = checkNotNull(manager.getPackageArchiveInfo(output.path,
+        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())))
+    val app = checkNotNull(candidate.applicationInfo)
+    check(uk.co.traynor.privategallery.core.update.UpdateInstallPolicy.acceptsAndroid17(app.minSdkVersion,app.targetSdkVersion))
+    check(app.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0)
+    val installed = manager.installed(release.packageName)
+    check(installed == null || installed.signers() == listOf(release.certificate))
+    check(release.accepts(
+        candidate.packageName, candidate.longVersionCode, candidate.versionName,
+        candidate.signers(), installed?.longVersionCode,
+    ))
+}
+
+internal fun restoreVerifiedNovaApk(context: Context, release: NovaStoreRelease, candidateName: String,
+    expectedSize: Long?, cancelled: () -> Boolean): File {
+    check(context.packageName == NOVA_PACKAGE && release.packageName == NOVA_PACKAGE &&
+        release.certificate == NOVA_CERTIFICATE)
+    val file = uk.co.traynor.privategallery.core.update.UpdateReadyCandidate.rehash(
+        File(context.cacheDir, "updates"), candidateName, expectedSize ?: -1, release.sha256, cancelled)
+    if (cancelled()) throw java.io.InterruptedIOException("Verification interrupted")
+    verifyNovaArchive(context, release, file)
+    if (cancelled()) throw java.io.InterruptedIOException("Verification interrupted")
+    return file
+}
+
+internal fun discardNovaReadyCandidate(context: Context, candidateName: String) {
+    check(context.packageName == NOVA_PACKAGE)
+    uk.co.traynor.privategallery.core.update.UpdateReadyCandidate.discard(File(context.cacheDir, "updates"), candidateName)
+}
+
 internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease,
     onProgress: (Long, Long) -> Unit = { _, _ -> },
     cancelled: () -> Boolean = { false },
@@ -100,6 +134,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
     discardPartial: () -> Boolean = { false },
     onTransferStart: (Long) -> Unit = {},
     onRetainedPrefix: (Long) -> Unit = {},
+    onWillPromote: (File) -> Unit = {},
 ): File {
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val staging = File(directory, "pending").apply { mkdirs() }
@@ -184,27 +219,23 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
         if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
         onVerifying()
         check(finished && HexFormat.of().formatHex(digest.digest()) == release.sha256)
-        val manager = context.packageManager
-        val candidate = checkNotNull(manager.getPackageArchiveInfo(output.path,
-            PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())))
-        val app = checkNotNull(candidate.applicationInfo)
-        check(uk.co.traynor.privategallery.core.update.UpdateInstallPolicy.acceptsAndroid17(app.minSdkVersion,app.targetSdkVersion))
-        check(app.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0)
-        val installed = manager.installed(release.packageName)
-        check(installed == null || installed.signers() == listOf(release.certificate))
-        check(release.accepts(
-            candidate.packageName, candidate.longVersionCode, candidate.versionName,
-            candidate.signers(), installed?.longVersionCode,
-        ))
+        verifyNovaArchive(context, release, output)
         if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
-        val verified = if (partial == null) File(directory, output.name)
+        val updaterCandidate = resumePartial && release.packageName == NOVA_PACKAGE && context.packageName == NOVA_PACKAGE
+        val verified = if (updaterCandidate)
+            uk.co.traynor.privategallery.core.update.UpdateReadyCandidate.create(directory)
+        else if (partial == null) File(directory, output.name)
             else File.createTempFile("nova-store-", ".apk", directory)
         try {
-            if (partial == null) Files.move(output.toPath(), verified.toPath())
+            // Commit only a recovery basename before the atomic final promotion.
+            // A restart between these operations must still rehash and verify.
+            if (updaterCandidate) onWillPromote(verified)
+            if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
+            if (partial == null && !updaterCandidate) Files.move(output.toPath(), verified.toPath())
             else {
                 Files.move(output.toPath(), verified.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                     java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-                partial.discard()
+                partial?.discard()
             }
             return verified
         } catch (failure: Exception) {

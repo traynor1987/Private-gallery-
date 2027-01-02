@@ -29,6 +29,7 @@ RELEASED_114_TREE = "edc03a40b182d2265e87fd67f1b861004414c3bf"
 PREVIEW_REF = "refs/heads/feature/novaos115-updates-about"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
+    "update/UpdateReadyCandidate.java": (None, "0257304262672df03f01642c623069caae0e03b6", "c3a8403719209c5f1151432ac6fe1e800530476448b0329196a04fec313cbcce"),
     "update/NovaUpdateState.kt": ("131868e85d69c661873b9ef96356ce71210df801", "dc0df29b13c7d76f6ba0aa9fbd439f6a187fedae", "7a13dbe4177d86b91ffee1e6d0e86f4b5e23e76fa2af89ad51d7b6614a4046e5"),
     "photointelligence/PhotoIndexConsent.java": ("8ece6488fa104a06a6bf68b77df9aae801716b35", "68d2fafe408e4ad3265e06dca75482113215ec81", "04ccfa714eef9aa5d307f050b86775fd22c7b6a8edf6589cc82a218097dec5bb"),
     "update/UpdateTransferMeter.kt": ("308af031ec2987cd59f71d60e8e7fb2fe5903613", "aa38d6a7b2ba334cf9b00c906028b2c609d3c361", "09838ef4b70c1daede424d6382231283e7bf9c5e2128a426354e6ccc2e38de69"),
@@ -74,7 +75,7 @@ DRAFT_SOURCE_PINS = {
     "photointelligence/PhotoVaultReviewHost.kt": ("43e58e3320a7a72e88b61ff22b95b88f2a9e1f58", "239cf72397e518b257f8338852c5badb98fc51f8", "cbca707ef4c4dd2175170a05c5c58d666c14ace3ce5ea04715bc2c1ba0e1a052"),
     "ui/NovaBundledComponents.java": (None, "512605e89703c29e5e21c6abdb9d318343a49efe", "9887ccfc601c72b36d15f3d98b1b23eb9c2f5e5c958358e314e973714d3746e5"),
     "update/NovaUpdateDownloadInterface.kt": ("ecc7682132033850d557c179f12ebba656695278", "4bad01e9298bbecdf6a62112c1c0dc4528c0551d", "266f381901ed2ce02f77ce63c0fcb5d7e12c9b4f0862bcb25a70086126cf56aa"),
-    "update/NovaUpdateModel.kt": ("f1c61a60fda20099105f9044a376c9882c0c9fd1", "1d825fc50fa7500f6e2fa1f97e3da7e83cbc3a64", "03a0c61e9ee43c66c571a3bb0a27b7b4ef5ddabe95fdd19fbe900c080b988645"),
+    "update/NovaUpdateModel.kt": ("f1c61a60fda20099105f9044a376c9882c0c9fd1", "7487ca5e2dd6c6491d23f3e8f95ca9d5f1390e47", "f4f43046f876b677e609a84781d192a424a1274aa9df6e2e55193db0495919fd"),
     "update/UpdateArchiveSettings.kt": ("0a2be67ebf96ae10aa9105db6364a0c73fa64ce0", "8149f73cade36c5f708dd9b5c08ca4820ac62fb3", "51868ea3bdfb8adcaa14babc1ea6fa5c44936a5977920172401ee14acda0cee2"),
     "update/UpdateDownloadPolicy.kt": (None, "30dc5170832f7af717515be9edddc8bba69563ce", "6da6d6d336f88b84964d65e5f7bc332408b625bd2cce9352b2e6338064a5128a"),
 }
@@ -96,7 +97,7 @@ EXACT_SURFACE_PINS = {
     "app/src/main/java/uk/co/traynor/privategallery/home2/MindUi.kt": ("75d38c7c66338e9da559511657e1efa014618edd", "8f1512095e21842085edacbda1e2b58d6171f545", "f835daf95558dec8ff045996857c70b94faa97df0cf524bffd1ab1e6a8898898"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NativeBrowserFacade.kt": ("a7bc2f0e1280615a0394d9cbdcf4cdf8147e35fd", "200096ecb920ef6a0d482cce91a333e8039faeeb", "623206934bb568607c00071e8aa48d392cacafa35644e0e6466a56500ded4b68"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFilesScreen.kt": ("3b7583452e0ce2e7bf7a7dba6724a08482f6972c", "593f2514f755fb8bfa40e22e2d0426a8bba212e6", "54ea3701586c4170f18e4d3d674c6e2abda65c21ade8ff436dbae203e368d48a"),
-    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFirstPartyStore.kt": ("b7cb5206742fc82155791b561ba12dba2a45059b", "84e21024c56c4e16e467903f4d9b1f8c328d83ae", "60fb9641fbea22a6e24016921eaaa4ee1424b56a0a6a366c589ed66da1616b14"),
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFirstPartyStore.kt": ("b7cb5206742fc82155791b561ba12dba2a45059b", "c9aa35193ffbd4388429a235fcb8376449fd571a", "4e2a2668d5d508d02fa847aec703c0a63d79e3c33987ae89a31f94e138688708"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NovaNotesDraft.kt": ("ef5a9c2924daa71b45d3f6ba0e0362d10e88d466", "afb6072c193e43b7e7fa10ccb1407842cad3eb35", "956cb320b995b6e51c1c819db047be07751b1ee57c8b89553fe3a856986cb32b"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt": ("ae269dd4d2fa9a14112922272bd017ba9e7983e1", "b58932d028b8528b6cb4565e987102cac24a05c1", "98c2160702db22c4215f953156c77fabdf72343676d0fec7fa23e149343746b7"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/PreviewData.kt": ("c43ac7e6d561e02b3005f6e19b61ff7705f8af4f", "9855789e37527480dd54bc1f505c023e33e8d3a1", "0783e63190f93ba41d68ebec800a9d2a51328f49ac6388893b8a407769ebd999"),

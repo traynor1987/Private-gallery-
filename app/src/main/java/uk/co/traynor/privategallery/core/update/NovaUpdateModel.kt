@@ -16,6 +16,8 @@ import uk.co.traynor.privategallery.home2.NOVA_PACKAGE
 import uk.co.traynor.privategallery.home2.downloadVerifiedNovaApk
 import uk.co.traynor.privategallery.home2.openNovaUpdatePartial
 import uk.co.traynor.privategallery.home2.discardNovaUpdatePartial
+import uk.co.traynor.privategallery.home2.restoreVerifiedNovaApk
+import uk.co.traynor.privategallery.home2.discardNovaReadyCandidate
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Existing Updates & About flow; no Vault access or additional update channel. */
@@ -37,8 +39,19 @@ class NovaUpdateModel internal constructor(app: Application, private val release
     private var stopTransfer: AtomicBoolean? = null
     private val recoveryKey = "update-transfer-interrupted"
     private val cancelKey = "update-transfer-discard-pending"
+    private val readyKey = "update-final-candidate"
     private fun rememberTransfer() = preferences.edit().putBoolean(recoveryKey, true).commit()
-    private fun forgetTransfer() = preferences.edit().remove(recoveryKey).remove(cancelKey).commit()
+    private fun rememberCandidate(file: File) = preferences.edit().putString(readyKey,file.name).commit()
+    private fun candidateHint() = preferences.getString(readyKey,null)?.takeIf { UpdateReadyCandidate.isCandidateName(it) }
+    private fun forgetTransfer() = preferences.edit().remove(recoveryKey).remove(cancelKey).remove(readyKey).commit()
+    private suspend fun discardSavedTransfer() {
+        val candidate = candidateHint()
+        withContext(Dispatchers.IO) {
+            discardNovaUpdatePartial(context)
+            candidate?.let { discardNovaReadyCandidate(context,it) }
+        }
+        check(forgetTransfer())
+    }
     init {
         if (preferences.getLong("update-install-target",0)>0) {
             state=NovaUpdateState(UpdatePhase.INSTALLATION_REQUESTED,"Checking Android installation result")
@@ -47,6 +60,8 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                 state=NovaUpdateState(UpdatePhase.CANCELLED,"Installation cancelled or not completed. Check for updates to retry.")
         } else if (preferences.getBoolean(cancelKey, false)) {
             state = NovaUpdateState(message = "Previous cancellation interrupted. Check for updates to finish discarding safely.")
+        } else if (candidateHint() != null) {
+            state = NovaUpdateState(message = "A downloaded update may be cached. Check for updates to reverify it.")
         } else if (preferences.getBoolean(recoveryKey, false)) {
             state = NovaUpdateState(message = "Previous download interrupted. Check for updates to resume safely.")
         }
@@ -58,6 +73,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         if(UpdateInstallPolicy.confirmedInstalled(target,actual.longVersionCode)) {
             NovaUpdateWelcomeStore(context).recordConfirmed(target, actual.longVersionCode)
             apk = null
+            preferences.edit().remove(readyKey).commit()
             state = NovaUpdateState(UpdatePhase.UP_TO_DATE, "${actual.versionName} · Up to date")
             if (preferences.getString("update-install-archive", null) == null) {
                 preferences.edit().remove("update-install-target").commit()
@@ -108,13 +124,13 @@ class NovaUpdateModel internal constructor(app: Application, private val release
     }
     fun check() {
         if(state.busy || archiveBusy)return
-        apk?.delete();apk=null
+        apk?.takeIf { it.name != candidateHint() }?.delete()
+        apk=null
         state=NovaUpdateState(UpdatePhase.CHECKING,"Checking…")
         job=viewModelScope.launch {
             if (preferences.getBoolean(cancelKey,false)) {
                 try {
-                    withContext(Dispatchers.IO) { discardNovaUpdatePartial(context) }
-                    check(forgetTransfer())
+                    discardSavedTransfer()
                 } catch(failure: CancellationException) { throw failure }
                 catch(_: Exception) {
                     state=NovaUpdateState(UpdatePhase.FAILED,"Could not discard the earlier download. Check again to retry cancellation.")
@@ -126,6 +142,50 @@ class NovaUpdateModel internal constructor(app: Application, private val release
             state=when(result) {
                 is UpdateCheck.Available -> {
                     val release = result.release
+                    val candidate = candidateHint()
+                    if (candidate != null && context.packageName == NOVA_PACKAGE) {
+                        state=NovaUpdateState(UpdatePhase.CHECKING,
+                            "Revalidating cached update against the current release…",release)
+                        val active=currentCoroutineContext()[Job]!!
+                        val identity=try {
+                            withContext(Dispatchers.IO) {
+                                checkNotNull(releases.verifiedIdentity(release)).also {
+                                    check(it.versionCode>installed().longVersionCode)
+                                }
+                            }
+                        } catch (failure: CancellationException) { throw failure }
+                        catch (_: Exception) {
+                            state=NovaUpdateState(UpdatePhase.FAILED,
+                                "Cached update could not be tied to the current release. Check again.",release)
+                            return@launch
+                        }
+                        val recovered=try {
+                            withContext(Dispatchers.IO) {
+                                restoreVerifiedNovaApk(context,identity,candidate,release.apkSizeBytes) { !active.isActive }
+                            }
+                        } catch (failure: CancellationException) { throw failure }
+                        catch (_: Exception) { null }
+                        if (recovered != null) {
+                            apk=recovered
+                            val bytes=recovered.length()
+                            state=NovaUpdateState(UpdatePhase.READY,"Ready to install · cached package reverified",
+                                release,bytes=bytes,total=bytes)
+                            lastChecked=java.text.DateFormat.getDateTimeInstance().format(java.util.Date())
+                            preferences.edit().putString("update-last-checked",lastChecked).commit()
+                            return@launch
+                        }
+                        // A bad, missing or superseded candidate must not resurrect READY.
+                        // Explicitly retire this dedicated cache candidate before new download.
+                        try {
+                            withContext(Dispatchers.IO) { discardNovaReadyCandidate(context,candidate) }
+                            check(preferences.edit().remove(readyKey).commit())
+                        } catch (failure: CancellationException) { throw failure }
+                        catch (_: Exception) {
+                            state=NovaUpdateState(UpdatePhase.FAILED,
+                                "Cached package was not verified and could not be retired. Check again.",release)
+                            return@launch
+                        }
+                    }
                     // A persisted hint is not release or verification authority. Rebind to
                     // today's verified release before exposing any bytes from private storage.
                     val retained = if (context.packageName == NOVA_PACKAGE && preferences.getBoolean(recoveryKey, false)) {
@@ -143,7 +203,12 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                         bytes=retained,total=release.apkSizeBytes ?: -1)
                     else NovaUpdateState(UpdatePhase.AVAILABLE,"${release.version.raw} · Build ${release.versionCode} available",release)
                 }
-                is UpdateCheck.UpToDate -> NovaUpdateState(UpdatePhase.UP_TO_DATE,"${actual.versionName} · Up to date",result.release)
+                is UpdateCheck.UpToDate -> {
+                    // Do not retain a readiness hint for an already-installed version.
+                    // Leave archive cleanup to the established original-signer policy.
+                    preferences.edit().remove(readyKey).commit()
+                    NovaUpdateState(UpdatePhase.UP_TO_DATE,"${actual.versionName} · Up to date",result.release)
+                }
                 is UpdateCheck.Failed -> NovaUpdateState(UpdatePhase.FAILED,result.reason.userMessage)
             }
             if(result !is UpdateCheck.Failed) {
@@ -157,6 +222,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         if(context.packageName!=NOVA_PACKAGE) {state=state.copy(phase=UpdatePhase.FAILED,message="Production updates require installed NovaOS.");return}
         if(preferences.getBoolean(cancelKey,false)) { check(); return }
         if(state.phase==UpdatePhase.READY && apk?.isFile==true) {onReady();return}
+        if(candidateHint()!=null) {check();return}
         val release=state.release ?: return
         val wifiOnly = UpdateDownloadPolicy.wifiOnly(context)
         val downloadNetwork = if (wifiOnly) UpdateDownloadPolicy.wifiNetwork(context) else null
@@ -183,7 +249,8 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                     check(identity.versionCode>installed().longVersionCode)
                     val meter=UpdateTransferMeter()
                     downloadVerifiedNovaApk(context,identity,expectedSize=release.apkSizeBytes,downloadNetwork=downloadNetwork,
-                        resumePartial=true,discardPartial=discard::get,onRetainedPrefix={ retained=it },onTransferStart={ prefix ->
+                        resumePartial=true,discardPartial=discard::get,onRetainedPrefix={ retained=it },
+                        onWillPromote={ candidate -> check(rememberCandidate(candidate)) },onTransferStart={ prefix ->
                             meter.reset(prefix)
                             viewModelScope.launch { if(generation==ticket && state.phase==UpdatePhase.DOWNLOADING)
                                 state=state.copy(message="Downloading…",bytes=prefix,bytesPerSecond=null) }
@@ -192,12 +259,29 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                         if(sample!=null)viewModelScope.launch { if(generation==ticket && state.phase==UpdatePhase.DOWNLOADING)state=state.copy(bytes=bytes,total=total,bytesPerSecond=sample.bytesPerSecond) }
                     },cancelled={ stop.get() || !active.isActive || generation!=ticket },onVerifying={
                         viewModelScope.launch { if(generation==ticket && state.phase==UpdatePhase.DOWNLOADING)state=state.copy(phase=UpdatePhase.VERIFYING,message="Verifying package, signature and integrity…") }
-                    }).also { if(!active.isActive || generation!=ticket) { it.delete();throw CancellationException() } }
+                    }).also {
+                        if(!active.isActive || generation!=ticket) {
+                            if(discard.get() || candidateHint()!=it.name) it.delete()
+                            throw CancellationException()
+                        }
+                    }
                 }
-                if(ticket!=generation){file.delete();return@launch}
+                if(ticket!=generation){
+                    if(discard.get() || candidateHint()!=file.name) file.delete()
+                    return@launch
+                }
                 if(stop.get()) { file.delete(); finishStopped(discard.get(), retained); return@launch }
+                // The candidate basename was committed before atomic promotion.
+                // Restoration never trusts the hint without full revalidation.
+                if(candidateHint()!=file.name) {
+                    file.delete()
+                    state=state.copy(phase=UpdatePhase.FAILED,message="Could not save verified update recovery. Retry safely.")
+                    return@launch
+                }
+                preferences.edit().remove(recoveryKey).commit()
                 apk=file
-                state=state.copy(phase=UpdatePhase.READY,message="Ready to install")
+                state=state.copy(phase=UpdatePhase.READY,message="Ready to install",
+                    bytes=file.length(),total=file.length(),bytesPerSecond=null)
             } catch(failure:CancellationException) { throw failure }
             catch(failure:Exception) {
                 if(generation==ticket && stop.get()) finishStopped(discard.get(), retained)
@@ -218,14 +302,16 @@ class NovaUpdateModel internal constructor(app: Application, private val release
             // Even a cancellation delivered before the HTTP transfer was opened must
             // retire any older paused slot. The writer has unwound before this runs.
             try {
-                withContext(Dispatchers.IO) { discardNovaUpdatePartial(context) }
-                check(forgetTransfer())
+                discardSavedTransfer()
                 state=state.copy(phase=UpdatePhase.CANCELLED,message="Download cancelled",bytes=0,bytesPerSecond=null)
             } catch(failure: CancellationException) { throw failure }
             catch(_: Exception) {
                 state=state.copy(phase=UpdatePhase.FAILED,message="Could not discard the partial download. Retry cancellation safely.",bytes=0,bytesPerSecond=null)
             }
         } else {
+            // A stop racing final promotion can leave a hint to a deleted file;
+            // retire it before resuming so the paused prefix remains recoverable.
+            preferences.edit().remove(readyKey).commit()
             state=state.copy(phase=UpdatePhase.PAUSED,bytes=retained,bytesPerSecond=null,
                 message=if(retained>0) "Download paused. Saved bytes will be revalidated on resume."
                     else "Download paused. Resume will validate any saved bytes or restart safely.")
@@ -241,7 +327,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
 
     override fun onCleared() {
         ++generation;job?.cancel()
-        if(state.phase!=UpdatePhase.INSTALLATION_REQUESTED)apk?.delete()
+        if(state.phase!=UpdatePhase.INSTALLATION_REQUESTED)apk?.takeIf { it.name != candidateHint() }?.delete()
         super.onCleared()
     }
     fun cancel() {
@@ -262,7 +348,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
             // retry or claim cancellation while the writer is still running.
             return
         }
-        apk?.delete();apk=null
+        apk?.takeIf { it.name != candidateHint() }?.delete();apk=null
         job=viewModelScope.launch { finishStopped(true,0L) }
     }
     fun permissionResult(granted: Boolean) {
