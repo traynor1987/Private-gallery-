@@ -240,6 +240,14 @@ android {
       kotlin.directories += "src/build102PreviewAndroidTest/java"
     }
   }
+  // Dedicated disposable connected/no-egress Companion acceptance. Not compiled
+  // into the normal offline suite or shipped with any production APK.
+  if (providers.gradleProperty("novaos115ConnectedCompanionAcceptance").orNull == "true") {
+    check(novaosBuild102Preview.get() && !providers.gradleProperty("novaosTestEditionJourney").isPresent)
+    sourceSets.named("androidTest") {
+      kotlin.directories += "src/companionPositiveAndroidTest/java"
+    }
+  }
   val acceptanceDiagnostics = providers.gradleProperty("PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS").orNull == "true"
   val releaseStoreFile = providers.gradleProperty("PRIVATE_GALLERY_STORE_FILE").orNull
   val releaseStorePassword = providers.gradleProperty("PRIVATE_GALLERY_STORE_PASSWORD").orNull
