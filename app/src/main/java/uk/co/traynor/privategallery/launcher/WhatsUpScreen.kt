@@ -569,7 +569,17 @@ private fun WhatsUpCompactConversation(entry: WhatsUpConversationEntry, selected
                     if (entry.previewState in setOf(WhatsUpPreviewState.PROTECTED, WhatsUpPreviewState.COOLING,
                             WhatsUpPreviewState.CONCEALED))
                         Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = previewColor)
-                    Text(entry.preview ?: entry.previewState.label, Modifier.weight(1f, fill = false)
+                    // In the split layout the selected thread already renders the message.
+                    // Retain the row, count, trust marker and protected-state label without repeating readable text.
+                    val listPreview = if (selected && entry.preview != null) {
+                        when (entry.previewState) {
+                            WhatsUpPreviewState.CAUTION, WhatsUpPreviewState.HARMFUL,
+                            WhatsUpPreviewState.PROTECTED, WhatsUpPreviewState.COOLING,
+                            WhatsUpPreviewState.CONCEALED -> entry.previewState.label
+                            else -> "Conversation open"
+                        }
+                    } else entry.preview ?: entry.previewState.label
+                    Text(listPreview, Modifier.weight(1f, fill = false)
                         .testTag("whats-up-list-preview"), style = MaterialTheme.typography.bodySmall,
                         color = previewColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (trusted) Icon(Icons.Outlined.Shield, "Trusted contact", Modifier.size(16.dp)

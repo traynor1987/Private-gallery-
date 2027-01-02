@@ -539,7 +539,7 @@ internal fun SanctuaryScaffold(
     val scroll = key(sessionKey) { rememberScrollState() }
     BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag(tag)) {
         val wide = maxWidth >= 600.dp
-        val body: @Composable ColumnScope.() -> Unit = {
+        val header: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Column(Modifier.weight(1f)) {
@@ -547,6 +547,9 @@ internal fun SanctuaryScaffold(
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+        val body: @Composable ColumnScope.() -> Unit = {
+            header()
             content(wide)
         }
         val scrollBody = Modifier.verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)
@@ -555,9 +558,14 @@ internal fun SanctuaryScaffold(
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().then(scrollBody),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
         } else Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().fillMaxHeight()) {
-            Column(Modifier.weight(1f).fillMaxWidth().then(scrollBody),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+            // Emergency and authenticated end-review actions must not move with the scrolling content.
+            // Pin them immediately below the header, including short/large-font Fold viewports.
+            Box(Modifier.fillMaxWidth().padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 6.dp)) {
+                header()
+            }
             footer()
+            Column(Modifier.weight(1f).fillMaxWidth().then(scrollBody),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) { content(wide) }
         }
     }
 }
