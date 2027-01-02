@@ -1,0 +1,60 @@
+name: NovaOS 114 read-only release preparation
+on:
+  push:
+    branches: [review/novaos114-release-preparation-v1]
+    paths: ['.github/workflows/novaos114-release-preparation.yml']
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+concurrency:
+  group: novaos114-readonly-release-preparation
+  cancel-in-progress: false
+jobs:
+  prepare:
+    name: Authenticate immutable rehearsal inputs and existing passing shard evidence
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && github.run_attempt == '1' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact read-only review scope and host negative tests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 0734b9713d696297d4cee4584fcdf0a0d6c3f12e
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/novaos114-release-preparation.yml docs/novaos2/release-controls/build114-preparation-STAGING.md scripts/novaos_build114_release_preparation.py scripts/tests/test_build114_release_preparation.py | LC_ALL=C sort)"
+          PYTHONPATH=scripts python3 -B -m unittest discover -s scripts/tests -p test_build114_release_preparation.py
+      - name: Authenticate exact release and preparation inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/nova114-release-preparation"
+          mkdir -m 700 "$root"
+          repo="repos/$GITHUB_REPOSITORY"
+          for spec in 'preserve 53271773365 164973830943 18455650701 preserved.zip' 'fixture 53202435596 164752453178 18426409435 fixture.zip'; do
+            read -r stem run job aid filename <<< "$spec"
+            gh api "$repo/actions/runs/$run" > "$root/$stem-run.json"
+            gh api "$repo/actions/jobs/$job" > "$root/$stem-job.json"
+            gh api --allow-escape-sequences "$repo/actions/jobs/$job/logs" > "$root/$stem-job.log"
+            gh api "$repo/actions/artifacts/$aid" > "$root/$stem-artifact.json"
+            gh api --allow-escape-sequences "$repo/actions/artifacts/$aid/zip" > "$root/$filename"
+          done
+          gh api "$repo/pulls/161" > "$root/pr.json"
+          gh api "$repo/releases/latest" > "$root/release.json"
+          gh api "$repo/actions/runs/53202161987" > "$root/cert-run.json"
+          gh api "$repo/actions/runs/53202161987/artifacts?per_page=100" > "$root/cert-artifacts.json"
+          gh api "$repo/actions/runs/53202161987/attempts/1/jobs?per_page=100" > "$root/cert-attempt1.json"
+          python3 -B scripts/novaos_build114_release_preparation.py "$root"
+          # Resolve tree IDs for the final reviewed release-control pinset; no ref mutation.
+          for source in 21673410713545e068c05b38a77b00d8d894bd90 2dfef0d207780fb63dfb1ff6eef9936c4c7f40b2 0dae7bd5cfa3783bf695a06c2555e97a5f4b0fee; do
+            gh api "$repo/git/commits/$source" --jq '{sha,tree:.tree.sha,parents:[.parents[].sha]}'
+          done
+      - name: Remove local binaries and evidence
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/nova114-release-preparation"
