@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.home2
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,6 +34,9 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionReminderTransfer
+import uk.co.traynor.privategallery.core.companion.CompanionMessageTarget
+import uk.co.traynor.privategallery.core.guardian.*
+import uk.co.traynor.privategallery.launcher.whatsUpConversationEntries
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.privateCoreAppEntryIntent
 import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
@@ -69,6 +74,23 @@ class CompanionReminder107UiTest {
     @Test fun ownerEnteredMessageRequiresReviewApplyAndOneDurableTask() = verifyDraft(false, ownerText = true)
 
     @Test fun approvedIncomingTitleRequiresPrimaryApplyAndOneDurableTask() = verifyDraft(false, transferred = true)
+
+    @Test fun capturedBreadFromMainWhatsAppRequiresExplicitApplyAndOneDurableTask115() =
+        verifyDraft(false, transferred = true, capturedItem = "bread")
+
+    @Test fun capturedMilkFromFriendsWhatsAppRequiresExplicitApplyAndOneDurableTask115() =
+        verifyDraft(false, transferred = true, capturedItem = "milk")
+
+    @Test fun capturedReminderMustRejectDifferentThreadEvenWhenBodyMatches115() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(base.cacheDir, "synthetic-exact-reminder-" + UUID.randomUUID()).also { check(it.mkdir()) }
+        val context = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = root
+        }
+        try { capturedSuggestion(context, "bread", rejectWrongThread = true) }
+        finally { check(root.deleteRecursively()) }
+    }
 
     @Test fun dueReminderSnoozeAndCompleteThroughActualTasksUi() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
@@ -128,7 +150,95 @@ class CompanionReminder107UiTest {
         } finally { fixture.close() }
     }
 
-    private fun verifyDraft(quickPhrase: Boolean, ownerText: Boolean = false, transferred: Boolean = false) {
+    /**
+     * Exercises the real encrypted archive and exact local review path, not a fabricated
+     * message in a policy callback. Source IDs must survive archive re-open and a newer
+     * unrelated message must not replace the requested source. This is intentionally the
+     * owner-reviewed, offline path: it does not manufacture a connected listener or saved
+     * cloud authority and is not evidence of an incoming proactive or paid-provider flow.
+     */
+    private fun capturedSuggestion(context: Context, item: String,
+                                   rejectWrongThread: Boolean = false): CompanionMessageReminderPolicy.Suggestion {
+        val now = guardianInboxClock(context)
+        val days = GuardianCapture.retention(context)
+        val archive = GuardianCaptureStore(context)
+        val sources = listOf("MAIN_WHATSAPP", "DUAL_MESSENGER", "FACEBOOK_MESSENGER", "DEVICE_MESSAGES")
+        val sourceLabels = listOf("Main WhatsApp", "Friends WhatsApp", "Messenger", "SMS")
+        val bodyBySource = sources.zip(listOf(
+            "Can you buy bread?", "Can you buy milk?", "Could you collect my parcel?", "Please bring the keys."
+        )).toMap()
+        val ids = linkedMapOf<String, String>()
+        for ((index, source) in sources.withIndex()) {
+            val app = when (source) {
+                "FACEBOOK_MESSENGER" -> GUARDIAN_MESSENGER
+                "DEVICE_MESSAGES" -> "example.approved.sms"
+                else -> GUARDIAN_WHATSAPP
+            }
+            val event = GuardianCaptureEvent(
+                if (source == "DUAL_MESSENGER") 11L else 10L, "shortcut:same-conversation", now.wall,
+                listOf(GuardianCaptureEntry(now.wall - 1000L + index, "fixture-sender",
+                    bodyBySource.getValue(source), displayName = "Synthetic Leo")),
+                app = app, captureAccount = source)
+            val inserted = archive.append(event, days, now.wall, assess = false, clock = now)
+            assertTrue(inserted.allDurable)
+            ids[source] = inserted.addedIds.single()
+            // Exercise an explicit owner review, not an artificial saved cloud result.
+            assertEquals(bodyBySource.getValue(source),
+                archive.prepareInboxReview(ids.getValue(source), days, now)?.second)
+            assertTrue(archive.reviewInboxMessage(ids.getValue(source), GuardianInboxAction.READY, days, now))
+        }
+        assertEquals(4, ids.values.toSet().size)
+        val reopened = GuardianCaptureStore(context)
+        val newer = reopened.append(GuardianCaptureEvent(11L, "shortcut:unrelated", now.wall,
+            listOf(GuardianCaptureEntry(now.wall, "other-fixture-sender", "An unrelated newer note.",
+                displayName = "Synthetic Bob")), captureAccount = "DUAL_MESSENGER"),
+            days, now.wall, assess = false, clock = now)
+        assertTrue(newer.allDurable)
+        val threads = whatsUpConversationEntries(reopened.whatsUpRows(days, now), false)
+        val sourceToThread = sources.zip(sourceLabels).associate { (source, label) ->
+            val target = checkNotNull(CompanionMessageTarget.parse("What did Synthetic Leo ask me to buy on $label?"))
+            val exact = companionContextTargetThreads(threads, target).single()
+            val id = ids.getValue(source)
+            assertEquals(source, exact.captureAccount)
+            assertEquals(setOf(id), exact.sourceIds.toSet())
+            assertNull(exact.preview)
+            val body = reopened.whatsUpThreadBodies(setOf(id), days, now, setOf(id)) { true }
+            assertEquals(mapOf(id to bodyBySource.getValue(source)), body)
+            assertTrue(reopened.whatsUpThreadBodies(setOf(id), days, now, setOf(id)) { false }.isEmpty())
+            // No provider/connected capture authority: body was locally reviewed, not
+            // a permission to silently build an outgoing Companion cloud context.
+            assertNull(reopened.companionLatestConversationContext(days, now, { false }, target, true))
+            source to exact
+        }
+        val source = if (item == "bread") sources.first() else sources[1]
+        val sourceId = ids.getValue(source)
+        val thread = sourceToThread.getValue(source)
+        val exactBody = bodyBySource.getValue(source)
+        val wrongBody = bodyBySource.getValue(if (item == "bread") sources[1] else sources.first())
+        assertNull(reopened.companionReminderSuggestion(sourceId, wrongBody, thread.stableId, days, now) { true })
+        assertNull(reopened.companionReminderSuggestion(sourceId, exactBody, thread.stableId, days, now) { false })
+        val suggestion = checkNotNull(reopened.companionReminderSuggestion(sourceId, exactBody, thread.stableId, days, now) { true })
+        assertEquals("buy $item", suggestion.excerpt())
+        val other = sourceToThread.getValue(if (item == "bread") sources[1] else sources.first())
+        if (rejectWrongThread) {
+            // The selected visible thread is an independent provenance boundary, not
+            // merely a concealment lookup key. A different thread must not authorize
+            // a reminder even when the capture ID and raw body are otherwise genuine.
+            assertNull("A receipt outside the selected thread cannot create a suggestion",
+                reopened.companionReminderSuggestion(sourceId, exactBody, other.stableId, days, now) { true })
+        }
+        assertTrue(other.stableId in reopened.setWhatsUpConversationConcealed(other.stableId, other.sourceIds, true))
+        assertNull(reopened.companionReminderSuggestion(ids.getValue(other.captureAccount!!), wrongBody,
+            other.stableId, days, now) { true })
+        assertTrue(context.noBackupFilesDir.walkTopDown().filter { it.isFile && it.extension == "enc" }.none { file ->
+            val ciphertext = file.readBytes().decodeToString()
+            bodyBySource.values.any { it in ciphertext }
+        })
+        return suggestion
+    }
+
+    private fun verifyDraft(quickPhrase: Boolean, ownerText: Boolean = false, transferred: Boolean = false,
+                            capturedItem: String? = null) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "companion-reminder-${UUID.randomUUID()}")
         val fixture = ReminderCertificationFixture(context, root)
@@ -142,7 +252,8 @@ class CompanionReminder107UiTest {
                     val date = LocalDate.now().plusDays(1)
                     val time = LocalTime.NOON
                     val ticket = if (transferred) {
-                        val suggestion = CompanionMessageReminderPolicy.suggest(
+                        val suggestion = if (capturedItem != null) capturedSuggestion(isolated, capturedItem)
+                        else CompanionMessageReminderPolicy.suggest(
                             CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
                         ) { "Can you buy bread?" }.orElseThrow()
                         checkNotNull(CompanionReminderTransfer.issue(suggestion, true, true, SystemClock.elapsedRealtime()))
@@ -155,7 +266,7 @@ class CompanionReminder107UiTest {
                         compose.waitUntil(10_000) {
                             compose.onAllNodesWithTag("companion-transferred-title").fetchSemanticsNodes().isNotEmpty()
                         }
-                        compose.onNodeWithTag("companion-transferred-title").assertTextContains("buy bread", substring = false)
+                        compose.onNodeWithTag("companion-transferred-title").assertTextContains("buy ${capturedItem ?: "bread"}", substring = false)
                         compose.onNodeWithText("Save reminder").assertDoesNotExist()
                         assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
                         compose.onNodeWithTag("companion-transferred-apply").assertIsEnabled()
@@ -169,7 +280,7 @@ class CompanionReminder107UiTest {
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
                     // Replace each value atomically; assert the editable value before proceeding.
                     val titleField = compose.onNodeWithText("Title")
-                    val expectedTitle = if (quickPhrase || ownerText || transferred) "buy bread" else "Synthetic reminder test"
+                    val expectedTitle = if (quickPhrase || ownerText || transferred) "buy ${capturedItem ?: "bread"}" else "Synthetic reminder test"
                     val dueField = compose.onNodeWithText("Due date (YYYY-MM-DD)")
                     val timeField = compose.onNodeWithText("Reminder time (HH:MM)")
                     if (transferred) {
