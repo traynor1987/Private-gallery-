@@ -1,0 +1,94 @@
+name: NovaOS 115 isolated emulator startup-only diagnostic
+on:
+  push:
+    branches: [diagnostic/novaos115-isolated-boot-v2]
+permissions:
+  contents: read
+jobs:
+  boot:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos115-isolated-boot-v2' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.event.created && !github.event.forced && !github.event.deleted && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Prepare disposable emulator only, no app or keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = b20b9ba2c85a1a65d629812a93694d9ac2ab8841
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/novaos115-isolated-emulator-boot-diagnostic.yml
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/22.0/bin/avdmanager" create avd --force --name novaos115-connected-positive --package 'system-images;android-37.0;google_apis;x86_64' --device pixel_2
+      - name: Reproduce boot in loopback-only namespace, no application install
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ns="nova115-boot-$GITHUB_RUN_ID"
+          sudo -n ip netns add "$ns"
+          cleanup() {
+            set +e
+            mapfile -t pids < <(sudo -n ip netns pids "$ns")
+            if (( ${#pids[@]} )); then sudo -n kill -KILL "${pids[@]}" 2>/dev/null; fi
+            sudo -n ip netns delete "$ns"
+          }
+          trap cleanup EXIT
+          sudo -n ip -n "$ns" link set lo up
+          script="$RUNNER_TEMP/boot-only.sh"
+          cat >"$script" <<'SH'
+          set -euo pipefail
+          [[ "$(id -u)" != 0 && "$(ip -j link show | python3 -c 'import json,sys;l=json.load(sys.stdin);assert len(l)==1 and "UP" in l[0]["flags"];print(l[0]["ifname"])')" == lo ]]
+          [[ -z "$(ip -4 route show default)" && -z "$(ip -6 route show default)" ]]
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" -P 5037 nodaemon server >"$RUNNER_TEMP/boot-only-adb.log" 2>&1 &
+          ap=$!
+          trap 'kill "$ap" 2>/dev/null || true' EXIT
+          for n in {1..20}; do if ss -H -lntp 'sport = :5037' | grep -Fq "pid=$ap,"; then break; fi; sleep 1; done
+          ss -H -lntp 'sport = :5037' | grep -Fq "pid=$ap,"
+          for variant in original minimal; do
+            log="$RUNNER_TEMP/boot-$variant.log"
+            if [[ "$variant" == original ]]; then
+              args=(-avd novaos115-connected-positive -port 5554 -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -no-metrics -dns-server 127.0.0.1 -cores 4 -memory 4096 -partition-size 8192)
+            else
+              args=(-avd novaos115-connected-positive -port 5554 -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -cores 4 -memory 4096)
+            fi
+            "$ANDROID_HOME/emulator/emulator" "${args[@]}" >"$log" 2>&1 &
+            ep=$!
+            for i in {1..30}; do
+              if [[ "$(timeout 3 "$adb" -s emulator-5554 get-state 2>/dev/null || true)" == device ]]; then
+                echo "Transport started with variant=$variant"
+                kill "$ep" 2>/dev/null || true
+                exit 0
+              fi
+              if ! kill -0 "$ep" 2>/dev/null; then
+                rc=0; wait "$ep" || rc=$?
+                echo "Emulator exit before transport: variant=$variant status=$rc"
+                # Pre-install emulator log only; bounded and scrub runner paths, URLs, addresses.
+                python3 - "$log" <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          s=re.sub(r'https?://[^\s]+','[URL]',s)
+          s=re.sub(r'(?:/home/runner|/usr/local/lib/android/sdk|/opt/hostedtoolcache)[^\s\x22\x27]*','[RUNNER_PATH]',s)
+          s=re.sub(r'\b(?:\d{1,3}\.){3}\d{1,3}\b','[IP]',s)
+          print(s[-6000:])
+          PY
+                break
+              fi
+              sleep 2
+            done
+            if kill -0 "$ep" 2>/dev/null; then
+              echo "Transport not connected within bounded probe: variant=$variant"
+              kill "$ep" 2>/dev/null || true
+              wait "$ep" || true
+              exit 1
+            fi
+          done
+          exit 1
+          SH
+          sudo -n ip netns exec "$ns" sudo -n -u "$(id -un)" env -i HOME="$HOME" USER="$(id -un)" PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:/usr/local/bin:/usr/bin:/bin" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" bash "$script"
