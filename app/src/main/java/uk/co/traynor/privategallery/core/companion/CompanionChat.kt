@@ -346,7 +346,7 @@ internal class CompanionChat(
             } == true) return false
         val deadline = SystemClock.elapsedRealtime() + 120_000L
         previousLocalIntent = when {
-            messageTarget?.unreadOnly() == true -> CompanionLocalIntent.LATEST_UNREAD_MESSAGE
+            messageTarget?.globalUnread() == true -> CompanionLocalIntent.LATEST_UNREAD_MESSAGE
             messageTarget == null -> CompanionLocalIntent.LATEST_MESSAGE
             else -> null
         }

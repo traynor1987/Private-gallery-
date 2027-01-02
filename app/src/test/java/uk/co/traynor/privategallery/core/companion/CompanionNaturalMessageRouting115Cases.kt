@@ -34,10 +34,12 @@ internal object CompanionNaturalMessageRouting115Cases {
             expect("not global: $question", CompanionLocalQuery.intent(question, null), null)
             expect("valid explicit source: $question", selected?.isValid, true)
             expect("unread only: $question", selected?.unreadOnly(), true)
+            expect("no global refresh after source question: $question", selected?.globalUnread(), false)
             expect("matching source: $question", selected?.matchesSource(source), true)
             for (other in listOf("MAIN_WHATSAPP", "DUAL_MESSENGER", "FACEBOOK_MESSENGER", "DEVICE_MESSAGES").filter { it != source })
                 expect("no cross-source: $question / $other", selected?.matchesSource(other), false)
         }
+        expect("global unread selector", CompanionMessageTarget.latestUnread().globalUnread(), true)
         expect("ambiguous WhatsApp unread", CompanionMessageTarget.parse("Any new messages on WhatsApp?")?.isValid, false)
         expect("unknown source unread", CompanionMessageTarget.parse("Check my messages on unknown app")?.isValid, false)
         expect("offline explicit source must not cross to global", CompanionMessageTarget.parse("Any new messages on Friends WhatsApp offline")?.isValid, false)

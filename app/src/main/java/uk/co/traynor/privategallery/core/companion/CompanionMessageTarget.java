@@ -22,6 +22,14 @@ public final class CompanionMessageTarget {
     private static final Pattern SOURCE_THREAD_ON = Pattern.compile("^"+ACTION+" "+PREFIX+"(?:"+LATEST+" )?(?:full )?"+THREAD+" on "+SOURCE+"$", FLAGS);
     private static final Pattern SOURCE_MESSAGE_ON = Pattern.compile("^(?:what (?:does|did) "+PREFIX+LATEST+" "+MESSAGE+" on "+SOURCE+" (say|mean)|"+ACTION+" "+PREFIX+LATEST+" "+MESSAGE+" on "+SOURCE+")$", FLAGS);
     private static final Pattern SOURCE_MESSAGE = Pattern.compile("^(?:what (?:does|did) "+PREFIX+LATEST+" "+SOURCE+" "+MESSAGE+" (say|mean)|"+ACTION+" "+PREFIX+LATEST+" "+SOURCE+" "+MESSAGE+")$", FLAGS);
+    // Explicit source-qualified unread questions use the same bounded selector.
+    // A missing/unknown/ambiguous account is invalid, never a global or generic chat fallback.
+    private static final String UNREAD_VERB = "(?:check|show|read)";
+    private static final String UNREAD_QUESTION = "(?:any|do i have any|have i got any)";
+    private static final Pattern UNREAD_ON = Pattern.compile("^(?:"+UNREAD_VERB+" "+PREFIX+
+            "(?:new |unread )?messages|"+UNREAD_QUESTION+" (?:new |unread )?messages|what messages do i have) on (.+)$", FLAGS);
+    private static final Pattern UNREAD_SOURCE = Pattern.compile("^(?:"+UNREAD_VERB+" "+PREFIX+
+            "|"+UNREAD_QUESTION+" )(?:new |unread )?(.+?) (?:new |unread )?messages$", FLAGS);
     // Owner questions referring to a named conversation, not a global newest-message lookup.
     // Keep this vocabulary focused on message/history intents; no fuzzy title matching.
     private static final String ASK_ACTION = "(?:ask(?:ed)? me to (?:buy|get|pick up|bring|do|remember|collect)|say|said|message(?:d)? me|text(?:ed)? me)";
@@ -53,6 +61,7 @@ public final class CompanionMessageTarget {
     public boolean named() { return title != null; }
     public boolean includeConversation() { return includeConversation; }
     public boolean unreadOnly() { return unreadOnly; }
+    public boolean globalUnread() { return valid && unreadOnly && source == null && title == null; }
 
     /** Explicit owner question for newest unread in the existing four-source scope.
      * The store independently enforces current eligibility and unread status. */
@@ -75,9 +84,14 @@ public final class CompanionMessageTarget {
         // Do not let unusual formatting turn a likely explicit target into a cloud question.
         if (text.length() > 300 || unsafe(text)) {
             String plain = text.replaceAll("[\\p{C}]", " ");
-            return UNSUPPORTED_TARGET.matcher(plain).matches() || NATURAL.matcher(plain).matches() ? INVALID : null;
+            return UNSUPPORTED_TARGET.matcher(plain).matches() || NATURAL.matcher(plain).matches() ||
+                    UNREAD_ON.matcher(plain).matches() || UNREAD_SOURCE.matcher(plain).matches() ? INVALID : null;
         }
-        Matcher m = NAMED_THREAD.matcher(text);
+        Matcher m = UNREAD_ON.matcher(text);
+        if (m.matches()) return offline ? INVALID : unreadSource(m.group(1));
+        m = UNREAD_SOURCE.matcher(text);
+        if (m.matches()) return offline ? INVALID : unreadSource(m.group(1));
+        m = NAMED_THREAD.matcher(text);
         if (m.matches()) return offline ? INVALID : named(m.group(1), true);
         m = NAMED_MESSAGE.matcher(text);
         if (m.matches()) return offline ? INVALID : named(m.group(1) != null ? m.group(1) : m.group(3),
@@ -116,6 +130,10 @@ public final class CompanionMessageTarget {
         return new CompanionMessageTarget(true, account, name.toLowerCase(Locale.ROOT), conversation);
     }
 
+    private static CompanionMessageTarget unreadSource(String rawSource) {
+        String account = account(rawSource);
+        return account == null ? INVALID : new CompanionMessageTarget(true, account, null, false, true);
+    }
     private static CompanionMessageTarget source(String rawSource, boolean conversation) {
         String account = account(rawSource);
         return account == null ? INVALID : new CompanionMessageTarget(true, account, null, conversation);
