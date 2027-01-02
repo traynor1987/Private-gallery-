@@ -83,8 +83,21 @@ class SanctuaryPremium115UiTest {
             compose.onNodeWithTag("sanctuary-protected-time-ring").assertIsDisplayed()
             compose.onNodeWithTag("sanctuary-countdown").assertTextEquals("00:03:00")
             compose.onNodeWithTag("sanctuary-protection-status").assertTextEquals("Android protection is inactive")
-            compose.onNodeWithTag("sanctuary-emergency-access").assertIsDisplayed()
-            compose.onNodeWithTag("sanctuary-end-session-review").assertIsDisplayed()
+            try {
+                compose.onNodeWithTag("sanctuary-emergency-access").assertIsDisplayed()
+                compose.onNodeWithTag("sanctuary-end-session-review").assertIsDisplayed()
+            } catch (failure: AssertionError) {
+                // Sanitised in-memory emulator fixture only. Keep the original
+                // failing assertion, but retain actual rendered geometry for diagnosis.
+                runCatching { capture("sanctuary-$display-active-diagnostic") }
+                val emergencyBounds = runCatching {
+                    compose.onNodeWithTag("sanctuary-emergency-access").fetchSemanticsNode().boundsInRoot
+                }.getOrNull()
+                val reviewBounds = runCatching {
+                    compose.onNodeWithTag("sanctuary-end-session-review").fetchSemanticsNode().boundsInRoot
+                }.getOrNull()
+                throw AssertionError("Critical controls not displayed: $emergencyBounds; end review: $reviewBounds", failure)
+            }
             compose.onNodeWithTag("sanctuary-launch-internal-notes").assertDoesNotExist()
             compose.onNodeWithTag("sanctuary-launch-android-com.whatsapp").assertDoesNotExist()
             compose.onNodeWithTag("sanctuary-launch-internal-calculator").assertExists()

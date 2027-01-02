@@ -270,6 +270,7 @@ internal fun NovaCompanion(
     val signalScope = rememberCoroutineScope()
     val signalPrefs = remember(context) { context.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE) }
     var optedIn by remember(context) { mutableStateOf(CompanionIncomingSignal.optedIn(context)) }
+    var pendingReceipts by remember(context) { mutableStateOf(CompanionIncomingSignal.pendingReceiptsOptedIn(context)) }
     var lease by remember { mutableStateOf<CompanionIncomingSignalPolicy.Lease?>(null) }
     var signal by remember { mutableStateOf(CompanionIncomingAnalysis.NONE) }
     var actionMarker by remember { mutableStateOf<CompanionIncomingSignalPolicy.Candidate?>(null) }
@@ -325,8 +326,10 @@ internal fun NovaCompanion(
     val incoming = signal.takeIf {
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
-    val signalShown = incoming.visible() && (incoming != CompanionIncomingAnalysis.LOWER || (normalPreviews && !reminderAvailable))
-    val cardVisible = incoming.popupVisible(normalPreviews, reminderAvailable)
+    val genericLower = incoming == CompanionIncomingAnalysis.LOWER && pendingReceipts &&
+        CompanionIncomingSignal.pendingReceiptsOptedIn(context)
+    val signalShown = incoming.visible() && (incoming != CompanionIncomingAnalysis.LOWER || ((normalPreviews || genericLower) && !reminderAvailable))
+    val cardVisible = incoming.popupVisible(normalPreviews || genericLower, reminderAvailable)
     val previewsAllowed = normalPreviews && CompanionIncomingSignal.normalPreviews(context)
     val safePreview = popupDetails.previewText(incoming, previewsAllowed)
     val showReminder = incoming.practicalReady(reminderAvailable)
@@ -521,15 +524,30 @@ internal fun NovaCompanion(
                                     Switch(checked = optedIn, enabled = attached && liveSignalSurface(),
                                         onCheckedChange = { enabled ->
                                             if (attached && liveSignalSurface() &&
-                                                runCatching { signalPrefs.edit().putBoolean(CompanionIncomingSignal.PREF,enabled).commit() }.getOrDefault(false)) {
+                                                CompanionIncomingSignal.setAttentionOptIn(context,enabled)) {
                                                 optedIn = enabled
                                                 if (!enabled) {
+                                                    pendingReceipts = false
                                                     CompanionIncomingSignal.revoke()
                                                     signal = CompanionIncomingAnalysis.NONE
                                                     reminderAvailable = false
                                                 }
                                             }
                                         }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Keep unread Companion alerts", style = MaterialTheme.typography.labelMedium)
+                                        Text("Retain recent eligible unread alerts until privately reviewed or dismissed. Receipt IDs are encrypted on this device; no message content is copied.", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = pendingReceipts, enabled = optedIn && attached && liveSignalSurface(),
+                                        onCheckedChange = { enabled ->
+                                            if (attached && liveSignalSurface() && CompanionIncomingSignal.setPendingReceiptsOptIn(context,enabled)) {
+                                                pendingReceipts = enabled
+                                                popupDetails = CompanionPopupDetails.EMPTY
+                                                unreadAlerts = 0
+                                            }
+                                        }, modifier = Modifier.testTag("companion-pending-receipts-opt-in"))
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {

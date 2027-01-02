@@ -7,7 +7,7 @@ import java.util.Deque;
 import java.util.List;
 
 /** Bounded volatile candidates for the exact admitted surface/foreground-service lease at capture receipt.
- * No text, durable queue, replay or displayed count. Source IDs stay in the verifier.
+ * No text, persistent state or displayed count. Source IDs stay in the verifier.
  * Only one checked candidate can be presented; never replace an actionable card mid-lease.
  */
 public final class CompanionIncomingSignalPolicy {
@@ -33,15 +33,16 @@ public final class CompanionIncomingSignalPolicy {
     }
     private Lease active;
     private final Deque<Candidate> pending = new ArrayDeque<>();
+    private final java.util.LinkedHashSet<String> restorationSuppressed = new java.util.LinkedHashSet<>();
     public synchronized Lease open(boolean allowed) {
         active = allowed ? new Lease() : null;
-        pending.clear();
+        pending.clear(); restorationSuppressed.clear();
         return active;
     }
     public synchronized void close(Lease lease) {
-        if (lease == active) { active = null; pending.clear(); }
+        if (lease == active) { active = null; pending.clear(); restorationSuppressed.clear(); }
     }
-    public synchronized void revoke() { active = null; pending.clear(); }
+    public synchronized void revoke() { active = null; pending.clear(); restorationSuppressed.clear(); }
     public synchronized boolean current(Lease lease) { return lease != null && active == lease; }
     public synchronized Capture capture(long now, boolean allowed) {
         return capture(active, now, allowed);
@@ -58,6 +59,7 @@ public final class CompanionIncomingSignalPolicy {
         if (!current(lease)) return false;
         if (!allowed) { close(lease); return false; }
         expire(now);
+        for (Candidate candidate : pending) if (candidate.assessedForDisplay) suppressRestoration(candidate.sourceId());
         pending.removeIf(candidate -> candidate.assessedForDisplay);
         return true;
     }
@@ -99,6 +101,17 @@ public final class CompanionIncomingSignalPolicy {
         }
         if (added) capture.offered = true;
         return added;
+    }
+
+    /** A current owner-authorized projection may supply exact unread receipt IDs.
+     * Existing candidates retain their deadlines and evaluated action identity. */
+    public synchronized boolean restorePending(Lease lease, Collection<String> exactIds, long now, boolean allowed) {
+        if (!allowed || !current(lease)) return false;
+        if (exactIds == null) return false;
+        List<String> remaining = new ArrayList<>();
+        for (String id : exactIds) if (!restorationSuppressed.contains(id)) remaining.add(id);
+        // Already admitted by the durable receipt transaction, not awaiting a scheduler.
+        return offerAll(capture(lease, now, true), remaining, now, true, true, true, false);
     }
 
     /** Does not add or refresh a marker. An early exact worker outage is retained only
@@ -186,7 +199,13 @@ public final class CompanionIncomingSignalPolicy {
     public synchronized boolean consume(Lease lease,Candidate expected,long now,boolean allowed,boolean eligible) {
         if (!verify(lease,expected,now,allowed,eligible)) return false;
         pending.removeFirst();
+        suppressRestoration(expected.sourceId());
         return true;
+    }
+    private void suppressRestoration(String id) {
+        restorationSuppressed.add(id);
+        if (restorationSuppressed.size() > CompanionPendingReceiptPolicy.MAX_PENDING)
+            restorationSuppressed.remove(restorationSuppressed.iterator().next());
     }
     /** A verified lower-concern non-reminder is not an attention event. Do not let it block
      * another incoming marker, but do not manufacture presentation authority for its successor. */

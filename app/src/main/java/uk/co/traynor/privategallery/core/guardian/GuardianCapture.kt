@@ -332,6 +332,9 @@ internal object GuardianCapture {
         val signalCapture = guardianLiveNotificationSignal(liveNotification) {
             uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.capture(app)
         }
+        val signalReceiptEpoch = guardianLiveNotificationSignal(liveNotification) {
+            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.receiptEpoch(app)
+        }
         val isWhatsApp = event.app == GUARDIAN_WHATSAPP
         val mainMessage = isWhatsApp && !event.requiresContactConsent
         fun captureStage(stage: GuardianCaptureStage) {
@@ -437,6 +440,11 @@ internal object GuardianCapture {
                                 }
                             }
                         } finally {
+                            runCatching {
+                                uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.persistReceipt(
+                                    app, signalReceiptEpoch, captured.addedIds, store, days, guardianInboxClock(app),
+                                    ::currentSignal)
+                            }
                             runCatching {
                                 uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.finishOffer(
                                     app, signalCapture, ::currentSignal)

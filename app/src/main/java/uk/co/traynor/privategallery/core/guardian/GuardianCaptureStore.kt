@@ -259,12 +259,13 @@ internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
 )
 
 /** Private, bounded archive. The capture phase exposes aggregate counts only. */
-internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false, private val messengerTrust: Boolean = false, private val analysisLedger: Boolean = false, private val historyJournal: Boolean = false) {
+internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false, private val messengerTrust: Boolean = false, private val analysisLedger: Boolean = false, private val historyJournal: Boolean = false, private val companionReceipts: Boolean = false) {
     constructor(context: Context) : this(context.applicationContext, false)
 
-    private val destination = File(context.noBackupFilesDir, when { historyJournal -> "nova-owner-history-journal-v1.enc"; analysisLedger -> "nova-message-analysis-ledger-v1.enc"; messengerTrust -> "whats-up-messenger-trusted-v1.enc"; whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
-    private val alias = when { historyJournal -> "nova-owner-history-journal-v1"; analysisLedger -> "nova-message-analysis-ledger-v1"; messengerTrust -> "nova-whats-up-messenger-trusted-v1"; whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
+    private val destination = File(context.noBackupFilesDir, when { companionReceipts -> "nova-companion-pending-receipts-v1.enc"; historyJournal -> "nova-owner-history-journal-v1.enc"; analysisLedger -> "nova-message-analysis-ledger-v1.enc"; messengerTrust -> "whats-up-messenger-trusted-v1.enc"; whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
+    private val alias = when { companionReceipts -> "nova-companion-pending-receipts-v1"; historyJournal -> "nova-owner-history-journal-v1"; analysisLedger -> "nova-message-analysis-ledger-v1"; messengerTrust -> "nova-whats-up-messenger-trusted-v1"; whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
     private val aad = when {
+        companionReceipts -> "NovaOS Companion pending receipts v1".toByteArray(Charsets.UTF_8)
         historyJournal -> "NovaOS owner history review journal v1".toByteArray(Charsets.UTF_8)
         analysisLedger -> "NovaOS automatic message analysis ledger v1".toByteArray(Charsets.UTF_8)
         messengerTrust -> "NovaOS Whats Up Messenger trusted contacts v1".toByteArray(Charsets.UTF_8)
@@ -2471,6 +2472,55 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
     }
 
+
+    // Separate AES-GCM/noBackupFilesDir archive. Never stores text, sender,
+    // analysis, action tokens or outgoing payload. No portable export.
+    private fun companionReceiptArchive() = GuardianCaptureStore(context, training = false, companionReceipts = true)
+    private fun receiptIds(rows: List<JSONObject>): List<String> = rows.drop(1).map { it.getString("id") }
+    private fun receiptRows(epoch: String, ids: Collection<String>): List<JSONObject> =
+        listOf(JSONObject().put("epoch", epoch)) + ids.map { JSONObject().put("id", it) }
+
+    fun retainCompanionReceipts(epoch: String, newIds: Set<String>, days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): Boolean = synchronized(lock) {
+        if (!allowed() || newIds.isEmpty()) return@synchronized false
+        val ids = companionNotificationCandidates(days, now, allowed).map { it.first }
+            .filter { it.id in newIds && !it.reviewed && !it.whatsUpRead }.map { it.id }.toSet()
+        if (!allowed() || ids.isEmpty()) return@synchronized false
+        val archive = companionReceiptArchive()
+        val rows = archive.read()
+        val prior = rows.firstOrNull()?.optString("epoch")
+        val next = uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicy.add(
+            epoch, prior, receiptIds(rows), ids)
+        if (prior == epoch && next == receiptIds(rows)) return@synchronized true
+        archive.writeAdaptiveGuarded(receiptRows(epoch, next), allowed)
+    }
+
+    fun projectCompanionReceipts(epoch: String, days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): List<String> = synchronized(lock) {
+        if (!allowed()) return@synchronized emptyList()
+        val archive = companionReceiptArchive()
+        val rows = archive.read()
+        if (rows.firstOrNull()?.optString("epoch") != epoch || rows.size <= 1) return@synchronized emptyList()
+        val prior = receiptIds(rows)
+        val eligible = companionNotificationCandidates(days, now, allowed).map { it.first }
+            .filter { !it.reviewed && !it.whatsUpRead }.map { it.id }.toSet()
+        if (!allowed()) return@synchronized emptyList()
+        val next = uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicy.project(epoch,epoch,prior,eligible)
+        if (next != prior && !archive.writeAdaptiveGuarded(receiptRows(epoch,next),allowed)) return@synchronized emptyList()
+        next.takeIf { allowed() } ?: emptyList()
+    }
+
+    fun acknowledgeCompanionReceipt(epoch: String, exactId: String, allowed: () -> Boolean): Boolean = synchronized(lock) {
+        if (!allowed()) return@synchronized false
+        val archive = companionReceiptArchive()
+        val rows = archive.read()
+        if (rows.firstOrNull()?.optString("epoch") != epoch) return@synchronized allowed()
+        val prior = receiptIds(rows)
+        val next = uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicy.acknowledge(prior,exactId)
+        if (prior == next) return@synchronized allowed()
+        archive.writeAdaptiveGuarded(receiptRows(epoch,next), allowed)
+    }
+
     fun companionNotificationReviewRows(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): List<GuardianInboxRow> =
         synchronized(lock) { companionNotificationCandidates(days, now, allowed).map { it.first } }
 
@@ -3259,7 +3309,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         atomic.delete()
         check(!destination.exists())
         if (alias == KEY_ALIAS) archiveRevision.value += 1
-        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
+        if (!fixture && !contacts && !phoneShield && !callHistory && !peace && !companionReceipts) knowledgeRevision.value += 1
     }
 
     private fun identity(event: GuardianCaptureEvent, entry: GuardianCaptureEntry): String {
@@ -3359,7 +3409,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     private fun signalArchiveWrite() {
         if (alias == KEY_ALIAS) archiveRevision.value += 1
-        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
+        if (!fixture && !contacts && !phoneShield && !callHistory && !peace && !companionReceipts) knowledgeRevision.value += 1
     }
 
     /** This path alone has an owner approval that can expire while encrypting/writing. */

@@ -557,15 +557,29 @@ internal fun SanctuaryScaffold(
         if (footer == null) {
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().then(scrollBody),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
-        } else Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().fillMaxHeight()) {
-            // Emergency and authenticated end-review actions must not move with the scrolling content.
-            // Pin them immediately below the header, including short/large-font Fold viewports.
-            Box(Modifier.fillMaxWidth().padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 6.dp)) {
-                header()
+        } else {
+            // Give the critical controls their own measured top bar. Neither the
+            // previously scrolled mode picker nor the active scroll body's size can
+            // affect their placement. This also avoids a nested weighted column.
+            Scaffold(
+                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxSize(),
+                containerColor = Color.Transparent,
+                // The outer safeDrawingPadding already owns window insets.
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 6.dp)) {
+                            header()
+                        }
+                        footer()
+                    }
+                },
+            ) { topBarPadding ->
+                Column(
+                    Modifier.fillMaxSize().padding(topBarPadding).then(scrollBody),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) { content(wide) }
             }
-            footer()
-            Column(Modifier.weight(1f).fillMaxWidth().then(scrollBody),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) { content(wide) }
         }
     }
 }
@@ -762,29 +776,46 @@ private fun SanctuaryPremiumHero(
 @Composable
 private fun SanctuarySessionActions(onPhone: (() -> Unit)?, onReviewEnd: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surface, tonalElevation = 3.dp) {
-        Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colors.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                onPhone?.let {
-                    OutlinedButton(onClick = it, modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-                        .testTag("sanctuary-emergency-access"),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
-                        Icon(Icons.Default.Phone, null, Modifier.size(16.dp))
-                        Text("Emergency access", Modifier.padding(start = 5.dp), textAlign = TextAlign.Center)
-                    }
+    val emergency: @Composable () -> Unit = {
+        onPhone?.let { openPhone ->
+            OutlinedButton(onClick = openPhone,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    .testTag("sanctuary-emergency-access"),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
+                Icon(Icons.Default.Phone, null, Modifier.size(16.dp))
+                Text("Emergency access", Modifier.padding(start = 5.dp), textAlign = TextAlign.Center)
+            }
+        }
+    }
+    val reviewEnd: @Composable () -> Unit = {
+        onReviewEnd?.let { review ->
+            OutlinedButton(onClick = review,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    .testTag("sanctuary-end-session-review"),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                border = BorderStroke(1.dp, colors.error.copy(alpha = .55f))) {
+                Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
+                Text("End session", Modifier.padding(start = 5.dp), textAlign = TextAlign.Center)
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = colors.outlineVariant)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            val comfortablePair = maxWidth >= 340.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+            if (onPhone != null && onReviewEnd != null && comfortablePair) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { emergency() }
+                    Box(Modifier.weight(1f)) { reviewEnd() }
                 }
-                onReviewEnd?.let {
-                    OutlinedButton(onClick = it, modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-                        .testTag("sanctuary-end-session-review"),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-                        border = BorderStroke(1.dp, colors.error.copy(alpha = .55f))) {
-                        Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
-                        Text("End session", Modifier.padding(start = 5.dp), textAlign = TextAlign.Center)
-                    }
+            } else {
+                // A narrow cover viewport or enlarged font must never clip a
+                // critical action. Stack full-width touch targets instead.
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    emergency()
+                    reviewEnd()
                 }
             }
         }

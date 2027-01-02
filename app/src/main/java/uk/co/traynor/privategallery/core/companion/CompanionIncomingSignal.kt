@@ -21,6 +21,12 @@ import uk.co.traynor.privategallery.novaos2.working.WorkingState
 internal object CompanionIncomingSignal {
     const val PREF = "incoming-signal"
     const val PREVIEW_PREF = "incoming-normal-preview"
+    private const val RECEIPT_OPT_IN = "incoming-pending-receipts-opt-in"
+    private data class ReceiptProjection(val lease: CompanionIncomingSignalPolicy.Lease, val epoch: String, val ids: List<String>, val archiveRevision: Long, val visibilityRevision: Long)
+    @Volatile private var projection: ReceiptProjection? = null
+    @Volatile private var receiptAuthority: Pair<CompanionIncomingSignalPolicy.Lease,String>? = null
+    private val receiptRevision = java.util.concurrent.atomic.AtomicLong()
+    private val receiptWrites = java.util.concurrent.atomic.AtomicInteger()
 
     fun normalPreviews(context: Context): Boolean = runCatching {
         context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE).getBoolean(PREVIEW_PREF, false)
@@ -35,6 +41,56 @@ internal object CompanionIncomingSignal {
     fun optedIn(context: Context): Boolean = runCatching {
         context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE).getBoolean(PREF,false)
     }.getOrDefault(false)
+
+    /** Separate explicit consent: retain only pending receipt IDs, encrypted,
+     * for current authorised unread notifications. Existing opt-in is not migrated. */
+    fun pendingReceiptsOptedIn(context: Context): Boolean = runCatching {
+        optedIn(context) && context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE)
+            .getString(RECEIPT_OPT_IN, null) != null
+    }.getOrDefault(false)
+
+    fun setPendingReceiptsOptIn(context: Context, enabled: Boolean): Boolean {
+        if (enabled && !allowed(context)) return false
+        val saved = runCatching {
+            val editor = context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE).edit()
+            if (enabled) editor.putString(RECEIPT_OPT_IN, java.util.UUID.randomUUID().toString())
+            else editor.remove(RECEIPT_OPT_IN)
+            editor.commit()
+        }.getOrDefault(false)
+        if (saved) revoke()
+        return saved
+    }
+
+    fun setAttentionOptIn(context: Context, enabled: Boolean): Boolean {
+        val saved = runCatching {
+            val editor = context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE).edit().putBoolean(PREF,enabled)
+            if (!enabled) editor.remove(RECEIPT_OPT_IN)
+            editor.commit()
+        }.getOrDefault(false)
+        if (saved) revoke()
+        return saved
+    }
+
+    /** Snapshot before the listener worker is queued; reconciliation never supplies it.
+     * Source authority changes retire previous epochs even across process restart. */
+    fun receiptEpoch(context: Context): String? = runCatching {
+        val nonce = context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE)
+            .getString(RECEIPT_OPT_IN, null) ?: return@runCatching null
+        if (java.util.UUID.fromString(nonce).toString() != nonce || !allowed(context)) return@runCatching null
+        val scope = GuardianCapture.messageContextPolicy(context)?.authority ?: return@runCatching null
+        "$nonce:$scope"
+    }.getOrNull()
+
+    fun persistReceipt(context: Context, epoch: String?, newIds: Set<String>, store: GuardianCaptureStore,
+        days: Int, clock: GuardianInboxClock, stillCurrent: () -> Boolean) {
+        if (epoch == null || newIds.isEmpty()) return
+        fun admitted() = stillCurrent() && receiptEpoch(context) == epoch
+        if (admitted()) {
+            receiptWrites.incrementAndGet(); receiptRevision.incrementAndGet(); projection = null
+            try { store.retainCompanionReceipts(epoch,newIds,days,clock,::admitted) }
+            finally { projection = null; receiptRevision.incrementAndGet(); receiptWrites.decrementAndGet() }
+        }
+    }
 
     fun allowed(context: Context): Boolean = runCatching {
         val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -67,6 +123,8 @@ internal object CompanionIncomingSignal {
             screenObserverInstalled = true
         }
         val lease = slot.open(visible() && allowed(context))
+        projection = null
+        receiptAuthority = null
         admission = lease?.let { Admission(it, visible) }
         return lease
     }
@@ -76,9 +134,11 @@ internal object CompanionIncomingSignal {
         if (lease != null) {
             slot.close(lease)
             if (admission?.lease === lease) admission = null
+            if (projection?.lease === lease) projection = null
+            if (receiptAuthority?.first === lease) receiptAuthority = null
         }
     }
-    @Synchronized fun revoke() { admission = null; slot.revoke(); handoff.revoke(); sanctuaryHandoff.revoke() }
+    @Synchronized fun revoke() { admission = null; projection = null; receiptAuthority = null; receiptRevision.incrementAndGet(); slot.revoke(); handoff.revoke(); sanctuaryHandoff.revoke() }
 
     // Home requires its visible focused surface. The already running outside service
     // may instead arm while rebuilding its own secure view, but only with the same
@@ -147,11 +207,64 @@ internal object CompanionIncomingSignal {
             }.getOrNull()
         }
 
+    /** Only receipt IDs already admitted by a true live callback are restored;
+     * no history scan manufactures an attention event. Rate limit the encrypted
+     * projection when the visible surface is idle. Existing action leases stay exact. */
+    private suspend fun refreshReceipts(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean) {
+        if (lease == null || !visible() || !slot.current(lease)) return
+        val epoch = receiptEpoch(context)
+        val previous = projection
+        if (receiptAuthority?.let { it.first === lease && it.second != epoch } == true) {
+            close(lease)
+            return
+        }
+        if (epoch == null || receiptWrites.get() != 0) return
+        val now = SystemClock.elapsedRealtime()
+        val archiveRevision = GuardianCaptureStore.archiveChanges.value
+        val visibilityRevision = GuardianCaptureStore.companionVisibilityChanges.value
+        if (previous?.lease === lease && previous.archiveRevision == archiveRevision &&
+            previous.visibilityRevision == visibilityRevision) {
+            // No extra archive read on idle polls. Per-candidate checks still
+            // revalidate; existing marker deadlines and action identity remain exact.
+            slot.restorePending(lease,previous.ids,now,true)
+            return
+        }
+        fun admitted() = slot.current(lease) && visible() && receiptEpoch(context) == epoch
+        val revision = receiptRevision.get()
+        val ids = withContext(Dispatchers.IO) {
+            runCatching { GuardianCaptureStore(context.applicationContext).projectCompanionReceipts(
+                epoch, GuardianCapture.retention(context), guardianInboxClock(context), ::admitted)
+            }.getOrNull()
+        } ?: return
+        if (!admitted() || receiptWrites.get() != 0 || receiptRevision.get() != revision) return
+        receiptAuthority = lease to epoch
+        slot.restorePending(lease,ids,SystemClock.elapsedRealtime(),true)
+        projection = ReceiptProjection(lease,epoch,ids,archiveRevision,visibilityRevision)
+    }
+
+    private suspend fun acknowledgeReceipt(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        candidate: CompanionIncomingSignalPolicy.Candidate, exact: () -> Boolean): Boolean {
+        if (!exact()) return false
+        val epoch = receiptEpoch(context)
+        if (receiptAuthority?.let { it.first === lease && it.second != epoch } == true) return false
+        if (epoch == null) return true
+        fun admitted() = exact() && receiptEpoch(context) == epoch
+        receiptWrites.incrementAndGet(); receiptRevision.incrementAndGet(); projection = null
+        val saved = try { withContext(Dispatchers.IO) {
+            runCatching { GuardianCaptureStore(context.applicationContext).acknowledgeCompanionReceipt(
+                epoch, candidate.sourceId(), ::admitted)
+            }.getOrDefault(false)
+        } } finally { projection = null; receiptRevision.incrementAndGet(); receiptWrites.decrementAndGet() }
+        return saved && admitted()
+    }
+
     /** A signal is not an advisory. Keep pending and excluded states neutral; only
      * a fresh verified saved concern may change the character's attention color. */
     suspend fun check(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
         visible: () -> Boolean): CompanionIncomingAnalysis {
         fun admitted() = visible() && allowed(context)
+        refreshReceipts(context,lease,::admitted)
         val activeCard = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted())
         val candidates = if (activeCard != null) listOf(activeCard)
             else slot.candidates(lease,SystemClock.elapsedRealtime(),admitted())
@@ -165,7 +278,9 @@ internal object CompanionIncomingSignal {
             // Exact owner feedback may retire the proactive warning only. The saved
             // assessment and protection remain intact; NONE is never a safe result.
             if (status == CompanionIncomingAnalysis.NONE) {
-                slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
+                if (acknowledgeReceipt(context,lease,candidate) {
+                    slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+                }) slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
                 if (activeCard != null) return CompanionIncomingAnalysis.NONE
                 continue
             }
@@ -176,8 +291,10 @@ internal object CompanionIncomingSignal {
                 if (!slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)) continue
                 // A transient store failure leaves the exact candidate pending; never call it benign.
                 if (practical == null) continue
-                if (practical == false && !normalPreviews(context)) {
-                    slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
+                if (practical == false && !normalPreviews(context) && !pendingReceiptsOptedIn(context)) {
+                    if (acknowledgeReceipt(context,lease,candidate) {
+                    slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+                }) slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
                     if (activeCard != null) return CompanionIncomingAnalysis.NONE
                     continue
                 }
@@ -260,7 +377,16 @@ internal object CompanionIncomingSignal {
         visible: () -> Boolean): Int {
         fun admitted() = visible() && allowed(context)
         val candidates = slot.candidates(lease,SystemClock.elapsedRealtime(),admitted())
-        if (candidates.isEmpty()) return 0
+        val cached = projection?.takeIf { it.lease === lease && receiptEpoch(context) == it.epoch &&
+            it.archiveRevision == GuardianCaptureStore.archiveChanges.value &&
+            it.visibilityRevision == GuardianCaptureStore.companionVisibilityChanges.value &&
+            receiptWrites.get() == 0 }
+        val persisted = cached?.ids.orEmpty()
+        // Pure durable count from a still-current verified projection. Volatile-only
+        // candidates retain the original live unread check, and every action is rechecked.
+        if (cached != null && candidates.all { it.sourceId() in persisted } &&
+            projection === cached && admitted() && slot.current(lease)) return persisted.size
+        if (candidates.isEmpty() && persisted.isEmpty()) return 0
         val unread = withContext(Dispatchers.IO) {
             runCatching {
                 GuardianCaptureStore(context.applicationContext).companionNotificationReviewRows(
@@ -269,10 +395,11 @@ internal object CompanionIncomingSignal {
                     .filter { !it.reviewed && !it.whatsUpRead }.mapTo(hashSetOf()) { it.id }
             }.getOrNull()
         } ?: return 0
-        return candidates.count { candidate ->
+        val valid = candidates.filter { candidate ->
             candidate.sourceId() in unread &&
                 slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
-        }.takeIf { admitted() && slot.current(lease) } ?: 0
+        }.map { it.sourceId() }.toSet()
+        return (valid + persisted.filter { it in unread }).size.takeIf { admitted() && slot.current(lease) } ?: 0
     }
 
     /** Opaque render identity: no message content, source ID or action token is issued. */
@@ -287,7 +414,10 @@ internal object CompanionIncomingSignal {
         val candidate = rendered?.takeIf { slot.matchesDisplayed(lease,it,SystemClock.elapsedRealtime(),admitted()) }
             ?: return false
         val retained = eligible(context,lease,candidate)
-        return slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)
+        if (!retained || !acknowledgeReceipt(context,lease,candidate) {
+                slot.matchesDisplayed(lease,candidate,SystemClock.elapsedRealtime(),admitted())
+            }) return false
+        return slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
     }
 
     /** Only an explicitly reviewed current completed/excluded/unavailable marker
@@ -301,6 +431,8 @@ internal object CompanionIncomingSignal {
         if (!status.reviewable && !(status == CompanionIncomingAnalysis.PENDING &&
                 slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted()))) return null
         val retained = eligible(context,lease,candidate)
+        // A handoff may be abandoned or fail to launch. Do not acknowledge the
+        // durable receipt until authenticated archive review/read (or explicit dismiss).
         return synchronized(this) {
             if (!slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)) null
             else handoff.issue(candidate.sourceId(),SystemClock.elapsedRealtime())
@@ -316,6 +448,8 @@ internal object CompanionIncomingSignal {
             ?: return null
         if (analysis(context,lease,candidate,::admitted)?.warning != true) return null
         val retained = eligible(context,lease,candidate)
+        // A handoff may be abandoned or fail to launch. Do not acknowledge the
+        // durable receipt until authenticated archive review/read (or explicit dismiss).
         return synchronized(this) {
             if (!slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)) null
             else sanctuaryHandoff.issue(candidate.sourceId(),SystemClock.elapsedRealtime())
