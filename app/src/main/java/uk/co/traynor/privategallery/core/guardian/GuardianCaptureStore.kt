@@ -2263,6 +2263,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         return eligibleRows.mapNotNull { row ->
             val stored = storedById[row.id] ?: return@mapNotNull null
             if (allowed() && !stored.has("hold") &&
+                (target?.unreadOnly() != true || (!row.reviewed && !row.whatsUpRead)) &&
                 (row.companionReminderEligible() || eligibleMessageAdvisoryDisplay(row)) &&
                 GuardianCapture.automaticReminderSourceAllowed(context, row, monitored)) row to stored else null
         }.sortedWith { left, right -> guardianCompanionRecencyOrder.compare(left.first, right.first) }
@@ -2293,6 +2294,16 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 ?: return@synchronized null
             companionPreviewBody(row, stored, days, now, 512, allowed)?.let {
                 "Latest eligible captured message (preview):\n$it"
+            }
+        }
+
+    /** Newest unread eligible capture only; never substitute an already-read item or expose unverified text. */
+    fun companionLatestSafeUnreadMessage(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): String? =
+        synchronized(lock) {
+            val (row, stored) = companionNotificationCandidates(days, now, allowed,
+                target = CompanionMessageTarget.latestUnread()).firstOrNull() ?: return@synchronized null
+            companionPreviewBody(row, stored, days, now, 512, allowed)?.let {
+                "Newest eligible unread captured message (preview):\n$it"
             }
         }
 

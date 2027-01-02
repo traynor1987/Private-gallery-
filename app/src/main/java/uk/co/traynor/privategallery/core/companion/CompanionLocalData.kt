@@ -150,7 +150,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
         else store.companionLatestMessageContext(days, now, ::stillAllowed))?.takeIf { stillAllowed() }
     }.getOrNull()
 
-    private fun latestMessage(): String = runCatching {
+    private fun latestMessage(unreadOnly: Boolean = false): String = runCatching {
         fun allowed() = permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
             GuardianNotificationListener.hasConnectedAccess(app)
         if (!allowed()) return@runCatching "Latest message unavailable. Check capture and notification access."
@@ -159,9 +159,11 @@ internal class CompanionLocalData(private val context: Context, private val acti
         val now = guardianInboxClock(app)
         val store = GuardianCaptureStore(app)
         // Never include this result in durable chat history or a provider payload.
-        val result = store.companionLatestSafeMessage(days, now) { allowed() && snapshot == epoch() }
+        val result = if (unreadOnly) store.companionLatestSafeUnreadMessage(days, now) { allowed() && snapshot == epoch() }
+            else store.companionLatestSafeMessage(days, now) { allowed() && snapshot == epoch() }
         if (!allowed() || snapshot != epoch()) "Latest message access changed. Ask again."
-        else result ?: "No eligible latest message can be displayed yet. Protected, paused, concealed and unverified messages stay private."
+        else result ?: if (unreadOnly) "No eligible unread message can be displayed yet. Protected, paused, concealed and unverified messages stay private."
+            else "No eligible latest message can be displayed yet. Protected, paused, concealed and unverified messages stay private."
     }.getOrDefault("Latest message unavailable. No cloud request was sent.")
 
     private fun notifications(): Int? = runCatching {
@@ -189,8 +191,9 @@ internal class CompanionLocalData(private val context: Context, private val acti
                 val todayOnly = intent == CompanionLocalIntent.MESSAGES_TODAY
                 CompanionLocalQuery.messages(captureCount(Access.MESSAGES, todayOnly), todayOnly)
             }
-            CompanionLocalIntent.LATEST_MESSAGE -> if (!enabled(Access.LATEST_MESSAGE))
-                "Latest message access is off. Grant it in Companion options to read permitted messages locally." else latestMessage()
+            CompanionLocalIntent.LATEST_MESSAGE, CompanionLocalIntent.LATEST_UNREAD_MESSAGE -> if (!enabled(Access.LATEST_MESSAGE))
+                "Latest message access is off. Grant it in Companion options to read permitted messages locally."
+                else latestMessage(intent == CompanionLocalIntent.LATEST_UNREAD_MESSAGE)
             CompanionLocalIntent.NOTIFICATIONS -> if (!enabled(Access.NOTIFICATIONS))
                 "Notification count access is off. You can grant it in Companion options." else CompanionLocalQuery.notifications(notifications())
             CompanionLocalIntent.MISSED -> answer(CompanionLocalIntent.MESSAGES) + "\n" + answer(CompanionLocalIntent.NOTIFICATIONS)

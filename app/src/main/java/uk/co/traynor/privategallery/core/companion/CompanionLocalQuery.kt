@@ -9,7 +9,7 @@ import java.time.format.FormatStyle
 
 /** Narrow local intent vocabulary. Unsupported wording never grants broader record access. */
 internal enum class CompanionLocalIntent {
-    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY, LATEST_MESSAGE
+    MESSAGES, NOTIFICATIONS, MISSED, TODAY, TOMORROW, REMINDERS, TASKS, CALENDAR, NOTES, HISTORY, HISTORY_TODAY, GUARDIAN, MESSAGES_TODAY, MISSED_TODAY, LATEST_MESSAGE, LATEST_UNREAD_MESSAGE
 }
 
 internal object CompanionLocalQuery {
@@ -24,6 +24,11 @@ internal object CompanionLocalQuery {
     private val localRead = Regex("^(?:(?:what (?:does|did) $latest say)|(?:what (?:is|was) $latest)|(?:read|show|tell me) $latest|tell me what $latest (?:says|said)|$latest)$")
     private val conversation = Regex("^(?:analyse|analyze|explain|summari[sz]e|interpret|review) (?:my |the )?(?:latest |last |most recent )?(?:full )?(?:conversation|message thread)$")
     private val localSuffix = Regex(" (?:locally|offline|without ai|without cloud|without the cloud)$")
+    // Exact bounded everyday requests for the newest eligible unread capture, not an archive export.
+    private val unreadContext = setOf("check my messages", "check messages", "any messages",
+        "any new messages", "do i have any messages", "do i have any new messages",
+        "have i got any messages", "have i got any new messages", "what messages do i have",
+        "show my new messages", "read my new messages", "any unread messages", "check my new messages")
 
     fun explicitLocalOnly(raw: String): Boolean = localSuffix.containsMatchIn(normalised(raw))
     fun explicitDomainDayOffset(raw: String): Long? = localSuffix.replace(normalised(raw), "").let {
@@ -34,7 +39,7 @@ internal object CompanionLocalQuery {
         }
     }
     fun latestMessageAiIntent(raw: String): Boolean = normalised(raw).let {
-        !explicitLocalOnly(raw) && (interpretation.matches(it) || conversation.matches(it))
+        !explicitLocalOnly(raw) && (interpretation.matches(it) || conversation.matches(it) || it in unreadContext)
     }
     fun includeConversation(raw: String): Boolean = normalised(raw).let {
         conversation.matches(it) || interpretation.matches(it) && !it.endsWith(" say") && !it.endsWith(" says") && !it.endsWith(" said")
@@ -47,7 +52,8 @@ internal object CompanionLocalQuery {
         "what did they ask me to buy", "what did he ask me to buy", "what did she ask me to buy",
         "what did they ask me to do", "what did he ask me to do", "what did she ask me to do",
         "what did they say earlier", "what did he say earlier", "what did she say earlier",
-        "what did they mean", "what did he mean", "what did she mean")
+        "what did they mean", "what did he mean", "what did she mean",
+        "what did they want", "what did he want", "what did she want")
 
     /** A distinct request for analysis in authenticated Primary, not a floating
      * count, ordinary cloud prompt, or permission to transmit records. */
@@ -62,6 +68,7 @@ internal object CompanionLocalQuery {
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
         val text = normalised(raw)
         val localBase = localSuffix.replace(text, "")
+        if (localBase in unreadContext) return CompanionLocalIntent.LATEST_UNREAD_MESSAGE
         if (interpretation.matches(localBase) || localRead.matches(localBase) || conversation.matches(localBase))
             return CompanionLocalIntent.LATEST_MESSAGE
         // An explicit local-only modifier still allows a local Primary review.
@@ -75,8 +82,8 @@ internal object CompanionLocalQuery {
         }
         return when (localBase) {
             "now", "and now", "refresh", "check again", "what about now" -> previous
-            "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
-            "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES
+            "unread messages", "new messages", "my messages", "how many unread messages", "unread message count",
+            "any important messages", "important messages" -> CompanionLocalIntent.MESSAGES
             "latest message", "last message", "latest messages", "read my latest message",
             "read my last message", "what does my latest message say", "what does my last message say",
             "what did my latest message say", "what did my last message say", "what does my newest message say",

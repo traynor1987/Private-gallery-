@@ -37,8 +37,13 @@ public final class CompanionMessageTarget {
     private final String source;
     private final String title;
     private final boolean includeConversation;
+    private final boolean unreadOnly;
 
     private CompanionMessageTarget(boolean valid, String source, String title, boolean includeConversation) {
+        this(valid, source, title, includeConversation, false);
+    }
+    private CompanionMessageTarget(boolean valid, String source, String title, boolean includeConversation, boolean unreadOnly) {
+        this.unreadOnly = unreadOnly;
         this.valid = valid;
         this.source = source;
         this.title = title;
@@ -47,6 +52,13 @@ public final class CompanionMessageTarget {
     public boolean isValid() { return valid; }
     public boolean named() { return title != null; }
     public boolean includeConversation() { return includeConversation; }
+    public boolean unreadOnly() { return unreadOnly; }
+
+    /** Explicit owner question for newest unread in the existing four-source scope.
+     * The store independently enforces current eligibility and unread status. */
+    public static CompanionMessageTarget latestUnread() {
+        return new CompanionMessageTarget(true, null, null, false, true);
+    }
 
     /**
      * null = not an explicit target query. Invalid sentinel = contextual wording

@@ -5,7 +5,7 @@ import org.junit.Test
 
 class CompanionLocalQueryTest {
     @Test fun localQuestionsAndRefreshNeverNeedCloudRouting() {
-        assertEquals(CompanionLocalIntent.MESSAGES, CompanionLocalQuery.intent("Any messages?", null))
+        assertEquals(CompanionLocalIntent.MESSAGES, CompanionLocalQuery.intent("How many unread messages?", null))
         assertEquals(CompanionLocalIntent.MISSED, CompanionLocalQuery.intent("What have I missed?", null))
         assertEquals(CompanionLocalIntent.MISSED_TODAY, CompanionLocalQuery.intent("What have I missed today?", null))
         assertEquals(CompanionLocalIntent.MESSAGES_TODAY, CompanionLocalQuery.intent("Any unread messages today?", null))

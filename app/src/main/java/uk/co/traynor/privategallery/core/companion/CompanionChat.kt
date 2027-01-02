@@ -345,7 +345,11 @@ internal class CompanionChat(
                     it.authority.capturePolicy != authority || it.authority.sources != sources
             } == true) return false
         val deadline = SystemClock.elapsedRealtime() + 120_000L
-        previousLocalIntent = if (messageTarget == null) CompanionLocalIntent.LATEST_MESSAGE else null
+        previousLocalIntent = when {
+            messageTarget?.unreadOnly() == true -> CompanionLocalIntent.LATEST_UNREAD_MESSAGE
+            messageTarget == null -> CompanionLocalIntent.LATEST_MESSAGE
+            else -> null
+        }
         val token = ++localToken
         localEpoch = snapshot
         state.value = state.value.copy(busy = true, localPermissionRevision = data.revision(),
@@ -665,8 +669,10 @@ internal class CompanionChat(
         // Existing exact generic local grammar stays first; explicit named/source-specific
         // grammar never falls back to a global latest message or ordinary cloud question.
         CompanionLocalQuery.intent(text, previousLocalIntent)?.let {
-            if (it != CompanionLocalIntent.LATEST_MESSAGE || !CompanionLocalQuery.latestMessageAiIntent(text) ||
-                !queryLatestContext(text, CompanionLocalQuery.includeConversation(text))) queryLocal(it, text)
+            val messageIntent = it == CompanionLocalIntent.LATEST_MESSAGE || it == CompanionLocalIntent.LATEST_UNREAD_MESSAGE
+            val target = if (it == CompanionLocalIntent.LATEST_UNREAD_MESSAGE) CompanionMessageTarget.latestUnread() else null
+            if (!messageIntent || !CompanionLocalQuery.latestMessageAiIntent(text) ||
+                !queryLatestContext(text, CompanionLocalQuery.includeConversation(text), messageTarget = target)) queryLocal(it, text)
             return
         }
         if (CompanionLocalQuery.explicitLocalOnly(text)) {
