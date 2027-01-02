@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' 82ad65aff25838a1256f2e12889f2d0f43a76f41aacc4e3c8184b29bd1cb0e91 scripts/verify_novaos115_connected_overlay.py | sha256sum -c
+          printf '%s  %s\n' 18e752b580f0dd49946783175868e8830884c74891ec7d6da0a6c729bf86cf1a scripts/verify_novaos115_connected_overlay.py | sha256sum -c
           python3 -B scripts/verify_novaos115_connected_overlay.py
           base="$RUNNER_TEMP/connected-positive-base"
           git worktree add --detach "$base" 3bc41567a5a423b991b379d33c0462984fc8cec9
@@ -129,7 +129,15 @@ jobs:
           "$bt/d8" --lib "$sdk" --min-api 37 --output "$work/dex" "${classes[@]}"
           (cd "$work/dex"; zip -q "$work/unsigned.apk" classes.dex)
           "$bt/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
-          "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$helper" "$work/aligned.apk"
+          # The helper is a separate synthetic SMS role package; it does not share the app/test signer.
+          # Generate a fresh runner-local debug key, independent of AGP's debug-keystore location.
+          helper_keystore="$work/helper-only-debug.keystore"
+          test ! -e "$helper_keystore" && test ! -L "$helper_keystore"
+          "$JAVA_HOME/bin/keytool" -genkeypair -noprompt -storetype JKS -keystore "$helper_keystore" \
+            -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 \
+            -validity 365 -dname 'CN=Android Debug,O=Android,C=US'
+          "$bt/apksigner" sign --ks "$helper_keystore" --ks-type JKS --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$helper" "$work/aligned.apk"
+          rm -f -- "$helper_keystore"
           sha256sum "$app" "$testapk" "$helper" > "$out/debug-apk-sha256.txt"
           analyzer="$ANDROID_HOME/cmdline-tools/22.0/bin/apkanalyzer"
           for apk in "$app" "$testapk" "$helper"; do
