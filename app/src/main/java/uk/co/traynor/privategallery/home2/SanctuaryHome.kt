@@ -536,49 +536,56 @@ internal fun SanctuaryScaffold(
     footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(wide: Boolean) -> Unit,
 ) {
-    val scroll = key(sessionKey) { rememberScrollState() }
-    BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag(tag)) {
-        val wide = maxWidth >= 600.dp
-        val header: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // The mode picker and active session are different layout identities. Key
+    // the entire subcomposed tree (not just ScrollState) so a previous
+    // unpinned mode-picker branch cannot retain its header/scroll layout
+    // when the active session body and critical controls arrive.
+    key(sessionKey, footer != null) {
+        val scroll = rememberScrollState()
+        BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag(tag)) {
+            val wide = maxWidth >= 600.dp
+            val header: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-        }
-        val body: @Composable ColumnScope.() -> Unit = {
-            header()
-            content(wide)
-        }
-        val scrollBody = Modifier.verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)
-            .padding(top = 6.dp, bottom = 24.dp)
-        if (footer == null) {
-            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().then(scrollBody),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
-        } else {
-            // Give the critical controls their own measured top bar. Neither the
-            // previously scrolled mode picker nor the active scroll body's size can
-            // affect their placement. This also avoids a nested weighted column.
-            Scaffold(
-                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxSize(),
-                containerColor = Color.Transparent,
-                // The outer safeDrawingPadding already owns window insets.
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                topBar = {
-                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 6.dp)) {
-                            header()
+            val body: @Composable ColumnScope.() -> Unit = {
+                header()
+                content(wide)
+            }
+            val scrollBody = Modifier.verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)
+                .padding(top = 6.dp, bottom = 24.dp)
+            if (footer == null) {
+                Column(Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth().then(scrollBody),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+            } else {
+                // Give the critical controls their own measured top bar. Neither the
+                // previously scrolled mode picker nor the active scroll body's size can
+                // affect their placement. This also avoids a nested weighted column.
+                Scaffold(
+                    modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxSize()
+                        .testTag("sanctuary-pinned-session-layout"),
+                    containerColor = Color.Transparent,
+                    // The outer safeDrawingPadding already owns window insets.
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    topBar = {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                            Box(Modifier.fillMaxWidth().padding(horizontal = if (wide) 28.dp else 16.dp, vertical = 6.dp)) {
+                                header()
+                            }
+                            footer()
                         }
-                        footer()
-                    }
-                },
-            ) { topBarPadding ->
-                Column(
-                    Modifier.fillMaxSize().padding(topBarPadding).then(scrollBody),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { content(wide) }
+                    },
+                ) { topBarPadding ->
+                    Column(
+                        Modifier.fillMaxSize().padding(topBarPadding).then(scrollBody),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) { content(wide) }
+                }
             }
         }
     }

@@ -217,6 +217,20 @@ class CompanionReminder107UiTest {
         val wrongBody = bodyBySource.getValue(if (item == "bread") sources[1] else sources.first())
         assertNull(reopened.companionReminderSuggestion(sourceId, wrongBody, thread.stableId, days, now) { true })
         assertNull(reopened.companionReminderSuggestion(sourceId, exactBody, thread.stableId, days, now) { false })
+        val exactRow = thread.messages.single()
+        assertEquals(GuardianAssessment.LOW_RISK, exactRow.assessment)
+        assertEquals(GuardianAssessment.LOW_RISK, exactRow.originalAssessment)
+        assertEquals(GuardianAssessmentReason.ROUTINE, exactRow.assessmentReason)
+        assertTrue(exactRow.companionReminderEligible())
+        assertNull(reopened.companionReminderSuggestion(sourceId, exactBody, thread.stableId, days, now,
+            automatic = true) { true })
+        // Explicit local opening of unflagged uncertain content still does not
+        // grant reminder eligibility. Keep the original conservative gate.
+        val uncertainThread = sourceToThread.getValue("FACEBOOK_MESSENGER")
+        val uncertainId = ids.getValue("FACEBOOK_MESSENGER")
+        assertEquals(GuardianAssessment.UNCERTAIN, uncertainThread.messages.single().assessment)
+        assertNull(reopened.companionReminderSuggestion(uncertainId, bodyBySource.getValue("FACEBOOK_MESSENGER"),
+            uncertainThread.stableId, days, now) { true })
         val suggestion = checkNotNull(reopened.companionReminderSuggestion(sourceId, exactBody, thread.stableId, days, now) { true })
         assertEquals("buy $item", suggestion.excerpt())
         val other = sourceToThread.getValue(if (item == "bread") sources[1] else sources.first())

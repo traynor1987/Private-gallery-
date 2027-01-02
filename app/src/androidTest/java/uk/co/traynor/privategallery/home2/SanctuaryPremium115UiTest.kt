@@ -78,25 +78,34 @@ class SanctuaryPremium115UiTest {
             }
             compose.onNodeWithTag("sanctuary-mode-gaming").performScrollTo().performClick().assertIsSelected()
             compose.onNodeWithTag("sanctuary-duration-summary").performScrollTo().assertTextEquals("3 minutes")
+            compose.onNodeWithTag("sanctuary-pinned-session-layout").assertDoesNotExist()
+            compose.onNodeWithTag("sanctuary-emergency-access").assertDoesNotExist()
+            compose.onNodeWithTag("sanctuary-end-session-review").assertDoesNotExist()
             capture("sanctuary-$display-modes")
             compose.onNodeWithTag("sanctuary-start").performScrollTo().performClick()
             compose.onNodeWithTag("sanctuary-protected-time-ring").assertIsDisplayed()
             compose.onNodeWithTag("sanctuary-countdown").assertTextEquals("00:03:00")
             compose.onNodeWithTag("sanctuary-protection-status").assertTextEquals("Android protection is inactive")
             try {
+                compose.onNodeWithTag("sanctuary-pinned-session-layout").assertExists()
                 compose.onNodeWithTag("sanctuary-emergency-access").assertIsDisplayed()
                 compose.onNodeWithTag("sanctuary-end-session-review").assertIsDisplayed()
             } catch (failure: AssertionError) {
                 // Sanitised in-memory emulator fixture only. Keep the original
                 // failing assertion, but retain actual rendered geometry for diagnosis.
                 runCatching { capture("sanctuary-$display-active-diagnostic") }
-                val emergencyBounds = runCatching {
-                    compose.onNodeWithTag("sanctuary-emergency-access").fetchSemanticsNode().boundsInRoot
-                }.getOrNull()
-                val reviewBounds = runCatching {
-                    compose.onNodeWithTag("sanctuary-end-session-review").fetchSemanticsNode().boundsInRoot
-                }.getOrNull()
-                throw AssertionError("Critical controls not displayed: $emergencyBounds; end review: $reviewBounds", failure)
+                fun diagnosticBounds(tag: String, unmerged: Boolean): String = runCatching {
+                    compose.onNodeWithTag(tag, useUnmergedTree = unmerged)
+                        .fetchSemanticsNode().boundsInRoot.toString()
+                }.getOrElse { it.message ?: it.javaClass.simpleName }
+                val tags = listOf("sanctuary-pinned-session-layout", "sanctuary-emergency-access",
+                    "sanctuary-end-session-review", "sanctuary-open-phone")
+                val bounds = tags.joinToString("\n") { tag ->
+                    "$tag: merged=${diagnosticBounds(tag, false)}; unmerged=${diagnosticBounds(tag, true)}"
+                }
+                val tree = runCatching { compose.onRoot(useUnmergedTree = true).printToString() }
+                    .getOrElse { it.message ?: it.javaClass.simpleName }
+                throw AssertionError("Critical controls not displayed:\n$bounds\n$tree", failure)
             }
             compose.onNodeWithTag("sanctuary-launch-internal-notes").assertDoesNotExist()
             compose.onNodeWithTag("sanctuary-launch-android-com.whatsapp").assertDoesNotExist()
@@ -115,7 +124,8 @@ class SanctuaryPremium115UiTest {
             }
             compose.onNodeWithTag("sanctuary-open-phone").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("sanctuary-restriction-summary").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithTag("sanctuary-end-session-review").performClick()
+            compose.onNodeWithTag("sanctuary-emergency-access").assertIsDisplayed()
+            compose.onNodeWithTag("sanctuary-end-session-review").assertIsDisplayed().performClick()
             compose.onNodeWithTag("sanctuary-settings").assertIsDisplayed()
             compose.onNodeWithTag("sanctuary-end-review").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("sanctuary-end-phrase").performScrollTo().performTextInput(SanctuaryStore.END_PHRASE)

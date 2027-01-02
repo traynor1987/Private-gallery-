@@ -28,6 +28,16 @@ private val routineMessages = setOf(
     "have a good day", "can you call me", "could you call me", "are you free to talk",
 )
 
+// Deliberately finite, ordinary grocery vocabulary. A practical intent alone is
+// NOT a safety classification: do not treat arbitrary objects, amounts, locations,
+// added clauses, punctuation, URLs, or a multiline request as routine.
+private val routineGroceryRequest = Regex(
+    "(?:(?:can|could|would) you(?: please)? |please )(?:buy|get|pick up) (?:some )?" +
+        "(?:bread|milk|eggs|butter|cheese|apples|bananas|rice|pasta|flour|sugar|oats|yogurt|yoghurt|" +
+        "tomatoes|carrots|onions|lettuce|cucumber|cereal|coffee|tea|water)[?.!]?",
+    RegexOption.IGNORE_CASE,
+)
+
 private fun normaliseGuardianText(text: String) =
     text.trim().lowercase(Locale.ROOT).replace('’', '\'').replace(spacing, " ")
 
@@ -66,6 +76,12 @@ internal fun guardianContentDecision(
         else exactLabels.singleOrNull() ?: matchGuardianExamples(features, examples, recent, sensitivity)
     if (learned != null) return GuardianContentDecision(learned, GuardianAssessmentReason.OWNER_EXAMPLES)
     if (cues.any { it != NovaBrainPattern.PASSIVE_AGGRESSION }) return concerning
+    // Leave all existing concerning-cue and owner-example precedence intact.
+    // Only one complete plain-text request, without any detected pattern, qualifies.
+    if (cues.isEmpty() && text.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() } &&
+        routineGroceryRequest.matches(text.trim(' '))) {
+        return GuardianContentDecision(GuardianAssessment.LOW_RISK, GuardianAssessmentReason.ROUTINE)
+    }
     if (normaliseGuardianText(text).trimEnd('.', '?', '!') in routineMessages) {
         return GuardianContentDecision(GuardianAssessment.LOW_RISK, GuardianAssessmentReason.ROUTINE)
     }

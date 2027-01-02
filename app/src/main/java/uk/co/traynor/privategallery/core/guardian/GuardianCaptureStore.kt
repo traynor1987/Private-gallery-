@@ -2735,20 +2735,41 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }.orElse(null)?.takeIf { allowed() }
     }
 
+    /** Resolve exact provenance from a single current retained projection. Merged read
+     * badges never substitute for the capture's own persisted read marker. */
+    private fun companionReminderSource(
+        id: String, threadStableId: String?, days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean,
+    ): Pair<GuardianInboxRow, JSONObject>? {
+        if (!allowed()) return null
+        val rows = retainedRows(days, now.wall)
+        val stored = rows.singleOrNull { it.optString("id") == id && !it.optBoolean("deleted") }
+            ?: return null
+        val projected = projectWhatsUpRows(rows, days, now)
+        val row = projected.singleOrNull { it.id == id } ?: return null
+        if (stored.has("hold") || !row.companionReminderEligible()) return null
+        val threads = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(projected, false)
+        val thread = threads.singleOrNull { id in it.sourceIds } ?: return null
+        if (threadStableId != null && (thread.stableId != threadStableId ||
+            threads.count { it.stableId == threadStableId } != 1 ||
+            thread.messages.count { it.id == id } != 1)) return null
+        val concealed = whatsUpConcealedConversations()
+        val pause = GuardianWhatsUpPause.current(context)
+        if (thread.isConcealed(concealed) ||
+            thread.messages.any { pause?.blocks(it) == true }) return null
+        return (row to stored).takeIf { allowed() &&
+            whatsUpConcealedConversations() == concealed && GuardianWhatsUpPause.current(context) == pause }
+    }
+
     /** Read-only current per-source eligibility for an already displayed automatic offer.
      * No new message body is returned or analysed, and no capture or state mutation is performed. */
     fun automaticCompanionReminderSourceCurrent(
         id: String, threadStableId: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
     ): Boolean = synchronized(lock) {
-        if (!allowed()) return@synchronized false
-        val stored = retainedRows(days, now.wall).firstOrNull {
-            it.getString("id") == id && !it.optBoolean("deleted")
-        } ?: return@synchronized false
-        val row = inboxRow(stored, now, days)
-        if (stored.has("hold") || !row.companionReminderEligible() || !row.whatsUpRead) return@synchronized false
-        val concealed = whatsUpConcealedConversations()
-        if (threadStableId in concealed || concealed.values.any { id in it }) return@synchronized false
-        allowed() && GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts()) && allowed()
+        val (row, _) = companionReminderSource(id, threadStableId, days, now, allowed)
+            ?: return@synchronized false
+        row.whatsUpRead && allowed() &&
+            GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts()) && allowed()
     }
 
     /** Fresh metadata and exact owner-visible body must agree in a single archive read.
@@ -2757,16 +2778,12 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         id: String, visibleBody: String, threadStableId: String?, days: Int, now: GuardianInboxClock,
         automatic: Boolean = false, allowed: () -> Boolean,
     ): CompanionMessageReminderPolicy.Suggestion? = synchronized(lock) {
-        if (!allowed() || visibleBody.isBlank() || visibleBody.length > 220) return@synchronized null
-        val stored = retainedRows(days, now.wall).firstOrNull {
-            it.getString("id") == id && !it.optBoolean("deleted")
-        } ?: return@synchronized null
-        val row = inboxRow(stored, now, days)
-        if (stored.has("hold") || !row.companionReminderEligible()) return@synchronized null
+        if (!allowed() || visibleBody.isBlank() || visibleBody.length > 220 || (automatic && threadStableId == null))
+            return@synchronized null
+        val (row, stored) = companionReminderSource(id, threadStableId, days, now, allowed)
+            ?: return@synchronized null
         if (automatic && (!row.whatsUpRead || !GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts())))
             return@synchronized null
-        val concealed = whatsUpConcealedConversations()
-        if (threadStableId?.let { it in concealed } == true || concealed.values.any { id in it }) return@synchronized null
         if (!allowed()) return@synchronized null
         val review = CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
         val suggestion = CompanionMessageReminderPolicy.suggest(review) {

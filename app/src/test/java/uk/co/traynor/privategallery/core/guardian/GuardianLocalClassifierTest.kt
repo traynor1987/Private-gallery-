@@ -14,6 +14,32 @@ class GuardianLocalClassifierTest {
         }
     }
 
+    @Test fun plainGroceryRequestsAreRoutineWithoutTraining() {
+        val messages = listOf("Can you buy bread?", "Can you buy milk?", "Could you please pick up eggs?", "Can you pick up some bread?",
+            "Please get apples", "WOULD YOU BUY PASTA?")
+        for (sensitivity in GuardianSensitivity.entries) for (text in messages) {
+            assertEquals(text, GuardianContentDecision(GuardianAssessment.LOW_RISK, GuardianAssessmentReason.ROUTINE),
+                guardianContentDecision(text, emptyList(), sensitivity = sensitivity))
+        }
+    }
+
+    @Test fun practicalWordingAloneIsNotRoutineAndOwnerWarningWins() {
+        val excluded = listOf("Can you buy a gun?", "Can you buy gift cards?", "Can you buy my silence?",
+            "Can you send me money?", "Can you buy bread for a stranger?", "Can you buy bread or else?",
+            "Can you buy milk? Then call me.", "Can you buy\nbread?", "Can you buy milk??",
+            "Can you buy bread? https://example.invalid", "Don't buy bread.", "Can you buy 10 loaves?", "Can you pick up some unknown items?",
+            "Can you buy milk? You are worthless.")
+        for (sensitivity in GuardianSensitivity.entries) for (text in excluded) {
+            assertNotEquals(text, GuardianAssessment.LOW_RISK,
+                guardianContentDecision(text, emptyList(), sensitivity = sensitivity).assessment)
+        }
+        val request = "Can you buy bread?"
+        for (warning in listOf(GuardianAssessment.UPSETTING, GuardianAssessment.UNCERTAIN)) {
+            assertEquals(GuardianContentDecision(warning, GuardianAssessmentReason.OWNER_EXAMPLES),
+                guardianContentDecision(request, listOf(GuardianExample(guardianFeatures(request), warning))))
+        }
+    }
+
     @Test fun directedHostilityOutweighsAnIncompleteFollowingSentence() {
         val message = "You need to shut the fuck up. When I was 17."
         assertEquals(GuardianAssessment.UPSETTING, classifyGuardian(message, emptyList()))
