@@ -14,7 +14,7 @@ from verify_novaos99_full_evidence import (require, exact_cases, xml_cases,
     discovered_cases, verify)
 from recovery_payload import compare, cert
 
-CHANGE_KEYS={"source","tree","run_id","app_sha256","instrumentation_sha256","discovery_sha256"}
+CHANGE_KEYS={"source","tree","run_id","app_sha256","instrumentation_sha256","discovery_sha256","model_package_receipt_sha256"}
 OLD_SHARDS={1,2,3,5,6,7,8}
 RECOVERY_SHARD=4
 # Real protected recovery pins must be set by reauthentication after the run;
@@ -43,11 +43,12 @@ def validate_plan(original,recovery,source,tree,run):
             and source!=original["source"] and tree!=original["tree"]
             and str(run)!=str(original["run_id"]),"Recovery execution must have genuine separate provenance")
     require(recovery["app_sha256"]!=original["app_sha256"]
-            and recovery["instrumentation_sha256"]!=original["instrumentation_sha256"],
+            and recovery["instrumentation_sha256"]!=original["instrumentation_sha256"]
+            and recovery["model_package_receipt_sha256"]!=original["model_package_receipt_sha256"],
             "Recovery requires separate disposable debug pair")
     import re
     require(all(isinstance(recovery[k],str) and re.fullmatch("[0-9a-f]{64}",recovery[k])
-                for k in ("app_sha256","instrumentation_sha256","discovery_sha256")),"Invalid recovery input digests")
+                for k in ("app_sha256","instrumentation_sha256","discovery_sha256","model_package_receipt_sha256")),"Invalid recovery input digests")
     shards = recovery["shards"]
     require([s["shard"] for s in shards]==list(range(1,9)),"Invalid full shard inventory")
     want={c for s in shards for w in s["work"] for c in w["cases"]}
@@ -65,6 +66,9 @@ def hash_file(path):
         return file_digest(stream,"sha256").hexdigest()
 
 def verify_recovery_pair(original_shared,new_shared,original,recovery,apksigner):
+    from novaos_build107_package_receipt import from_reviewed_checkout
+    model_proofs=[]
+    checkout=Path(__file__).resolve().parents[3]
     for shared,plan in ((original_shared,original),(new_shared,recovery)):
         verify_apk_metadata(shared)
         verify_input_hashes(shared,plan)
@@ -72,6 +76,11 @@ def verify_recovery_pair(original_shared,new_shared,original,recovery,apksigner)
                 "Actual APK bytes differ from plan")
         require(hash_file(shared/OUT/"discovery.txt")==plan["discovery_sha256"]
                 and hash_file(shared/OUT/"toolchain.json")==plan["toolchain_sha256"],"Discovery or toolchain bytes changed")
+        receipt=shared/OUT/"photo-package-verification.json"
+        require(hash_file(receipt)==plan["model_package_receipt_sha256"],"Model package receipt digest changed")
+        model_proofs.append(from_reviewed_checkout(checkout,shared/APP,receipt,plan))
+    require({k:v for k,v in model_proofs[0].items() if k!="apk_sha256"}==
+            {k:v for k,v in model_proofs[1].items() if k!="apk_sha256"},"Model or native payload proof differs")
     a=cert(apksigner,original_shared/APP)
     b=cert(apksigner,new_shared/APP)
     require(a==cert(apksigner,original_shared/TEST) and b==cert(apksigner,new_shared/TEST) and a!=b,
@@ -123,11 +132,16 @@ def mixed_full_proof(staging,original_shared,recovered_shared,original_paths,rec
                 for folder in GUARDIAN_REPORTS.values():
                     copytree(archive/BUILD/"home2-evidence"/folder,staging/BUILD/"home2-evidence"/folder)
     require(len(all_cases)==1743,"Incomplete combined Android inventory")
+    from contextlib import redirect_stdout
+    from io import StringIO
     previous=Path.cwd()
     try:
         os.chdir(staging)
-        verify(BUILD,original["source"],original["tree"],whats_up_build100=True,sms_role=True)
-        result=json.loads((OUT/"receipt.json").read_text())
+        with redirect_stdout(StringIO()):
+            verify(BUILD,original["source"],original["tree"],whats_up_build100=True,sms_role=True)
+        local_receipt=OUT/"receipt.json"
+        result=json.loads(local_receipt.read_text())
+        local_receipt.unlink()
     finally:
         os.chdir(previous)
     require(result["android_cases"]==1743 and result["jvm_cases"]==1404 and result["decision"]=="PASS",
@@ -136,7 +150,7 @@ def mixed_full_proof(staging,original_shared,recovered_shared,original_paths,rec
     return {"scope":"DUAL_PROVENANCE_LOCAL_PROOF_NOT_AUTHORITY","original_source":original["source"],
             "recovery_source":recovery["source"],"original_run":original["run_id"],
             "recovery_run":recovery["run_id"],"android_cases":1743,"jvm_cases":1404,
-            "original_android":1547,"recovered_android":196,"full_fixture_proof":result}
+            "original_android":1547,"recovered_android":196,"full_fixture_checks":{k:v for k,v in result.items() if k not in {"source_sha","source_tree","decision","version_code","version_name"}}}
 
 def require_release_admission():
     # Until the separate workflow, exact receipts, and independent review are available,

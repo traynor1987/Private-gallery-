@@ -83,6 +83,10 @@ def authenticate_original(api, root):
     for path,key in ((APP,"app_sha256"),(TEST,"instrumentation_sha256"),(OUT/"discovery.txt","discovery_sha256"),(OUT/"toolchain.json","toolchain_sha256")):
         with (shared/path).open("rb") as f:
             require(file_digest(f,"sha256").hexdigest()==p[key],"Original shared input digest differs: "+str(path))
+    model_receipt=shared/OUT/"photo-package-verification.json"
+    require(sha256(model_receipt.read_bytes()).hexdigest()==p["model_package_receipt_sha256"],"Original model receipt digest changed")
+    from novaos_build107_package_receipt import from_reviewed_checkout
+    from_reviewed_checkout(Path(__file__).resolve().parents[3],shared/APP,model_receipt,p)
     verify_compose_seed(shared/"novaos100-compose-seed")
     require(len(p["jvm_cases"])==1404 and len(set(p["jvm_cases"]))==1404,"Changed JVM inventory")
     exact_cases(xml_cases(shared/JVM),set(p["jvm_cases"]),"Original exact JVM cases")
