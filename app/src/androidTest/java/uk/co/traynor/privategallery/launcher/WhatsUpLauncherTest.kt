@@ -838,7 +838,34 @@ class WhatsUpLauncherTest {
             unlock()
             selectConversation("Selection fixture")
             bringMessageIntoView(first.id)
-            gesture(first.id).assertIsDisplayed()
+            try {
+                gesture(first.id).assertIsDisplayed()
+            } catch (failure: AssertionError) {
+                // Diagnostic-only: leave the exact assertion and failure outcome intact.
+                // Log only synthetic layout geometry, not message text or credentials.
+                fun bounds(tag: String): String = runCatching {
+                    compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+                        .joinToString(";") { it.boundsInRoot.toString() }
+                }.getOrElse { "unavailable:" + it.javaClass.simpleName }
+                fun report(label: String) {
+                    android.util.Log.e("NovaShard4Geometry", label +
+                        " history=" + bounds("guardian-conversation-history") +
+                        " firstRow=" + bounds("whats-up-message-${first.id}") +
+                        " firstGesture=" + bounds("whats-up-message-select-gesture-${first.id}") +
+                        " secondRow=" + bounds("whats-up-message-${second.id}") +
+                        " heldRow=" + bounds("whats-up-hidden-${cooldown.id}"))
+                }
+                runCatching { report("first-assertion-failure") }
+                val becameDisplayed = runCatching {
+                    compose.waitUntil(2_000) {
+                        runCatching { gesture(first.id).assertIsDisplayed(); true }.getOrDefault(false)
+                    }
+                    true
+                }.getOrDefault(false)
+                android.util.Log.e("NovaShard4Geometry", "settledWithoutScroll=" + becameDisplayed)
+                runCatching { report("after-observation") }
+                throw failure
+            }
             compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).assertDoesNotExist()
             bringMessageIntoView(cooldown.id, hidden = true)
             gesture(cooldown.id).assertDoesNotExist()
