@@ -1,0 +1,71 @@
+name: NovaOS 114 verified unsigned archive preservation
+on:
+  push:
+    branches: [diagnostic/novaos114-preserve-unsigned-v2]
+    paths: ['.github/workflows/novaos114-preserve-unsigned.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos114-preserve-unsigned
+  cancel-in-progress: false
+jobs:
+  preserve:
+    name: Preserve exact verified original APK and evidence archives
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/novaos114-preserve-unsigned-v2' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && vars.NOVAOS_BUILD114_PRESERVE_UNSIGNED_V2_SOURCE == github.sha && github.run_attempt == '1' && github.event.created && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Admit exact owner-approved preservation only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA 81f302a380be5804d41fc204481e955ec33d2e2c"
+          test "$(git rev-parse HEAD^1^{tree})" = e27f64fb97d6912316c7a79637f2af66bd610062
+          test "$(git diff --name-only HEAD^1 HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/scripts/novaos114_preserve_unsigned.py .github/workflows/novaos114-preserve-unsigned.yml | LC_ALL=C sort)"
+          for key in PRIVATE_GALLERY_STORE_FILE PRIVATE_GALLERY_STORE_PASSWORD PRIVATE_GALLERY_KEY_ALIAS PRIVATE_GALLERY_KEY_PASSWORD; do
+            [[ ! -v "$key" && ! -v "ORG_GRADLE_PROJECT_$key" ]]
+          done
+          mkdir -m 700 "$RUNNER_TEMP/novaos114-preserve"
+      - name: Authenticate original successful job and retrieve byte-identical archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/novaos114-preserve"
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/actions/runs/53206736698" > "$root/run.json"
+          gh api "$repo/git/commits/81f302a380be5804d41fc204481e955ec33d2e2c" > "$root/commit.json"
+          gh api "$repo/actions/jobs/164766068601" > "$root/job.json"
+          gh api --allow-escape-sequences "$repo/actions/jobs/164766068601/logs" > "$root/job.log"
+          gh api "$repo/actions/runs/53206736698/artifacts" > "$root/catalog.json"
+          for id in 18429700810 18428878301; do
+            gh api "$repo/actions/artifacts/$id" > "$root/$id.json"
+            gh api --allow-escape-sequences "$repo/actions/artifacts/$id/zip" > "$root/$id.zip"
+          done
+          python3 -B .github/scripts/novaos114_preserve_unsigned.py "$root"
+          mkdir -m 700 "$root/verified"
+          mv "$root/18429700810.zip" "$root/18428878301.zip" "$root/preservation-receipt.json" "$root/verified/"
+      - name: Retain original verified ZIP archives without rebuilding or signing
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-preserved-exact-unsigned-archives-attempt-1
+          path: ${{ runner.temp }}/novaos114-preserve/verified/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Dispose of runner-local copies
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/novaos114-preserve"
+          test ! -e "$RUNNER_TEMP/novaos114-preserve"
