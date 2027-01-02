@@ -60,3 +60,13 @@ shard, merge, sign, publish, or upload APKs. The mixed-provenance verifier
 remains inactive; passing its host contract tests or this workflow is not
 formal certification. Exact model-bearing APK equivalence, the complete
 196-case shard and independent admission review are still mandatory.
+
+## Hosted recovery authentication draft
+
+The full recovery execution is run 53294593063 (job 165046416077, exact
+commit 6fc83be6170512bdf22b9e48f26d59edf9950093). The separate draft
+`hosted_recovery_admission.py` is pinned to that exact execution and authenticates
+both actual artifact upload logs, exact artifact digests, actual compiled
+pair and complete per-shard reports; it cannot run without independently
+reviewed post-run artifact pins. It outputs proof only, not a release
+authorization. No pins for successful recovery exist until the job passes.
