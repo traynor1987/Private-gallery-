@@ -135,6 +135,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
     onTransferStart: (Long) -> Unit = {},
     onRetainedPrefix: (Long) -> Unit = {},
     onWillPromote: (File) -> Unit = {},
+    onConnectionChanged: (HttpURLConnection?) -> Unit = {},
 ): File {
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val staging = File(directory, "pending").apply { mkdirs() }
@@ -151,6 +152,8 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
             check(trustedNovaReleaseUrl(target.toString(), initial = false))
             val connection = (downloadNetwork?.openConnection(target.toURL()) ?: target.toURL().openConnection()) as HttpURLConnection
             try {
+                onConnectionChanged(connection)
+                if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
@@ -213,6 +216,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
                     else -> error("Release download failed")
                 }
             } finally {
+                onConnectionChanged(null)
                 connection.disconnect()
             }
         }
@@ -401,3 +405,4 @@ internal fun NovaFirstPartyStore(onBack: () -> Unit, onOpenWorkspace: (() -> Uni
         }, dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text("Close") } })
     }
 }
+

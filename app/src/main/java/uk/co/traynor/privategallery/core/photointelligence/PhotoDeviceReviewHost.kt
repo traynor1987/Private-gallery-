@@ -123,6 +123,9 @@ internal fun PhotoDeviceReviewHost(
                     controller=PhotoDeviceReviewController(context,scope,authorityCurrent,{primaryGrant.get()?.current()==true},consent::get,text)
                 }
             }){Text("Scan permitted photos")}
+            TextButton(enabled=authorityCurrent(),onClick={
+                if(authorityCurrent()&&PhotoDeviceBackgroundActivity.launch(context){authorityCurrent()})close()
+            }){Text("Index selected local photos in background")}
             TextButton(onClick={close()}){Text("Cancel")}
         }
         return
@@ -277,3 +280,4 @@ internal fun BindPhotoPanicWindow(){
         onDispose{close?.close()}
     }
 }
+

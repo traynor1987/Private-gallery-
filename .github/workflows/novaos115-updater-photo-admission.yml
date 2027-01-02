@@ -1,4 +1,4 @@
-name: NovaOS 115 updater recovery, photo checkpoint, Companion transport and compiled inventory
+name: NovaOS 115 background updater and selected photo checkpoint, exact inventory
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
 # Isolated next-build UI preview; exact 114 base version retained for fixture compatibility. No release admission.
 on:
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 100
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedAdmission115AndroidTest#offlineNaturalQuestionCannotExposeCaptureAndRevocationRetiresDeniedResult,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#availableUpdateUsesRealMetadataAndExplicitDownloadAndWifiChoice,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#pauseWaitsForTransferToStopBeforeResumeAndCancelRemainExplicit,uk.co.traynor.privategallery.core.update.UpdateReadyCandidateAndroidTest#privateCandidateReopensOnlyAfterFreshBoundedDigest,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#fullEncryptedCacheReportsSessionOnlyWithoutBlockingReview,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#hiddenVaultReviewHasNoSelectionOrTransferActions,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#primaryVaultReviewClosesWhenSeparateAuthorityRevoked'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedAdmission115AndroidTest#offlineNaturalQuestionCannotExposeCaptureAndRevocationRetiresDeniedResult,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#availableUpdateUsesRealMetadataAndExplicitDownloadAndWifiChoice,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#pauseWaitsForTransferToStopBeforeResumeAndCancelRemainExplicit,uk.co.traynor.privategallery.core.update.UpdateReadyCandidateAndroidTest#privateCandidateReopensOnlyAfterFreshBoundedDigest,uk.co.traynor.privategallery.core.update.NovaUpdateTransferJobTest#wifiJobIsScopedAndUserInitiated,uk.co.traynor.privategallery.core.update.NovaUpdateTransferJobTest#componentIsNotExportedAndUsesJobBindingPermission,uk.co.traynor.privategallery.core.update.NovaUpdateTransferJobTest#notificationProgressIsRealAndCompletionCannotAutoInstall,uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceBackground115AndroidTest#selectedDeviceWorkspaceIsPrivateAndCannotBeExternallyInvoked,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#fullEncryptedCacheReportsSessionOnlyWithoutBlockingReview,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#hiddenVaultReviewHasNoSelectionOrTransferActions,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#primaryVaultReviewClosesWhenSeparateAuthorityRevoked'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -41,6 +41,9 @@ jobs:
           } > "$RUNNER_TEMP/updates-115-receipt/provenance.txt"
       - name: Verify exact current protected source
         run: |
+          python3 -B scripts/tests/test_novaos115_compiled_partition_preflight.py
+          python3 -B scripts/tests/test_novaos115_background_manifest.py
+          python3 -B scripts/verify_novaos115_background_manifest.py
           python3 -B scripts/tests/test_novaos115_preflight_inventory.py
           python3 -B scripts/tests/test_hidden_space_current_scope.py
           python3 -B scripts/tests/test_hidden_space_115_preview_scope.py
@@ -111,7 +114,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.core.update.UpdatePartialFileTest' --tests 'uk.co.traynor.privategallery.core.update.ResumedUpdateTransferTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexDurableStoreTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexedInferenceTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest' --tests 'uk.co.traynor.privategallery.core.update.UpdateReadyCandidateTest'
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.core.update.UpdatePartialFileTest' --tests 'uk.co.traynor.privategallery.core.update.ResumedUpdateTransferTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexDurableStoreTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexedInferenceTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest' --tests 'uk.co.traynor.privategallery.core.update.UpdateReadyCandidateTest' --tests 'uk.co.traynor.privategallery.core.update.UpdateJobAdmissionTest' --tests 'uk.co.traynor.privategallery.core.update.UpdateTransferStopTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceTemporaryIndexTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceCheckpointCodecTest'
       - name: Prepare API 37 emulator
         shell: bash
         run: |

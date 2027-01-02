@@ -242,7 +242,7 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                     else -> "Close"
                                 })
                             }
-                            if (transferring || stopping || paused) Text("Closing this panel does not stop an active download. Paused or interrupted bytes are revalidated on resume; the download may restart if the server cannot resume. Background completion after process restart is not available.",
+                            if (transferring || stopping || paused) Text("Android can continue an active download in the background with a software-update notification. If Android stops the transfer, check for updates and resume safely. Saved bytes are revalidated; the download may restart if the server cannot resume.",
                                 color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -251,3 +251,4 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
         }
     }
 }
+
