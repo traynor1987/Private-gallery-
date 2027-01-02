@@ -40,6 +40,8 @@ internal object CompanionNaturalMessageRouting115Cases {
                 expect("no cross-source: $question / $other", selected?.matchesSource(other), false)
         }
         expect("global unread selector", CompanionMessageTarget.latestUnread().globalUnread(), true)
+        expect("conflicting sources must not enter generic chat", CompanionMessageTarget.parse("Check my SMS messages on Friends WhatsApp")?.isValid, false)
+        expect("conflicting source question", CompanionMessageTarget.parse("Any new SMS messages on Messenger?")?.isValid, false)
         expect("ambiguous WhatsApp unread", CompanionMessageTarget.parse("Any new messages on WhatsApp?")?.isValid, false)
         expect("unknown source unread", CompanionMessageTarget.parse("Check my messages on unknown app")?.isValid, false)
         expect("offline explicit source must not cross to global", CompanionMessageTarget.parse("Any new messages on Friends WhatsApp offline")?.isValid, false)

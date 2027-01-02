@@ -88,8 +88,24 @@ class CompanionLocalRefresh112Test {
             val clean = open()
             ready(clean)
             assertTrue(query(clean, "Now?").localResult!!.answer.contains("Tell me which local"))
-            withContext(Dispatchers.Main.immediate) { clean.disableMemory() }
-            assertNull(ready(clean).memoryId)
+            // 115: an explicitly qualified message request must retire an earlier
+            // global refresh marker, including offline and across a fresh controller.
+            var currentChat = clean
+            for (qualified in listOf("Check my SMS messages", "Any new messages on Friends WhatsApp offline",
+                    "Check my SMS messages on Friends WhatsApp")) {
+                assertTrue(query(currentChat, "Check my messages offline").localResult!!.answer.contains("access is off"))
+                assertTrue(sidecar.isFile)
+                query(currentChat, qualified)
+                assertFalse("Prior global refresh must be retired for $qualified", sidecar.exists())
+                assertTrue(query(currentChat, "Now?").localResult!!.answer.contains("Tell me which local"))
+                val retainedThread = ready(currentChat).memoryId
+                withContext(Dispatchers.Main.immediate) { currentChat.retire() }
+                currentChat = open()
+                assertEquals(retainedThread, ready(currentChat).memoryId)
+                assertTrue(query(currentChat, "Now?").localResult!!.answer.contains("Tell me which local"))
+            }
+            withContext(Dispatchers.Main.immediate) { currentChat.disableMemory() }
+            assertNull(ready(currentChat).memoryId)
             assertFalse(sidecar.exists())
         } finally {
             withContext(NonCancellable + Dispatchers.Main.immediate) {
