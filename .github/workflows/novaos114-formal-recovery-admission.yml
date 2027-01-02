@@ -1,0 +1,52 @@
+name: NovaOS 114 formal dual-provenance evidence authentication
+on:
+  push:
+    branches: [review/novaos114-shard4-recovery-staging]
+    paths:
+      - docs/novaos114/recovery-staging/recovery-pins.json
+permissions:
+  contents: read
+  actions: read
+jobs:
+  authenticate:
+    name: Authenticate full Build 114 dual-provenance proof
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PYTHONPATH: scripts
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Require exact owner-pinned formal evidence inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" == "$GITHUB_SHA"
+          test "$(git diff --name-only HEAD^ HEAD | sort)" == "$(printf '%s\n' docs/novaos114/recovery-staging/recovery-artifact-review.json docs/novaos114/recovery-staging/recovery-pins.json)"
+          git diff --exit-code HEAD^ HEAD -- app scripts
+          python3 -B -m unittest discover -s docs/novaos114/recovery-staging -p 'test_recovery*.py'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare APK certificate verification tool
+        run: |
+          set -euo pipefail
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" || sdkmanager 'build-tools;36.0.0'
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+      - name: Authenticate original seven and full recovery against real archived reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/nova114-formal-proof"
+          python3 -B docs/novaos114/recovery-staging/hosted_recovery_admission.py \
+            docs/novaos114/recovery-staging/recovery-pins.json \
+            docs/novaos114/recovery-staging/recovery-artifact-review.json \
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" "$RUNNER_TEMP/nova114-formal-proof/receipt.json"
+      - name: Retain only authenticated combined proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-dual-provenance-proof-attempt-1
+          path: ${{ runner.temp }}/nova114-formal-proof/receipt.json
+          retention-days: 14
+          if-no-files-found: error

@@ -45,6 +45,19 @@ def pin_check(p):
         require(set(a)=={"artifact_id","size","sha256"} and all(type(a[x]) is int and a[x]>0 for x in ("artifact_id","size"))
                 and isinstance(a["sha256"],str) and re.fullmatch("[0-9a-f]{64}",a["sha256"]),"Invalid pinned artifact")
     require(p["shared"]["artifact_id"]!=p["shard"]["artifact_id"],"Repeated artifact")
+def verify_artifact_review(p,raw):
+    from hashlib import sha256
+    require(sha256(raw).hexdigest()==p["review_sha256"],"Exact independent review digest differs")
+    review=json.loads(raw,object_pairs_hook=ev.unique_receipt_object)
+    require(set(review)=={"schema","kind","verdict","performed_read_only","findings","blocking_findings","execution"}
+            and review["schema"]==1 and review["kind"]=="BUILD114_RECOVERY_ARTIFACT_REVIEW"
+            and review["verdict"]=="PASS" and review["performed_read_only"] is True
+            and review["blocking_findings"]==[] and isinstance(review["findings"],list) and bool(review["findings"])
+            and all(isinstance(x,str) and x.strip() for x in review["findings"])
+            and review["execution"]=={k:p[k] for k in ("run","source","tree","workflow","job","shared","shard")},
+            "Independent review does not bind actual recovery execution and both artifacts")
+    return review
+
 def verify_hosted(api,root,p,apksigner):
     pin_check(p)
     original,old,old_paths,history=authenticate_original(api,root)
@@ -93,11 +106,21 @@ def verify_hosted(api,root,p,apksigner):
     require(len(cases)==196 and len(rr["android_cases"])==196 and set(rr["android_cases"])==cases,
             "Incomplete or duplicate recovered cases")
     proof=mixed_full_proof(root/"complete",original,new,old_paths,shard,old,q)
-    return {"decision":"PROOF_ONLY_NOT_RELEASE_AUTHORIZATION","historical":history,"recovery":p,
-            "app_members":members,"combined":proof}
+    return {"schema":1,"decision":"DUAL_PROVENANCE_CERTIFICATION_PROOF_NOT_RELEASE_AUTHORIZATION",
+            "product_source":old["product_source"],"product_tree":old["product_tree"],
+            "original_plan_sha256":history["plan_sha256"],"recovery_plan_sha256":hash_file(new/"plan.json"),
+            "original_debug_app_sha256":old["app_sha256"],"recovery_debug_app_sha256":q["app_sha256"],
+            "original_test_sha256":old["instrumentation_sha256"],"recovery_test_sha256":q["instrumentation_sha256"],
+            "invariant_pins":{k:old[k] for k in ("scope_sha256","required_inventory_sha256","build114_inventory_sha256",
+                "build114_partition_sha256","qualification_pin_sha256","model_admission_sha256","runtime_aar_sha256","toolchain_sha256")},
+            "historical":history,"recovery":p,"app_members":members,"combined":proof}
 if __name__=="__main__":
     import sys
-    require(len(sys.argv)==3,"Require independent pinned recovery JSON and Android apksigner path")
+    require(len(sys.argv)==5,"Require independent pinned recovery JSON, review, Android apksigner and fresh receipt path")
     with TemporaryDirectory(prefix="nova114-full-admission-") as d:
         p=json.loads(Path(sys.argv[1]).read_bytes(),object_pairs_hook=ev.unique_receipt_object)
-        print(json.dumps(verify_hosted(GitHub(os.environ["GH_TOKEN"]),Path(d),p,Path(sys.argv[2])),sort_keys=True))
+        pin_check(p)
+        verify_artifact_review(p,Path(sys.argv[2]).read_bytes())
+        receipt=verify_hosted(GitHub(os.environ["GH_TOKEN"]),Path(d),p,Path(sys.argv[3]))
+        with Path(sys.argv[4]).open("x") as stream:json.dump(receipt,stream,sort_keys=True,separators=(",",":"));stream.write("\n")
+        print("PASS: authenticated original seven plus actual complete recovered shard 4; no release authorization")

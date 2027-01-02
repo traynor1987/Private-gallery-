@@ -70,3 +70,9 @@ both actual artifact upload logs, exact artifact digests, actual compiled
 pair and complete per-shard reports; it cannot run without independently
 reviewed post-run artifact pins. It outputs proof only, not a release
 authorization. No pins for successful recovery exist until the job passes.
+
+The dormant formal evidence workflow runs only when the actual post-recovery
+pin and independent artifact-review files are added together by the owner.
+It recomputes the dual-provenance proof, retains only its receipt, and has no
+protected environment, signing or publication permissions. Its result must
+be reviewed and pinned by the separate release controls before a rehearsal.
