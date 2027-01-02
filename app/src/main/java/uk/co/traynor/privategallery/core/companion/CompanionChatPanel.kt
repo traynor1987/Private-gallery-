@@ -333,8 +333,8 @@ internal class CompanionChatPanel(
         chat.visibleLocalResult()?.let { exchange ->
             bubble("You: ${exchange.question}", owner = true)
             bubble("Nova: ${exchange.answer}", owner = false)
-            if (state.localPrimaryIntent != null) button("Review in authenticated Nova Space") {
-                if (chat.openLocalPrimary()) closeAfterTransfer()
+            chat.localPrimaryReviewLabel(exchange)?.let { label ->
+                button(label) { if (chat.openLocalPrimary(exchange)) closeAfterTransfer() }
             }
         }
         // The host maintains this metadata-only marker and exact review lease.

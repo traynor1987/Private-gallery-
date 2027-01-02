@@ -162,6 +162,27 @@ internal fun eligibleScopedMessageSource(row: GuardianInboxRow, automaticFutureO
 internal fun eligibleOwnerLocalHistoryReview(row: GuardianInboxRow): Boolean =
     row.conversation != null
 
+/** Exact private target selection over a redacted conversation projection. Titles in
+ * that projection are deliberately generic; derive the name only from its already
+ * decrypted row metadata for matching, without changing the projection or exposing
+ * names, avatars or text to the caller. Match before concealment/source-visibility
+ * filtering so an ambiguous concealed duplicate still prevents named selection. */
+internal fun companionContextTargetThreads(
+    entries: List<WhatsUpConversationEntry>, target: CompanionMessageTarget?,
+): List<WhatsUpConversationEntry> {
+    if (target == null) return entries
+    return target.shortlist(entries, { it.captureAccount }, { entry ->
+        if (!target.named()) "" else entry.messages.asReversed().firstNotNullOfOrNull {
+            (if (entry.key.group == true) it.whatsUpIdentity?.groupName else it.senderName)
+                ?.trim()?.replace(companionTargetSummaryCount, "")?.takeIf(String::isNotBlank)
+        }?.takeUnless {
+            it.equals("Captured conversation", ignoreCase = true) || it.equals("Captured group", ignoreCase = true)
+        }.orEmpty()
+    })
+}
+
+private val companionTargetSummaryCount = Regex("""(?i)\s+\(\s*[0-9]{1,6}\s+(?:new\s+)?messages?\s*\)$""")
+
 internal enum class HistoryCaptureStatus(val label: String) {
     READY("Ready to submit"), SAVED("Already analysed"), COMPLETED_UNAVAILABLE("Previously completed; saved result unavailable · no repeat charge"), CLAIMED("Previously claimed; outcome unconfirmed"),
     LEGACY_CLOUD("Legacy cloud work; no repeat charge"), OUTSIDE_SCOPE("Outside current cloud consent"),
@@ -2233,8 +2254,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val pause = GuardianWhatsUpPause.current(context)
         // A named lookup must identify exactly one retained grouping, including
         // blocked/concealed groups when resolving ambiguity. No count or name leaves the store.
-        val selectedThreads = if (target == null) threads else
-            target.shortlist(threads, { it.captureAccount }, { it.title })
+        val selectedThreads = companionContextTargetThreads(threads, target)
         val eligibleRows = selectedThreads.filterNot { entry ->
             entry.stableId in concealed || concealed.values.any { ids -> ids.any(entry.sourceIds::contains) } ||
                 entry.messages.any { pause?.blocks(it) == true }
@@ -2328,7 +2348,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         // Targeted queries cannot use isolated/grouped aliases or a thread that mixes
         // account/identity keys. Fail closed rather than choosing a different title or source.
         if (selection != null && (entry.key.isolatedId != null ||
-                !selection.matchesSource(source) || !selection.matchesTitle(entry.title) ||
+                !selection.matchesSource(source) || companionContextTargetThreads(listOf(entry), selection).isEmpty() ||
                 entry.messages.any { it.captureAccount != source || it.conversation != key }))
             return@synchronized null
         val anchorIndex = entry.messages.indexOfFirst { it.id == target.id }

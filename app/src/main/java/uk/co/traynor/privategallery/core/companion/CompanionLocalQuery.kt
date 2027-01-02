@@ -15,6 +15,7 @@ internal enum class CompanionLocalIntent {
 internal object CompanionLocalQuery {
     private fun normalised(raw: String) = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
         .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
+        .replaceFirst(Regex("^(?:can|could|would) you (?:please )?"), "")
 
     private val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
 
@@ -25,6 +26,13 @@ internal object CompanionLocalQuery {
     private val localSuffix = Regex(" (?:locally|offline|without ai|without cloud|without the cloud)$")
 
     fun explicitLocalOnly(raw: String): Boolean = localSuffix.containsMatchIn(normalised(raw))
+    fun explicitDomainDayOffset(raw: String): Long? = localSuffix.replace(normalised(raw), "").let {
+        when {
+            it.endsWith(" today") -> 0L
+            it.endsWith(" tomorrow") -> 1L
+            else -> null
+        }
+    }
     fun latestMessageAiIntent(raw: String): Boolean = normalised(raw).let {
         !explicitLocalOnly(raw) && (interpretation.matches(it) || conversation.matches(it))
     }
@@ -41,12 +49,31 @@ internal object CompanionLocalQuery {
         "what did they say earlier", "what did he say earlier", "what did she say earlier",
         "what did they mean", "what did he mean", "what did she mean")
 
+    /** A distinct request for analysis in authenticated Primary, not a floating
+     * count, ordinary cloud prompt, or permission to transmit records. */
+    fun primaryDomainIntent(raw: String): CompanionLocalIntent? =
+        CompanionDomainIntent.match(localSuffix.replace(normalised(raw), ""))?.let {
+            CompanionLocalIntent.valueOf(it.name)
+        }
+
+    fun primaryDomainAiIntent(raw: String): CompanionLocalIntent? =
+        if (explicitLocalOnly(raw)) null else primaryDomainIntent(raw)
+
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
         val text = normalised(raw)
         val localBase = localSuffix.replace(text, "")
         if (interpretation.matches(localBase) || localRead.matches(localBase) || conversation.matches(localBase))
             return CompanionLocalIntent.LATEST_MESSAGE
-        return when (text) {
+        // An explicit local-only modifier still allows a local Primary review.
+        // It never becomes a cloud analysis request.
+        primaryDomainIntent(raw)?.let { return it }
+        val datedLookup = Regex("^(?:what (reminders|tasks) do i have|(?:my |what(?:'s| is) on my )(calendar))(?: (?:for )?(?:today|tomorrow))$")
+            .matchEntire(localBase)
+        if (datedLookup != null) {
+            val domain = datedLookup.groupValues[1].ifEmpty { datedLookup.groupValues[2] }
+            return CompanionLocalIntent.valueOf(domain.uppercase(Locale.ROOT))
+        }
+        return when (localBase) {
             "now", "and now", "refresh", "check again", "what about now" -> previous
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
             "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES

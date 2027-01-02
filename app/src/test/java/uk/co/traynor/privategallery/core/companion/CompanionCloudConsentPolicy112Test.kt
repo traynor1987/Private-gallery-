@@ -90,4 +90,21 @@ class CompanionCloudConsentPolicy112Test {
         }
         assertFalse(p.canReview(Status.REVOKED))
     }
+
+    @Test fun distinctPrivateDomainsNeverGrantCapturedOrOtherDomains() {
+        val domains = listOf(CompanionConsentScope.GUARDIAN_SUMMARY, CompanionConsentScope.PRIMARY_REMINDERS,
+            CompanionConsentScope.PRIMARY_TASKS, CompanionConsentScope.PRIMARY_CALENDAR, CompanionConsentScope.PRIMARY_NOTES)
+        for (domain in domains) {
+            val record = p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, domain, "3")!!
+            val saved = p.decode(p.encode(record, domain), record.revision, domain)
+            assertEquals(Status.ALWAYS_ALLOW, p.status(saved, choice, 100L, 7, domain, "3"))
+            assertEquals(Status.FRESH_CONSENT_REQUIRED, p.status(saved, choice, 100L, 7, domain, "4"))
+            assertFalse(domain.allowsAutomatic("ALWAYS_ALLOW", true))
+            assertNull(p.newRecord(Mode.ALWAYS_ALLOW, choice, 100L, 7, domain, null))
+            for (other in CompanionConsentScope.values().filterNot { it == domain })
+                assertEquals(p.unavailable, p.decode(p.encode(record, domain), record.revision, other))
+            val retired = p.newRecord(Mode.REVOKED, choice, 100L, 7, domain)!!
+            assertEquals(Status.REVOKED, p.status(Snapshot(retired), choice, 100L, 7, domain, "3"))
+        }
+    }
 }

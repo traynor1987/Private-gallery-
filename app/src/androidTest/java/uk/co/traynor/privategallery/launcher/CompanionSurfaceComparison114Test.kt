@@ -74,8 +74,12 @@ class CompanionSurfaceComparison114Test {
         val answer = "I can remind you to buy milk."
         var nativePanel: CompanionChatPanel? = null
         var nativeChat: CompanionChat? = null
-        val outputDir = File(base.getExternalFilesDir(null) ?: error("External test output unavailable"),
-            "nova114-synthetic-comparison")
+        // Use the Android Gradle Plugin's additional test output transport, so
+        // the evidence is collected before connected-test app cleanup/uninstall.
+        val testOutput = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?: File(InstrumentationRegistry.getInstrumentation().targetContext.externalMediaDirs.first(),
+                "additional_test_output").absolutePath
+        val outputDir = File(testOutput, "nova114-synthetic-comparison")
         check(outputDir.isDirectory || outputDir.mkdirs())
         fun save(name: String, tag: String) {
             val bitmap = compose.onNodeWithTag(tag).captureToImage().asAndroidBitmap()

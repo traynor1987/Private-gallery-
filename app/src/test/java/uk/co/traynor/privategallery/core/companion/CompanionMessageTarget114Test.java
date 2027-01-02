@@ -77,7 +77,9 @@ public final class CompanionMessageTarget114Test {
         for (String query : List.of("What did Leo ask me to buy on Friends WhatsApp?",
                 "What did Leo on Friends WhatsApp ask me to buy?",
                 "What did Leo say earlier on Friends WhatsApp?",
-                "Tell me what Leo asked me to buy on Friends WhatsApp")) {
+                "Tell me what Leo asked me to buy on Friends WhatsApp",
+                "Can you tell me what Leo asked me to buy on Friends WhatsApp?",
+                "Could you please tell me what Leo said on Friends WhatsApp?")) {
             var target = CompanionMessageTarget.parse(query);
             require(target != null && target.isValid() && target.includeConversation());
             require(target.shortlist(List.of(newer, older, main), Thread::source, Thread::label).equals(List.of(older)));
@@ -88,6 +90,11 @@ public final class CompanionMessageTarget114Test {
         require(ambiguous.shortlist(List.of(newer, older), Thread::source, Thread::label).equals(List.of(older)));
         require(!CompanionMessageTarget.parse("What did Leo ask me to buy on WhatsApp?").isValid());
         require(!CompanionMessageTarget.parse("What did Leo ask me to buy on Friends WhatsApp offline?").isValid());
+        require(!CompanionMessageTarget.parse("Could you tell me what Leo asked me to buy on WhatsApp?").isValid());
+        require(!CompanionMessageTarget.parse("Can you tell me what Leo asked me to buy on Friends WhatsApp offline?").isValid());
+        require(!CompanionMessageTarget.parse("Could you tell me what Leo asked me to buy on Hidden Space?").isValid());
+        require(!CompanionMessageTarget.parse("Can you explain all my messages?").isValid());
+        require(CompanionMessageTarget.parse("Can you explain the weather?") == null);
         require(!CompanionMessageTarget.parse("What did Le\u202Eo ask me to buy?").isValid());
         require(!CompanionMessageTarget.parse("What did they ask me to buy?").isValid());
         require(CompanionMessageTarget.parse("What did Napoleon do?") == null);
