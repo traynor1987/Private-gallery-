@@ -1,0 +1,136 @@
+name: NovaOS 114 isolated full shard 4 recovery
+on:
+  push:
+    branches: [review/novaos114-shard4-recovery-execution-v1]
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONPATH: scripts
+  PYTHONDONTWRITEBYTECODE: '1'
+  NOVAOS_SECURITY_SHARD: '4'
+  NOVAOS99_ORIGIN_RECEIPTS: 'true'
+jobs:
+  shard:
+    name: Exact normal model-bearing pair and full 196-case shard 4
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Restore exact Gradle dependencies, never save
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Authenticate original seven, exact scope and recovery test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B docs/novaos114/recovery-staging/recovery_runner.py setup
+      - name: Authenticate and materialize only the independently admitted original model producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B docs/novaos114/recovery-staging/recovery_runner.py guard
+          python3 -B scripts/verify_novaos107_owned_runtime.py gate >/dev/null
+          mkdir -m 700 "$RUNNER_TEMP/nova114-recovery/producer-evidence"
+          python3 -B scripts/qualification_producer_receipt.py "$RUNNER_TEMP/nova114-recovery/producer" "$RUNNER_TEMP/nova114-recovery/producer-evidence" scripts/qualification-producer-pin.json
+          printf '%s\n' "NOVAOS107_APPROVED_ASSET_ROOT=$RUNNER_TEMP/nova114-recovery/producer/assets" "NOVAOS107_EXACT_ORT_AAR=$RUNNER_TEMP/nova114-recovery/producer/onnxruntime.aar" >> "$GITHUB_ENV"
+      - name: Prepare exact Android API 37 and source identity
+        run: |
+          set -euo pipefail
+          mkdir -p app/build/full99
+          git rev-parse HEAD > app/build/full99/source-sha.txt
+          git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+      - name: Build exact normal debug pair, lint, JVM and package gates
+        run: bash "$RUNNER_TEMP/nova114-recovery/shard.sh" build
+      - name: Run original host checks under recovery scope
+        run: bash "$RUNNER_TEMP/nova114-recovery/shard.sh" host_checks
+      - name: Prepare exact emulator toolchain
+        timeout-minutes: 32
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Discover all compiled Android cases and verify ARM64 runtime
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          force-avd-creation: true
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash "$RUNNER_TEMP/nova114-recovery/shard.sh" discover
+      - name: Require exact APK payload equivalence and original full partition
+        run: python3 -B docs/novaos114/recovery-staging/recovery_runner.py prepare-plan
+      - name: Retain actual recovery shared debug evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-recovery-shared-attempt-1
+          path: ${{ runner.temp }}/nova114-recovery/shared-recovery
+          retention-days: 14
+          if-no-files-found: error
+      - name: Start original disposable security fixtures
+        id: fixtures
+        timeout-minutes: 32
+        run: bash "$RUNNER_TEMP/nova114-recovery/shard.sh" fixture_tools
+      - name: Execute full original shard 4 including dedicated SMS role fixture
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          force-avd-creation: true
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash "$RUNNER_TEMP/nova114-recovery/shard.sh" run_shard
+      - name: Remove original disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: bash "$RUNNER_TEMP/nova114-recovery/shard.sh" remove_fixtures
+      - name: Verify exact full shard 4 reports
+        run: python3 -B docs/novaos114/recovery-staging/recovery_runner.py retain-shard
+      - name: Retain genuine shard 4 recovery evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-recovery-shard4-attempt-1
+          path: security-shard-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed recovery diagnostics only
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos114-recovery-diagnostics-attempt-1
+          path: |
+            app/build/full99
+            app/build/acceptance-diagnostics
+          if-no-files-found: ignore
+      - name: Remove runner-local source inputs and debug signer
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/nova114-recovery" "$HOME/.android/debug.keystore"
