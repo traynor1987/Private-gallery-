@@ -30,7 +30,7 @@ APP_REC_MEMBER = "unsigned-package-receipt.json"
 PRODUCER_MEMBER = "producer-reuse.json"
 APP_NAME = "novaos114-preserved-exact-unsigned-archives-attempt-1"
 FIXTURE_NAME = "novaos114-rehearsal-fixture-v2-attempt-1"
-CERT_NAME = f"novaos-security-aggregate-attempt-{CERT_ATTEMPT}"
+CERT_NAME = "novaos114-dual-provenance-proof-attempt-1"
 FIXTURE_MEMBER = "compiled-instrumentation.apk"
 TRANSFER = {"app-unsigned.apk", "compiled-instrumentation.apk", "prepared-inputs.json"}
 CHECKS = ["compile", "lint", "classpath-and-assets", "merged-manifest", "unsigned-zip",
@@ -42,6 +42,8 @@ def same_digest(data, expected, label):
     return data
 
 def require_complete_pinset():
+    from novaos_build114_dual_admission import check_pins
+    check_pins(FORMAL_PINS)
     numbers = (PREP_RUN, PREP_WORKFLOW_ID, APP_JOB, APP_ARTIFACT, APP_ARCHIVE_SIZE, APP_BYTES,
                ORIGINAL_TEXT_ARTIFACT, ORIGINAL_TEXT_ARCHIVE_SIZE, FIXTURE_RUN, FIXTURE_WORKFLOW_ID, FIXTURE_JOB,
                FIXTURE_ARTIFACT, FIXTURE_ARCHIVE_SIZE, CERT_RUN, CERT_WORKFLOW_ID, CERT_JOB, CERT_ARTIFACT,
@@ -72,51 +74,13 @@ def verify_fixture_receipt(raw):
     return r
 
 def verify_aggregate(raw):
-    r = parse(raw)
-    require(r["schema"] == 1 and r["decision"] == "PASS" and r["attempt"] == CERT_ATTEMPT
-            and r["product_source"] == CANDIDATE and r["product_tree"] == CANDIDATE_TREE
-            and r["android_cases"] == 1743 and r["jvm_cases"] == 1404
-            and r["plan_sha256"] == PLAN_SHA256 and r["scope_sha256"] == SCOPE and r["required_inventory_sha256"] == INVENTORY
-            and r["model_admission_sha256"] == MODEL_ADMISSION and r["runtime_aar_sha256"] == RUNTIME_AAR
-            and r["build114_inventory_sha256"] == INVENTORY_114 and r["build114_partition_sha256"] == PARTITION and r["model_package_receipt_sha256"] == MODEL_PACKAGE and r["qualification_pin_sha256"] == QUALIFICATION_PIN
-            and r["prepare"]["artifact_id"] == 18427023097 and r["prepare"]["attempt"] == 1
-            and r["prepare"]["artifact_digest"] in (PREPARED,"sha256:"+PREPARED),
-            "Wrong aggregate coverage, scope or immutable shared inputs")
-    rows=r["shards"]
-    require(len(rows)==8 and {x["shard"] for x in rows}==set(SHARDS)
-            and sum(x["android_cases"] for x in rows)==1743, "Incomplete aggregate shard inventory")
-    for row in rows:
-        a,aid,d=SHARDS[row["shard"]]
-        require((row["attempt"],row["artifact_id"],row["artifact_digest"])==(a,aid,"sha256:"+d),
-                "Substituted passing shard")
-    return r
+    from novaos_build114_dual_admission import verify_proof
+    return verify_proof(raw,FORMAL_PINS)
 
 def authenticate_certification(api):
-    run=verified_run(api,CERT_RUN,CERT_WORKFLOW_ID,CERT_WORKFLOW,CERT_SOURCE,CERT_TREE,CERT_BRANCH,"push")
-    require(run["run_attempt"]==CERT_ATTEMPT and owner(run["actor"]) and owner(run["triggering_actor"]),"Wrong certification run")
-    wrapper=api.get(f"git/commits/{CERT_SOURCE}")
-    require(wrapper["tree"]["sha"]==CERT_TREE and [p["sha"] for p in wrapper["parents"]]==[CANDIDATE],"Wrong certification wrapper")
-    job=check_job(api.get(f"actions/jobs/{CERT_JOB}"),run,CERT_ATTEMPT,"Aggregate Android 17 security shards",
-                  {"Authenticate and aggregate security evidence","Retain aggregate evidence"})
-    verify_artifact_metadata(api,run,CERT_ARTIFACT,CERT_NAME,CERT_ARCHIVE,CERT_ARCHIVE_SIZE)
-    data=artifact(api,run,job,ArtifactPin(CERT_RUN,CERT_ATTEMPT,CERT_JOB,CERT_ARTIFACT,CERT_ARCHIVE),
-                  CERT_NAME,"Retain aggregate evidence",{"receipt.json"},1<<20)
-    receipt=verify_aggregate(data["receipt.json"])
-    jobs = attempt_jobs(api, run)
-    prepare = latest_job(api, run, "Prepare shared Android 17 security inputs", {"Retain shared security inputs"}, inventory=jobs)
-    require(prepare["run_attempt"] == 1 and prepare["id"] == receipt["prepare"]["job_id"], "Wrong shared preparation job")
-    verify_artifact_metadata(api,run,18427023097,"novaos-security-inputs-attempt-1",PREPARED,128390822)
-    recipient = latest_job(api,run,"Focused authenticated APK recipient diagnostic",{"Verify shared security inputs","Run focused recipient diagnostic","Verify focused recipient execution","Retain recipient diagnostic proof"},inventory=jobs)
-    require(recipient["run_attempt"] == 1, "Wrong recipient diagnostic")
-    verify_artifact_metadata(api,run,18427383138,"novaos114-recipient-probe-attempt-1",RECIPIENT,145197)
-    for row in receipt["shards"]:
-        shard=row["shard"]; attempt,aid,digest=SHARDS[shard]
-        check_job(api.get(f"actions/jobs/{row['job_id']}"),run,attempt,f"Android 17 security shard {shard}",
-                  {"Verify shared security inputs","Run Android security shard","Verify shard results","Retain shard evidence"})
-        require(latest_job(api,run,f"Android 17 security shard {shard}",{"Verify shard results","Retain shard evidence"},inventory=jobs)["id"] == row["job_id"], "Aggregate does not bind latest original passing shard")
-        meta=api.get(f"actions/artifacts/{aid}")
-        verify_artifact_metadata(api,run,aid,f"novaos-security-shard-{shard}-attempt-{attempt}",digest,meta["size_in_bytes"])
-    return receipt
+    from novaos_build114_dual_admission import authenticate_formal
+    require_complete_pinset()
+    return authenticate_formal(api)
 
 def read_original_archive(data, size, digest, names, limit):
     require(len(data) == size and sha256(data).hexdigest() == digest, "Original retained archive differs")

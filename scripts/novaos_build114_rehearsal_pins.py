@@ -56,18 +56,20 @@ FIXTURE_110_SHA256 = "17b37cba965db797ffbd2fee9c8f46cecbc6da4903213b1cc8bb331974
 FIXTURE_111_SHA256 = "31a974fc32dd15d68a3f160dbdfa7ce0c3e4e91cb151249587a0ef8fc39968db"
 FIXTURE_112_SHA256 = "c73d5ecc44861ee4ff1e60598f1a87cab369bb1c110250e9420335df67456ba1"
 FIXTURE_113_SHA256 = "93ee14ee20db573ba5df896f0ac06e0608cdd98e098c0815920796e4b7fc7ca3"
-CERT_RUN = 53202161987
-CERT_WORKFLOW_ID = 447771784
-CERT_WORKFLOW = ".github/workflows/novaos-security-shards.yml"
-CERT_SOURCE = "21673410713545e068c05b38a77b00d8d894bd90"
-CERT_TREE = "cd09370acbb99da51207925aea576ac0c20c9ed9"
-CERT_BRANCH = "review/novaos-build114-certified-security-v1"
-# Deliberately fail closed until the final aggregate and eighth shard are authenticated.
-CERT_ATTEMPT = None
-CERT_JOB = None
-CERT_ARTIFACT = None
-CERT_ARCHIVE = None
-CERT_ARCHIVE_SIZE = None
+# The failed original run is never relabelled as a successful certification.
+# Bind only the distinct formal dual-provenance proof after independent review.
+FORMAL_PINS = None
+CERT_BRANCH = "review/novaos114-shard4-recovery-staging"
+CERT_WORKFLOW = ".github/workflows/novaos114-formal-recovery-admission.yml"
+CERT_RUN = FORMAL_PINS["run"] if FORMAL_PINS else None
+CERT_WORKFLOW_ID = FORMAL_PINS["workflow"] if FORMAL_PINS else None
+CERT_SOURCE = FORMAL_PINS["source"] if FORMAL_PINS else None
+CERT_TREE = FORMAL_PINS["tree"] if FORMAL_PINS else None
+CERT_ATTEMPT = 1 if FORMAL_PINS else None
+CERT_JOB = FORMAL_PINS["job"] if FORMAL_PINS else None
+CERT_ARTIFACT = FORMAL_PINS["artifact"] if FORMAL_PINS else None
+CERT_ARCHIVE = FORMAL_PINS["archive_sha256"] if FORMAL_PINS else None
+CERT_ARCHIVE_SIZE = FORMAL_PINS["archive_size"] if FORMAL_PINS else None
 SHARDS = {
     1: (1,18429725461,"97d1e5dd0a67b2cea2efb4987be58e02045b5fa585cc75a6106205d460e57c18"),
     2: (2,18455742324,"abea9e05cfbe981c0eaaf03db311ee70ac07ddfd6402d77b3cc612aeb5a3a734"),
@@ -77,6 +79,9 @@ SHARDS = {
     7: (1,18428857318,"e303ce87dfb1071f99ed3a86b8e695be7db21150e27a68bdb2ad2b5e96599c28"),
     8: (1,18429742432,"ca9c70607daec00a39a28e21e743890fbaa1ca99a0e62cabdd1f969dd59ae79f"),
 }
+if FORMAL_PINS:
+    recovered=FORMAL_PINS["recovery"]["shard"]
+    SHARDS[4]=(1,recovered["artifact_id"],recovered["sha256"])
 SCOPE = "8626520617525130c77f20161face74439d917d8846a8fcadd0f24cdee3cba4e"
 INVENTORY = "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd"
 PREPARED = "1964c5404be2dac8622fade369b68190f1eabf3231f68d427b057223d1b4a46c"
@@ -92,3 +97,8 @@ PREPARATION_EVIDENCE = (APP_ARCHIVE, APP_SHA256, ORIGINAL_APP_ARCHIVE, ORIGINAL_
                         *(SHARDS[n][2] for n in sorted(SHARDS)))
 PLAN_SHA256 = "a47ea96f9d2051de46a9ba9504be947d3bad802fc798bcbfe051584918ca651f"
 PREPARATION_EVIDENCE = PREPARATION_EVIDENCE + (PLAN_SHA256,)
+
+if FORMAL_PINS:
+    PREPARATION_EVIDENCE += (FORMAL_PINS["receipt_sha256"],FORMAL_PINS["toolchain_sha256"],
+        FORMAL_PINS["recovery_plan_sha256"],FORMAL_PINS["recovery"]["shared"]["sha256"],
+        FORMAL_PINS["recovery"]["review_sha256"])
