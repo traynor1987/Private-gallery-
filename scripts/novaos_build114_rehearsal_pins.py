@@ -1,4 +1,4 @@
-"""Build 114 known immutable preparation pins. Final certification not yet admitted."""
+"""Build 114 known immutable preparation pins. Formal certification evidence admitted; release authority is separate."""
 CANDIDATE = "1bc8af6488ab8e867715de33c0d8501969922a1d"
 CANDIDATE_TREE = "edc03a40b182d2265e87fd67f1b861004414c3bf"
 PUBLISHED_BASELINE = "2b6e0e8a4d68f2b69443f93846c271cd0a8cd25d"
@@ -58,7 +58,31 @@ FIXTURE_112_SHA256 = "c73d5ecc44861ee4ff1e60598f1a87cab369bb1c110250e9420335df67
 FIXTURE_113_SHA256 = "93ee14ee20db573ba5df896f0ac06e0608cdd98e098c0815920796e4b7fc7ca3"
 # The failed original run is never relabelled as a successful certification.
 # Bind only the distinct formal dual-provenance proof after independent review.
-FORMAL_PINS = None
+FORMAL_PINS = {'archive_sha256': 'da073c12b4352b48524a8a283162dd2c2591d6dacb5d4ccfaf873dd53059d5ff',
+ 'archive_size': 2943,
+ 'artifact': 18467285825,
+ 'job': 165065810570,
+ 'parent': '49437cb74cb09944380af9e1985c3f7fdc346824',
+ 'receipt_sha256': '1bd40abc3aa4486d3cda3fb79f25af37eccc717bebb4e09a0205d88180c44840',
+ 'recovery': {'job': 165046416077,
+              'review_sha256': 'efc98f4fd98ef6e9f3c7c40f90d52b2ea272c4ae6bf714b57e7203d74a229246',
+              'run': 53294593063,
+              'shard': {'artifact_id': 18466013568,
+                        'sha256': '35cbc6c4fbc74c710c489356df38cd4b15fb3b7b94e59753167db3ded9eeecfe',
+                        'size': 5262450},
+              'shared': {'artifact_id': 18465826070,
+                         'sha256': 'bce95bee851ae5c4b0ca7735a2954b1604f1e803e1ee71f753115291356bcbcb',
+                         'size': 126293995},
+              'source': '6fc83be6170512bdf22b9e48f26d59edf9950093',
+              'status': 'INDEPENDENTLY_REVIEWED_RECOVERY_EVIDENCE',
+              'tree': 'bc5a02a595d4842fc808cebf24a9576d9ca03f99',
+              'workflow': 477762127},
+ 'recovery_plan_sha256': 'c6dffb464c24b5a54c9aad0b7d93161b6701786fcd995b158dc616b32b3cc3f4',
+ 'run': 53300733672,
+ 'source': 'ec3a90749cfe53843276237289b252c6f27031e6',
+ 'toolchain_sha256': '0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69',
+ 'tree': '72a124450b6a08ed6af4909b42f8bd0f33444e0c',
+ 'workflow': 477810250}
 CERT_BRANCH = "review/novaos114-shard4-recovery-staging"
 CERT_WORKFLOW = ".github/workflows/novaos114-formal-recovery-admission.yml"
 CERT_RUN = FORMAL_PINS["run"] if FORMAL_PINS else None

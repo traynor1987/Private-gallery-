@@ -1,4 +1,4 @@
-name: Build 114 draft release controls (read only)
+name: Build 114 final release controls review (read only)
 on:
   push:
     branches: [review/novaos114-release-preparation-v1]
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Verify dormant release templates and fail-closed pins
+      - name: Verify completed certification pins and dormant production controls
         env:
           NOVAOS114_DRAFT_REVIEW: "1"
           PYTHONPATH: scripts
@@ -28,26 +28,23 @@ jobs:
           python3 -B - <<'PY'
           from novaos_build114_rehearsal_inputs import require_complete_pinset
           from novaos_build114_production import require_production_pins
-          for gate in (require_complete_pinset, require_production_pins):
-              try:
-                  gate()
-              except (ValueError, RuntimeError, AssertionError, SystemExit):
-                  pass
-              else:
-                  raise SystemExit("Draft unexpectedly authorizes incomplete release")
+          require_complete_pinset()
+          try:
+              require_production_pins()
+          except (ValueError, RuntimeError, AssertionError, SystemExit):
+              pass
+          else:
+              raise SystemExit("Production unexpectedly authorizes incomplete release")
           PY
-      - name: Reauthenticate unsigned custody and populated fixture (no key)
+      - name: Authenticate full dual-provenance evidence and exact upgrade inputs (no key)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONPATH: scripts
         run: |
           python3 -B - <<'PY'
           import os
-          from hashlib import sha256
           from collect_novaos_whats_up_pr_first import GitHub
-          from novaos_build114_rehearsal_inputs import preparation_evidence, prepare_receipts, FIXTURE_MEMBER
+          from novaos_build114_rehearsal_inputs import authenticate_evidence
           api = GitHub(os.environ["GITHUB_TOKEN"])
-          app, fixture = prepare_receipts(api, *preparation_evidence(api))
-          print("Exact unsigned SHA-256:", sha256(app).hexdigest())
-          print("Exact populated fixture SHA-256:", sha256(fixture[FIXTURE_MEMBER]).hexdigest())
+          print("Authenticated security evidence SHA-256:", authenticate_evidence(api))
           PY
