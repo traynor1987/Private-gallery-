@@ -1,4 +1,4 @@
-name: NovaOS 115 isolated updater, photo index and captured admission regressions
+name: NovaOS 115 updater recovery, photo checkpoint, Companion transport and compiled inventory
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
 # Isolated next-build UI preview; exact 114 base version retained for fixture compatibility. No release admission.
 on:
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 100
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedAdmission115AndroidTest#offlineNaturalQuestionCannotExposeCaptureAndRevocationRetiresDeniedResult,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#availableUpdateUsesRealMetadataAndExplicitDownloadAndWifiChoice,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#fullEncryptedCacheReportsSessionOnlyWithoutBlockingReview,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#hiddenVaultReviewHasNoSelectionOrTransferActions,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#primaryVaultReviewClosesWhenSeparateAuthorityRevoked'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionCapturedAdmission115AndroidTest#offlineNaturalQuestionCannotExposeCaptureAndRevocationRetiresDeniedResult,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#availableUpdateUsesRealMetadataAndExplicitDownloadAndWifiChoice,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit,uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#pauseWaitsForTransferToStopBeforeResumeAndCancelRemainExplicit,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#fullEncryptedCacheReportsSessionOnlyWithoutBlockingReview,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#hiddenVaultReviewHasNoSelectionOrTransferActions,uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReadOnlyReviewUiTest#primaryVaultReviewClosesWhenSeparateAuthorityRevoked'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -110,7 +110,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.core.update.UpdatePartialFileTest' --tests 'uk.co.traynor.privategallery.core.update.ResumedUpdateTransferTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexDurableStoreTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexedInferenceTest'
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.core.update.UpdatePartialFileTest' --tests 'uk.co.traynor.privategallery.core.update.ResumedUpdateTransferTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexDurableStoreTest' --tests 'uk.co.traynor.privategallery.core.photointelligence.PhotoIndexedInferenceTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest'
       - name: Prepare API 37 emulator
         shell: bash
         run: |
@@ -156,6 +156,12 @@ jobs:
           adb shell wm size 1440x2400
           adb shell wm density 240
           sha256sum -c "$out/debug-apk-sha256.txt"
+          # Discover the compiled inventory without running any tests or opening network access.
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -r -e log true uk.co.traynor.privategallery.hiddenprototype.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/android-discovery.txt"
+          adb uninstall uk.co.traynor.privategallery.hiddenprototype.test
+          adb uninstall uk.co.traynor.privategallery.hiddenprototype
           device_result=0
           adb logcat -c
           additional=app/build/outputs/connected_android_test_additional_output
@@ -205,6 +211,12 @@ jobs:
           print("Exact Android inventory: %s/%s, passed=%s"%(len(found),len(expected),passing))
           if not passing: raise SystemExit("Missing, skipped or failed Android test")
           PY
+      - name: Verify compiled Android historical inventory (discovery only)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/novaos115_preflight_inventory.py "$RUNNER_TEMP/android-discovery.txt" "$RUNNER_TEMP/updates-115-receipt/compiled-android-inventory.json"
       - name: Retain sanitized diagnostic receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

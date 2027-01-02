@@ -237,6 +237,60 @@ final class PhotoIndexStore {
             finally {if(result!=null)result.close();wipe(catalogueKey);wipe(entryKey);wipe(inner);wipe(tag);wipe(savedTag);wipeRows(rows);}
         }
     }
+    /** Read the independently witnessed durable catalogue, not a persisted
+     * scan counter. Only exact, currently authorized snapshot bindings whose
+     * inner records authenticate are counted. This does not verify originals,
+     * claim scan completion, grant consent, write a cursor, or expose IDs. */
+    record Checkpoint(int matchingRows,int eligibleRows,int storedRows) {}
+    Checkpoint checkpoint(long generation,List<PhotoIndexRecordCipher.Binding> candidates) {
+        require(durable!=null&&authority.current()&&generation>0&&candidates!=null&&
+            candidates.size()<=PhotoScanLimits.MAX_ATTEMPTS);
+        synchronized(lock) {
+            byte[] catalogueKey=null,entryKey=null;
+            Map<String,byte[]> rows=null;
+            Set<String> seen=new HashSet<>();
+            try(Lease lease=authority.acquire()) {
+                requireLease(lease);
+                // Validate scope and uniqueness even for uncached or empty
+                // candidates. A foreign generation must not disclose counts.
+                for(var b:candidates) {
+                    requireLease(lease);
+                    require(b!=null&&b.space()==space&&b.generation()==generation&&
+                        authority.bindingCurrent(b)&&seen.add(b.itemId()));
+                }
+                catalogueKey=derive(lease,"catalogue");entryKey=derive(lease,"entry");
+                rows=load(lease,catalogueKey,generation);
+                int matching=0;
+                for(var b:candidates) {
+                    requireLease(lease);require(authority.bindingCurrent(b));
+                    byte[] entry=rows.get(b.itemId());
+                    if(entry==null)continue;
+                    byte[] tag=null,savedTag=null,inner=null;
+                    try {
+                        tag=PhotoIndexRecordCipher.bindingTag(b,entryKey);
+                        savedTag=Arrays.copyOf(entry,BINDING_TAG);
+                        if(!MessageDigest.isEqual(tag,savedTag))continue;
+                        // Revision may have changed since the source snapshot.
+                        // Do not count it unless still current, and never turn
+                        // authority loss or an invalid inner cipher into a miss.
+                        if(!authority.revisionCurrent(b)){
+                            requireLease(lease);require(authority.bindingCurrent(b));continue;
+                        }
+                        inner=Arrays.copyOfRange(entry,BINDING_TAG,entry.length);
+                        try(var authenticated=PhotoIndexRecordCipher.open(b,new SecretKeySpec(entryKey,"AES"),
+                                ()->lease.current()&&current(b),inner)){
+                            authenticated.sensitiveScore();
+                            requireLease(lease);require(current(b));matching++;
+                        }
+                    } finally {wipe(tag);wipe(savedTag);wipe(inner);}
+                }
+                requireLease(lease);
+                return new Checkpoint(matching,candidates.size(),rows.size());
+            } catch(Exception unavailable) {throw new SecurityException("Index checkpoint unavailable");}
+            finally {seen.clear();wipeRows(rows);wipe(catalogueKey);wipe(entryKey);}
+        }
+    }
+
     void put(PhotoIndexRecordCipher.Binding b,float[] image,double sensitive) {
         if(!tryPut(b,image,sensitive))throw new SecurityException("Index capacity reached");
     }
@@ -359,3 +413,4 @@ final class PhotoIndexStore {
         }
     }
 }
+

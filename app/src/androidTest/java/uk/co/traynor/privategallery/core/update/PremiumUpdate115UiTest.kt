@@ -41,6 +41,33 @@ class PremiumUpdate115UiTest {
         }
     }
 
+    @Test fun pauseWaitsForTransferToStopBeforeResumeAndCancelRemainExplicit() {
+        val release = ReleaseMetadata(ReleaseVersion.parse("2.6.11"), "", "", "", "", 114, apkSizeBytes = 224_000_000L)
+        val state = mutableStateOf(NovaUpdateState(UpdatePhase.DOWNLOADING, "Synthetic download", release,
+            bytes = 28_000_000L, total = 224_000_000L))
+        var pauses = 0
+        var resumes = 0
+        var cancels = 0
+        compose.setContent {
+            MaterialTheme {
+                NovaUpdateDownloadInterface(state.value, onCancel = { cancels++ },
+                    onRetry = { resumes++ }, onPause = { pauses++ })
+            }
+        }
+        compose.onNodeWithText("Pause download").performClick()
+        compose.runOnIdle {
+            assertEquals(1, pauses)
+            state.value = state.value.copy(phase=UpdatePhase.PAUSING)
+        }
+        compose.onNodeWithText("Resume download").assertDoesNotExist()
+        compose.onNodeWithText("Continue to Android installer").assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(phase=UpdatePhase.PAUSED) }
+        compose.onNodeWithTag("update-byte-count").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Resume download").performClick()
+        compose.onNodeWithText("Cancel download").performClick()
+        compose.runOnIdle { assertEquals(1, resumes); assertEquals(1, cancels) }
+    }
+
     @Test fun verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit() {
         val state = mutableStateOf(NovaUpdateState(UpdatePhase.DOWNLOADING, "Synthetic download",
             bytes = 1_000_000, total = -1L))

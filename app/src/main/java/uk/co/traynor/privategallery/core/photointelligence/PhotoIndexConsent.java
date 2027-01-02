@@ -83,6 +83,10 @@ public final class PhotoIndexConsent implements AutoCloseable {
         if(!bindingAllowed(binding))throw new SecurityException("Indexing consent retired");
         return binding;
     }
+    long indexGeneration(){
+        if(kind!=Kind.INDEX||!current())throw new SecurityException("Indexing consent unavailable");
+        return from;
+    }
     boolean bindingAllowed(PhotoIndexRecordCipher.Binding b) {
         return kind==Kind.INDEX&&current()&&b!=null&&b.space()==owner&&b.generation()==from&&
             semantic.equals(b.semanticPin())&&sensitive.equals(b.sensitivePin())&&tokenizer.equals(b.tokenizerPin())&&current();
@@ -114,3 +118,4 @@ public final class PhotoIndexConsent implements AutoCloseable {
     }
     @Override public String toString(){return "Photo index consent (redacted)";}
 }
+

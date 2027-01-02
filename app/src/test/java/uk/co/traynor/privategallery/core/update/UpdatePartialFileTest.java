@@ -74,6 +74,26 @@ public class UpdatePartialFileTest {
         } finally { delete(dir); }
     }
 
+    @Test public void pausedSlotCanBeDiscardedOnlyAfterWriterStops() throws Exception {
+        File dir = Files.createTempDirectory("nova-paused-cancel").toFile();
+        try {
+            try (UpdatePartialFile p = UpdatePartialFile.open(dir, A, 10)) {
+                p.beginFull(ETAG);
+                Files.write(p.file().toPath(), new byte[]{1,2,3,4});
+                try { UpdatePartialFile.discardSlot(dir); fail("Concurrent cancel deleted live bytes"); }
+                catch (java.io.IOException expected) {}
+                assertEquals(4L, p.offset());
+                assertTrue(p.retainIncomplete());
+            }
+            UpdatePartialFile.discardSlot(dir);
+            UpdatePartialFile.discardSlot(dir);
+            try (UpdatePartialFile reopened = UpdatePartialFile.open(dir, A, 10)) {
+                assertEquals(0L, reopened.offset());
+                assertFalse(reopened.file().exists());
+            }
+        } finally { delete(dir); }
+    }
+
     private static void delete(File file) {
         File[] children = file.listFiles();
         if (children != null) for (File child : children) delete(child);

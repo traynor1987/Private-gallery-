@@ -71,6 +71,14 @@ internal class PhotoProtectedIndex(
     /** Callback is only a retirement signal, never an authority or resource
      * disposal callback under the originating commit monitor. */
     fun onRetire(action:()->Unit):AutoCloseable=consent.onRetire{action()}
+    /** Owner/model/generation bound checkpoint, not a scan or receipt. */
+    data class Checkpoint(val matchingRows:Int,val eligibleRows:Int,val storedRows:Int)
+    fun checkpoint(rows:List<PhotoVaultScanSource.Row>):Checkpoint {
+        check(current())
+        val result=store.checkpoint(consent.indexGeneration(),rows.map{binding(it)})
+        check(current())
+        return Checkpoint(result.matchingRows(),result.eligibleRows(),result.storedRows())
+    }
     fun lookup(binding:PhotoIndexRecordCipher.Binding):PhotoIndexRecordCipher.Record? = store.lookup(binding)
     fun put(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.put(binding,image,sensitive)
     fun tryPut(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.tryPut(binding,image,sensitive)
@@ -87,3 +95,4 @@ internal class PhotoProtectedIndex(
         retirement.getAndSet(null)?.close()
     }
 }
+

@@ -6515,7 +6515,7 @@ internal fun SettingsHome(
             val progressContent: (@Composable () -> Unit)? = if (liveUpdate != null) ({
                 uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface(
                     liveUpdate, onCancel = { liveUpdater?.cancel() }, onRetry = { resetAboutNavigation(); onDownloadUpdate() },
-                    onOpen = ::resetAboutNavigation)
+                    onOpen = ::resetAboutNavigation, onPause = { liveUpdater?.pause() })
             }) else null
             uk.co.traynor.privategallery.ui.NovaUpdatesAboutHub(
                 installedVersion = BuildConfig.VERSION_NAME,
@@ -6557,7 +6557,7 @@ internal fun SettingsHome(
                 liveUpdate?.release?.notes?.takeIf { it.isNotBlank() && !hideContent }?.let { Text(it) }
                 liveUpdate?.let { value ->
                     uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface(
-                        value, onCancel={liveUpdater?.cancel()}, onRetry=onDownloadUpdate,
+                        value, onCancel={liveUpdater?.cancel()}, onRetry=onDownloadUpdate, onPause={liveUpdater?.pause()},
                     )
                 }
                 liveUpdater?.let { uk.co.traynor.privategallery.core.update.UpdateArchiveSettings(it) }
@@ -6568,7 +6568,7 @@ internal fun SettingsHome(
                 }
                 androidx.compose.material3.OutlinedButton(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onCheckForUpdates() }, enabled=liveUpdate?.busy!=true, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
                 if (liveUpdate?.release != null && !liveUpdate.busy && liveUpdate.phase != uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
-                    Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) { Text(if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY) "Install update" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.FAILED) "Retry download" else "Download update") }
+                    Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) { Text(if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY) "Install update" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.PAUSED) "Resume download" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.FAILED) "Retry download" else "Download update") }
                 } else if (liveUpdate==null && updateAvailable) Button(onClick=onDownloadUpdate,modifier=Modifier.fillMaxWidth()){Text("Download & Install")}
             }
         }

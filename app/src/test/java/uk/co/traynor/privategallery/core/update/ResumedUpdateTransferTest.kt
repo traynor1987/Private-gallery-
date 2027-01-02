@@ -29,6 +29,29 @@ class ResumedUpdateTransferTest {
         assertEquals(2L, meter.sample(5, 5)?.bytesPerSecond)
     }
 
+    @Test fun pauseArrivingDuringBlockingReadRetainsOnlyPreviouslyWrittenPrefix() {
+        val output = ByteArrayOutputStream().apply { write(byteArrayOf(1, 2)) }
+        val digest = MessageDigest.getInstance("SHA-256").apply { update(byteArrayOf(1, 2)) }
+        var paused = false
+        val read = object : java.io.InputStream() {
+            override fun read(): Int = error("Unexpected single-byte read")
+            override fun read(bytes: ByteArray, off: Int, len: Int): Int {
+                bytes[off] = 3
+                paused = true
+                return 1
+            }
+        }
+        val observed = mutableListOf<Long>()
+        try {
+            VerifiedUpdateTransfer.copy(read, output, 5, 10, digest, { paused },
+                { bytes, _ -> observed += bytes }, 2, true)
+            fail("Paused transfer continued writing")
+        } catch (_: java.io.InterruptedIOException) {}
+        assertArrayEquals(byteArrayOf(1, 2), output.toByteArray())
+        assertTrue(observed.isEmpty())
+        assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(byteArrayOf(1, 2)), digest.digest())
+    }
+
     @Test fun incompleteSuffixNeverReportsComplete() {
         val output = ByteArrayOutputStream().apply { write(byteArrayOf(1, 2)) }
         val digest = MessageDigest.getInstance("SHA-256").apply { update(byteArrayOf(1, 2)) }

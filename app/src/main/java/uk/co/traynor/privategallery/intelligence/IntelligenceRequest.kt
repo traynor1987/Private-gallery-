@@ -10,6 +10,7 @@ import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
+import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 
@@ -51,10 +52,21 @@ internal class IntelligenceQuestion(val text: String, val id: String = UUID.rand
     }
 }
 
+/** Raw wire replacement for an isolated acceptance fixture. This does not replace
+ * IntelligenceCloud (including status/budget validation), request binding, consent
+ * or any authority check. The transport must assert permission immediately before
+ * writing a POST; the real request also rechecks permission after the reply. */
+internal interface IntelligenceRequestTransport {
+    fun get(configuration: NovaBrainConfiguration): BrainResponse
+    fun post(configuration: NovaBrainConfiguration, payload: ByteArray, assertMaySend: () -> Unit): BrainResponse
+    fun gatewayHealth(origin: String): BrainResponse
+}
+
 internal class IntelligenceRequest(
     val question: IntelligenceQuestion,
     val provider: AssistantProvider? = null,
     val choice: AssistantProviderChoice? = null,
+    private val transport: IntelligenceRequestTransport? = null,
 ) {
     private val cancelled = AtomicBoolean()
     private val connection = AtomicReference<HttpsURLConnection?>()
@@ -76,7 +88,11 @@ internal class IntelligenceRequest(
     fun execute(
         read: () -> NovaBrainConfiguration?,
         allowed: () -> Boolean,
-        client: IntelligenceCloud = IntelligenceCloud(
+        client: IntelligenceCloud = transport?.let { wire ->
+            // Substitution is restricted to raw replies and writes. Keep the
+            // production budget policy and exact response parser.
+            IntelligenceCloud(get = wire::get, post = wire::post, gatewayHealth = wire::gatewayHealth)
+        } ?: IntelligenceCloud(
             get = { requestTrackedIntelligence(it, track = ::track) },
             post = { config, body, check -> requestTrackedIntelligence(config, body, check, ::track) },
             gatewayHealth = { requestGatewayHealth(it, ::track) },

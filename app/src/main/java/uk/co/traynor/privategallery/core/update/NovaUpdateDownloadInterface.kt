@@ -77,18 +77,20 @@ private fun WifiOnlyChoice() {
 
 /** Presentation only: READY is emitted by the existing verified package path, not a UI timer. */
 @Composable
-internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () -> Unit, onRetry: () -> Unit, onOpen: () -> Unit = {}) {
+internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () -> Unit, onRetry: () -> Unit, onOpen: () -> Unit = {}, onPause: (() -> Unit)? = null) {
     var visible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.phase) {
         if (state.phase == UpdatePhase.DOWNLOADING) visible = true
         if (state.phase == UpdatePhase.UP_TO_DATE || state.phase == UpdatePhase.CANCELLED) visible = false
     }
     val transferring = state.phase == UpdatePhase.DOWNLOADING || state.phase == UpdatePhase.VERIFYING
+    val paused = state.phase == UpdatePhase.PAUSED
+    val stopping = state.phase == UpdatePhase.PAUSING || state.phase == UpdatePhase.CANCELLING
     val verified = state.phase == UpdatePhase.READY || state.phase == UpdatePhase.INSTALLATION_REQUESTED
     if (!visible) {
-        if (transferring || verified || (state.release != null && state.phase in setOf(UpdatePhase.AVAILABLE, UpdatePhase.FAILED))) {
+        if (transferring || paused || stopping || verified || (state.release != null && state.phase in setOf(UpdatePhase.AVAILABLE, UpdatePhase.FAILED))) {
             TextButton(onClick = { onOpen(); visible = true }) {
-                Text(if (transferring) "View download" else "View update details")
+                Text(if (transferring || paused || stopping) "View download" else "View update details")
             }
         }
         return
@@ -113,16 +115,16 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (transferring) {
+                                if (transferring || paused || stopping) {
                                     Image(painterResource(R.drawable.nova_identity), null, Modifier.size(44.dp))
                                     val progress = state.progress
                                     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                        if (progress != null && state.phase == UpdatePhase.DOWNLOADING) {
+                                        if (progress != null && (state.phase == UpdatePhase.DOWNLOADING || (paused && state.bytes > 0))) {
                                             CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(112.dp),
                                                 strokeWidth = 9.dp, color = UpdateTeal, trackColor = UpdateBorder)
                                             Text("${(progress * 100).toInt()}%", Modifier.testTag("update-percent"),
                                                 style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                                        } else CircularProgressIndicator(Modifier.size(112.dp), strokeWidth = 9.dp,
+                                        } else if (!paused) CircularProgressIndicator(Modifier.size(112.dp), strokeWidth = 9.dp,
                                             color = UpdateTeal, trackColor = UpdateBorder)
                                     }
                                 } else if (verified) {
@@ -132,6 +134,9 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                 }
                                 val heading = when (state.phase) {
                                     UpdatePhase.DOWNLOADING -> "Downloading update"
+                                    UpdatePhase.PAUSING -> "Pausing update"
+                                    UpdatePhase.PAUSED -> "Download paused"
+                                    UpdatePhase.CANCELLING -> "Cancelling update"
                                     UpdatePhase.VERIFYING -> "Verifying update"
                                     UpdatePhase.READY -> "Ready to install"
                                     UpdatePhase.INSTALLATION_REQUESTED -> "Installing update"
@@ -142,16 +147,17 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                 Text(heading, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 state.release?.let { release ->
                                     Text("NovaOS ${release.version.raw} · Build ${release.versionCode ?: "—"}", color = UpdateMuted)
-                                    if (!transferring && !verified) release.apkSizeBytes?.let {
+                                    if (!transferring && !verified && !paused && !stopping) release.apkSizeBytes?.let {
                                         Text("${updateMegabytes(it)} MB", color = UpdateMuted)
                                     }
                                 }
                                 Text(state.message, Modifier.testTag("update-transfer-status"), color = UpdateMuted)
                             }
                             when (state.phase) {
-                                UpdatePhase.DOWNLOADING -> {
+                                UpdatePhase.DOWNLOADING, UpdatePhase.PAUSED -> {
                                     UpdatePanel {
-                                        Text(if (state.total > 0) "${updateMegabytes(state.bytes)} / ${updateMegabytes(state.total)} MB"
+                                        Text(if (paused && state.bytes == 0L) "Saved progress unavailable until resume"
+                                            else if (state.total > 0) "${updateMegabytes(state.bytes)} / ${updateMegabytes(state.total)} MB"
                                             else "${updateMegabytes(state.bytes)} MB downloaded · total unavailable",
                                             Modifier.testTag("update-byte-count"))
                                         val speed = state.bytesPerSecond?.takeIf { it > 0 }
@@ -162,7 +168,7 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                                 Text(if (seconds < 60) "About $seconds seconds remaining"
                                                     else "About ${1 + (seconds - 1) / 60} minutes remaining", color = UpdateMuted)
                                             }
-                                        } else Text("Download speed and time remaining unavailable", color = UpdateMuted)
+                                        } else if(!paused) Text("Download speed and time remaining unavailable", color = UpdateMuted)
                                     }
                                 }
                                 UpdatePhase.VERIFYING -> Text("Checking SHA-256, NovaOS package, original signing certificate and build number.",
@@ -173,10 +179,14 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                     color = UpdateMuted)
                                 else -> Unit
                             }
-                            if (transferring || verified) {
+                            if (transferring || paused || stopping || verified) {
                                 UpdatePanel {
-                                    UpdateStage("Download", if (state.phase == UpdatePhase.DOWNLOADING) "In progress" else "Complete",
-                                        state.phase != UpdatePhase.DOWNLOADING)
+                                    UpdateStage("Download", when {
+                                        paused -> "Paused"
+                                        stopping -> "Stopping"
+                                        state.phase == UpdatePhase.DOWNLOADING -> "In progress"
+                                        else -> "Complete"
+                                    }, state.phase == UpdatePhase.VERIFYING || verified)
                                     HorizontalDivider(color = UpdateBorder)
                                     UpdateStage("Verify package", if (verified) "Verified" else if (state.phase == UpdatePhase.VERIFYING) "In progress" else "Pending", verified)
                                     HorizontalDivider(color = UpdateBorder)
@@ -193,7 +203,7 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                     UpdateStage("Package and version validated", "Passed", true)
                                 }
                             }
-                            if (state.phase == UpdatePhase.AVAILABLE || state.phase == UpdatePhase.FAILED) {
+                            if (paused || state.phase == UpdatePhase.AVAILABLE || state.phase == UpdatePhase.FAILED) {
                                 NovaBundledComponents.publicReleaseNotes(state.release?.notes)?.let { notes ->
                                     UpdatePanel { Text("What's new", fontWeight = FontWeight.Bold); Text(notes) }
                                 }
@@ -202,13 +212,25 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                         }
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when {
+                                state.phase == UpdatePhase.DOWNLOADING && onPause != null -> {
+                                    Button(onClick = onPause, modifier = Modifier.fillMaxWidth()) { Text("Pause download") }
+                                    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel download") }
+                                }
                                 transferring -> OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                                     Text("Cancel download")
                                 }
+                                paused -> {
+                                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Resume download") }
+                                    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel download") }
+                                }
+                                stopping -> Unit
                                 state.phase == UpdatePhase.AVAILABLE && state.release != null ->
                                     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Download update") }
                                 state.phase == UpdatePhase.FAILED && state.release != null ->
-                                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Retry download") }
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Retry download") }
+                                        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel download") }
+                                    }
                                 state.phase == UpdatePhase.READY ->
                                     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Continue to Android installer") }
                             }
@@ -220,7 +242,7 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                     else -> "Close"
                                 })
                             }
-                            if (transferring) Text("The download continues while this panel is closed. If interrupted, check for updates and retry; eligible partial downloads can continue. Background completion after process restart is not available.",
+                            if (transferring || stopping || paused) Text("Closing this panel does not stop an active download. Paused or interrupted bytes are revalidated on resume; the download may restart if the server cannot resume. Background completion after process restart is not available.",
                                 color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
                         }
                     }

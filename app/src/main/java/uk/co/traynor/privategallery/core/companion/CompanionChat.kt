@@ -74,8 +74,14 @@ internal data class CompanionResultConsent(
 internal class CompanionChat(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val assistantTransport: IntelligenceRequestTransport?,
     private val allowed: () -> Boolean,
 ) {
+    // Existing production callers always use the tracked HTTPS transport.
+    // Only raw request I/O can be substituted; all controller authority stays live.
+    constructor(context: Context, scope: CoroutineScope, allowed: () -> Boolean) :
+        this(context, scope, null, allowed)
+
     data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String,
         val consent: CompanionCloudConsentPolicy.Snapshot, val consentStatus: CompanionCloudConsentPolicy.Status,
         val messageEpoch: CompanionLocalData.Epoch? = null, val messageReceipt: String? = null,
@@ -945,7 +951,8 @@ internal class CompanionChat(
                 CompanionResultConsent(expected, expectedStatus, checkNotNull(expectedCaptured), checkNotNull(expectedCapturedStatus)),
                 checkNotNull(review.capturedAuthority), review.capturedSources.toList())
         }
-        val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
+        val call = IntelligenceRequest(review.question, review.choice.provider, review.choice,
+            transport = assistantTransport)
         request = call
         contextRequestEpoch = review.messageEpoch
         contextRequestDeadline = review.messageReviewDeadline

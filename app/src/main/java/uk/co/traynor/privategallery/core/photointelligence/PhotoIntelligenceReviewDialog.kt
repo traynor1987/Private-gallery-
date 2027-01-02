@@ -43,6 +43,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import java.util.Locale
 
+/** Aggregate encrypted checkpoint only, never used to grant access or imply a scan. */
+internal data class PhotoIndexCheckpointPresentation(
+    val matching:Int,val eligible:Int,val stored:Int,val truncated:Boolean,val atEnd:Boolean,
+)
 /** Snapshot from the authenticated foreground session only, never persisted or saved. */
 internal data class PhotoIntelligenceReviewState(
     val matches: List<PhotoReviewPolicy.Match>,
@@ -56,6 +60,7 @@ internal data class PhotoIntelligenceReviewState(
     val paused:Boolean=false,
     val stopReason:PhotoScanLimits.Stop=PhotoScanLimits.Stop.NONE,
     val indexProgress:PhotoVaultReviewSession.IndexProgress?=null,
+    val indexCheckpoint:PhotoIndexCheckpointPresentation?=null,
 )
 
 /**
@@ -125,6 +130,15 @@ internal fun PhotoIntelligenceReviewDialog(
                 if(transferStatus.isNotBlank())Text(transferStatus)
                 Text("Scanned ${state.scanned} · skipped ${state.skipped}"+(if(readOnly)"" else " · selected $count"),
                     style=MaterialTheme.typography.bodyMedium)
+                state.indexCheckpoint?.let{checkpoint->
+                    val observed=if(checkpoint.atEnd)"after this review" else "at review start"
+                    Text("Saved index checkpoint $observed · ${checkpoint.matching} / ${checkpoint.eligible} eligible snapshot entries matched",
+                        style=MaterialTheme.typography.bodySmall)
+                    Text("${checkpoint.stored} / ${PhotoIndexStore.MAX_ROWS} encrypted cache slots occupied."+
+                        (if(checkpoint.truncated)" Snapshot limited." else "")+
+                        " Cached entries are not a completed scan; originals are checked again during review.",
+                        style=MaterialTheme.typography.bodySmall)
+                }
                 state.indexProgress?.let{progress->
                     Text("Encrypted cache · reused ${progress.reused} · newly cached ${progress.saved}",
                         style=MaterialTheme.typography.bodySmall)
@@ -261,3 +275,4 @@ internal fun PhotoIntelligenceReviewDialog(
         TextButton(onClick={onQuery(PhotoReviewDisplayPolicy.PORTRAIT_QUERY)}){Text("Women’s portraits")}
     }
 }
+

@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -20,13 +21,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.guardian.*
+import uk.co.traynor.privategallery.intelligence.IntelligenceRequestTransport
 
 /** Actual owner-question controller negative admission on the existing offline CI
  * emulator. The encrypted capture is fictional, not an enrolled live notification.
  * No authority is fabricated, no provider is called, and no reflection seeds chat state.
+ * A fail-closed raw wire observer proves even an injected recorder cannot bypass admission.
  * This does not claim positive verified-advisory admission or transport acceptance. */
 @RunWith(AndroidJUnit4::class)
 class CompanionCapturedAdmission115AndroidTest {
@@ -49,6 +53,18 @@ class CompanionCapturedAdmission115AndroidTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         var controller: CompanionChat? = null
+        val wireCalls = AtomicInteger()
+        val deniedWire = object : IntelligenceRequestTransport {
+            private fun unexpected(): BrainResponse {
+                wireCalls.incrementAndGet()
+                // No actual provider transport exists in this fixture.
+                throw AssertionError("Offline controller unexpectedly reached the wire")
+            }
+            override fun get(configuration: NovaBrainConfiguration) = unexpected()
+            override fun gatewayHealth(origin: String) = unexpected()
+            override fun post(configuration: NovaBrainConfiguration, payload: ByteArray,
+                              assertMaySend: () -> Unit) = unexpected()
+        }
         try {
             // Real scoped provider configuration, deliberately non-routable domain
             // and a fictional token. No listener, capture or advisory authority.
@@ -84,7 +100,7 @@ class CompanionCapturedAdmission115AndroidTest {
             assertEquals(added.addedIds, reopened.whatsUpRows(days, now).map { it.id }.toSet())
 
             val chat = withContext(Dispatchers.Main.immediate) {
-                CompanionChat(isolated, scope) { true }.also {
+                CompanionChat(isolated, scope, deniedWire) { true }.also {
                     controller = it
                     it.restoreRemembered()
                 }
@@ -107,6 +123,7 @@ class CompanionCapturedAdmission115AndroidTest {
                 assertNull(chat.current.value.review)
                 assertTrue(chat.current.value.exchanges.isEmpty())
                 assertFalse(chat.current.value.busy)
+                assertEquals(0, wireCalls.get())
 
                 chat.setLocalAccess(access, false)
                 assertFalse(chat.localAccessEnabled(access))
@@ -121,6 +138,7 @@ class CompanionCapturedAdmission115AndroidTest {
                 assertNull(chat.current.value.review)
                 assertTrue(chat.current.value.exchanges.isEmpty())
                 assertFalse(chat.current.value.busy)
+                assertEquals(0, wireCalls.get())
             }
         } finally {
             withContext(NonCancellable + Dispatchers.Main.immediate) {

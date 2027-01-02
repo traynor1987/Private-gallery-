@@ -70,6 +70,26 @@ internal fun PackageInfo.signers(): List<String> = signingInfo?.apkContentsSigne
     HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
 }
 
+/** Same identity and lock for transfer and restart inspection. */
+internal fun openNovaUpdatePartial(context: Context, release: NovaStoreRelease, expectedSize: Long):
+    uk.co.traynor.privategallery.core.update.UpdatePartialFile? {
+    if (release.packageName != NOVA_PACKAGE || expectedSize !in 1..MAX_APK_BYTES) return null
+    val directory = File(context.cacheDir, "updates")
+    val staging = File(directory, "pending")
+    check(!Files.isSymbolicLink(directory.toPath()) && !Files.isSymbolicLink(staging.toPath()))
+    val identity = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+        listOf(release.packageName, release.versionName, release.versionCode.toString(), release.certificate,
+            release.sha256, release.url, expectedSize.toString()).joinToString("\u0000").toByteArray(Charsets.UTF_8)))
+    return uk.co.traynor.privategallery.core.update.UpdatePartialFile.open(File(staging, "resumable"), identity, expectedSize)
+}
+
+internal fun discardNovaUpdatePartial(context: Context) {
+    val directory = File(context.cacheDir, "updates")
+    val staging = File(directory, "pending")
+    check(!Files.isSymbolicLink(directory.toPath()) && !Files.isSymbolicLink(staging.toPath()))
+    uk.co.traynor.privategallery.core.update.UpdatePartialFile.discardSlot(File(staging, "resumable"))
+}
+
 internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease,
     onProgress: (Long, Long) -> Unit = { _, _ -> },
     cancelled: () -> Boolean = { false },
@@ -79,17 +99,12 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
     resumePartial: Boolean = false,
     discardPartial: () -> Boolean = { false },
     onTransferStart: (Long) -> Unit = {},
+    onRetainedPrefix: (Long) -> Unit = {},
 ): File {
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val staging = File(directory, "pending").apply { mkdirs() }
-    val partial = if (resumePartial && release.packageName == NOVA_PACKAGE && expectedSize != null &&
-        expectedSize in 1..MAX_APK_BYTES) {
-        check(!Files.isSymbolicLink(directory.toPath()) && !Files.isSymbolicLink(staging.toPath()))
-        val identity = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
-            listOf(release.packageName, release.versionName, release.versionCode.toString(), release.certificate,
-                release.sha256, release.url, expectedSize.toString()).joinToString("\u0000").toByteArray(Charsets.UTF_8)))
-        uk.co.traynor.privategallery.core.update.UpdatePartialFile.open(File(staging, "resumable"), identity, expectedSize)
-    } else null
+    val partial = if (resumePartial && expectedSize != null)
+        openNovaUpdatePartial(context, release, expectedSize) else null
     val output = partial?.file() ?: File.createTempFile("nova-store-", ".apk", staging)
     try {
         var target = URI(release.url)
@@ -181,6 +196,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
             candidate.packageName, candidate.longVersionCode, candidate.versionName,
             candidate.signers(), installed?.longVersionCode,
         ))
+        if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
         val verified = if (partial == null) File(directory, output.name)
             else File.createTempFile("nova-store-", ".apk", directory)
         try {
@@ -197,7 +213,10 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
         }
     } catch (error: Exception) {
         if (partial == null) output.delete()
-        else if (error is java.io.IOException && !discardPartial()) partial.retainIncomplete()
+        else if (error is java.io.IOException && !discardPartial()) {
+            val retained = if (partial.retainIncomplete()) partial.offset() else 0L
+            onRetainedPrefix(retained)
+        }
         else partial.discard()
         throw error
     } finally {

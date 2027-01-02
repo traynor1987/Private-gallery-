@@ -22,6 +22,7 @@ internal object VerifiedUpdateTransfer {
             while(true) {
                 if(cancelled())throw InterruptedIOException("Download cancelled")
                 val count=input.read(buffer)
+                if(cancelled())throw InterruptedIOException("Download cancelled")
                 if(count<0)break
                 if(count==0)continue
                 bytes+=count

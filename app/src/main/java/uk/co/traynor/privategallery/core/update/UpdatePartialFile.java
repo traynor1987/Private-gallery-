@@ -43,6 +43,25 @@ public final class UpdatePartialFile implements Closeable {
         }
     }
 
+    /** Explicit cancellation also retires an already paused prefix. The same
+     * transfer lock prevents deletion while a writer still owns the slot. */
+    public static void discardSlot(File directory) throws IOException {
+        Path root = directory.toPath();
+        if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) return;
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Invalid partial directory");
+        try (FileChannel channel = FileChannel.open(root.resolve("transfer.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            try (FileLock lock = channel.tryLock()) {
+                if (lock == null) throw new IOException("Another update transfer is active");
+                Files.deleteIfExists(root.resolve("partial.identity"));
+                Files.deleteIfExists(root.resolve("partial.apk"));
+            }
+        } catch (java.nio.channels.OverlappingFileLockException active) {
+            throw new IOException("Another update transfer is active", active);
+        }
+    }
+
     private UpdatePartialFile(Path root, String identity, long total, FileChannel channel, FileLock lock)
             throws IOException {
         this.part = root.resolve("partial.apk");

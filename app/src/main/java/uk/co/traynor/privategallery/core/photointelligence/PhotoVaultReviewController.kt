@@ -69,13 +69,22 @@ internal class PhotoVaultReviewController(
                 val index=enrollment?.index
                 val snapshot=scanSource.snapshot()
                 val reviewedRows=LinkedHashMap<PhotoReviewPolicy.Item,PhotoVaultScanSource.Row>()
+                // Reconstruct progress from authenticated persisted records
+                // on each explicit enrollment, including after process death.
+                // Keep it separate from scanned/reviewed counts.
+                var checkpoint=index?.checkpoint(snapshot.rows)
+                var checkpointAtEnd=false
                 var scanned=0;var skipped=snapshot.unsupported;var stopped=false;var paused=false
                 var stopReason=PhotoScanLimits.Stop.NONE
                 fun publish(ended:Boolean){
                     requireActive()
                     val result=PhotoIntelligenceReviewState(owned.results(),emptySet(),scanned,skipped,ended,
                         ended&&!stopped&&!snapshot.truncated,true,stopped,paused,stopReason,
-                        indexProgress=if(index!=null)owned.indexProgress() else null)
+                        indexProgress=if(index!=null)owned.indexProgress() else null,
+                        indexCheckpoint=checkpoint?.let{
+                            PhotoIndexCheckpointPresentation(it.matchingRows,it.eligibleRows,it.storedRows,
+                                snapshot.truncated,checkpointAtEnd)
+                        })
                     if(!gate.publish{mutableState.value=State.Review(result)})error("Vault photo review ended")
                 }
                 publish(false)
@@ -92,6 +101,14 @@ internal class PhotoVaultReviewController(
                         PhotoVaultReviewSession.ScanResult.FULL->{stopped=true;break}
                     }
                     if((scanned+skipped)%8==0)publish(false)
+                }
+                // No further checkpoint pass on unsafe thermal conditions.
+                // Per-row commits survive even if the review is cancelled
+                // before this optional final authenticated observation.
+                if(index!=null&&boundary.safeThermal()&&stopReason==PhotoScanLimits.Stop.NONE&&!gate.stopRequested()){
+                    requireActive()
+                    checkpoint=index.checkpoint(snapshot.rows)
+                    checkpointAtEnd=true
                 }
                 owned.finishScan()
                 rows=reviewedRows.toMap()
@@ -165,3 +182,4 @@ internal class PhotoVaultReviewController(
         if(gate.close{mutableState.value=State.Closed})worker.cancel()
     }
 }
+

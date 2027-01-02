@@ -14,9 +14,10 @@ public class PhotoIndexDurableStoreTest {
         PhotoIndexRecordCipher.Space.PRIMARY,"fixture",PIN+":8", PIN,PIN,PIN,1);
     static final class Authority implements PhotoIndexStore.Authority {
         boolean live=true;
+        boolean revision=true;
         public boolean current(){return live;}
         public boolean bindingCurrent(PhotoIndexRecordCipher.Binding b){return live;}
-        public boolean revisionCurrent(PhotoIndexRecordCipher.Binding b){return live;}
+        public boolean revisionCurrent(PhotoIndexRecordCipher.Binding b){return live&&revision;}
         public boolean maintenanceAllowed(String id,long from,long to){return live;}
         public PhotoIndexStore.Lease acquire() {
             return new PhotoIndexStore.Lease() {
@@ -166,7 +167,44 @@ public class PhotoIndexDurableStoreTest {
             deny(()->reopened.tryPut(excess,image(),0.75));
         }finally{removeTree(root);}
     }
+    @Test public void checkpointReconstructsOnlyAuthenticatedExactSnapshotBindings()throws Exception {
+        File root=Files.createTempDirectory("checkpoint-index").toFile();
+        File cold=Files.createTempDirectory("checkpoint-cold").toFile();
+        try {
+            var keys=new Keys();var authority=new Authority();
+            var catalogue=store(root,authority,keys,true);
+            var other=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,"other",PIN+":8",PIN,PIN,PIN,1);
+            var revised=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,"fixture","b".repeat(64)+":8",PIN,PIN,PIN,1);
+            var changedModel=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,"fixture",PIN+":8","b".repeat(64),PIN,PIN,1);
+            var foreign=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.HIDDEN,"fixture",PIN+":8",PIN,PIN,PIN,1);
+            assertTrue(new PhotoIndexStore.Checkpoint(0,2,0).equals(catalogue.checkpoint(1,List.of(BINDING,other))));
+            catalogue.put(BINDING,image(),0.25);
+            assertTrue(new PhotoIndexStore.Checkpoint(1,2,1).equals(catalogue.checkpoint(1,List.of(BINDING,other))));
+            assertTrue(new PhotoIndexStore.Checkpoint(0,2,1).equals(catalogue.checkpoint(1,List.of(revised,other))));
+            assertTrue(new PhotoIndexStore.Checkpoint(0,1,1).equals(catalogue.checkpoint(1,List.of(changedModel))));
+            assertTrue(new PhotoIndexStore.Checkpoint(0,0,1).equals(catalogue.checkpoint(1,List.of())));
+            deny(()->catalogue.checkpoint(1,List.of(BINDING,BINDING)));
+            deny(()->catalogue.checkpoint(1,List.of(foreign)));
+            deny(()->catalogue.checkpoint(2,List.of()));
+            authority.revision=false;
+            assertTrue(new PhotoIndexStore.Checkpoint(0,1,1).equals(catalogue.checkpoint(1,List.of(BINDING))));
+            authority.revision=true;
+            // No in-process observer at this path: all counts are reconstructed
+            // from the current ciphertext + independent durable witness.
+            byte[] encrypted=Files.readAllBytes(record(root).toPath());
+            File folder=new File(cold,"photo-index-durable-v1-primary");
+            assertTrue(folder.mkdirs());
+            File replica=new File(folder,record(root).getName());Files.write(replica.toPath(),encrypted);
+            var reopened=store(cold,authority,keys,false);
+            assertTrue(new PhotoIndexStore.Checkpoint(1,2,1).equals(reopened.checkpoint(1,List.of(BINDING,other))));
+            assertTrue(Arrays.equals(encrypted,Files.readAllBytes(replica.toPath())));
+            authority.live=false;deny(()->reopened.checkpoint(1,List.of(BINDING)));authority.live=true;
+            encrypted[encrypted.length-1]^=1;Files.write(replica.toPath(),encrypted);
+            deny(()->reopened.checkpoint(1,List.of(BINDING)));
+        }finally{removeTree(root);removeTree(cold);}
+    }
     public static void main(String[] args)throws Exception{
-         PhotoIndexDurableStoreTest t=new PhotoIndexDurableStoreTest();t.authenticReplayAndDeletionRejected();t.interruptedRetirementQuarantinesBothSnapshots();t.missingBothNeverImplicitlyEnrolls();t.staleRevisionAndMaintenanceCannotReuseEntry();t.fullCatalogueAdmitsSessionOnlyWithoutLosingAuthenticatedRows();System.out.println("F03 durable catalogue tests passed");
+         PhotoIndexDurableStoreTest t=new PhotoIndexDurableStoreTest();t.authenticReplayAndDeletionRejected();t.interruptedRetirementQuarantinesBothSnapshots();t.missingBothNeverImplicitlyEnrolls();t.staleRevisionAndMaintenanceCannotReuseEntry();t.fullCatalogueAdmitsSessionOnlyWithoutLosingAuthenticatedRows();t.checkpointReconstructsOnlyAuthenticatedExactSnapshotBindings();System.out.println("F03 durable catalogue tests passed");
     }
 }
+

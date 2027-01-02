@@ -413,6 +413,102 @@ class IntelligenceCloudTest {
         assertEquals(4, received.size)
     }
 
+    /** Wire-only substitution uses the same request binding, parser, live permission,
+     * budget and response checks as the production controller. No network or owner data. */
+    @Test fun rawTransportSeamRetainsBudgetConsentAndReplyValidation() {
+        val fixture = configuration.copy(origin = "https://assistant-fixture.invalid")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "fixture-selection", "fixture-connection")
+        val question = "What did Synthetic Leo ask me to buy on SMS?"
+        val approved = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+            .build(question, "DEVICE_MESSAGES", "Please buy fictional teal apples.", ASSISTANT_CONTEXT_LIMIT))
+        var permitted = true
+        var healthy = true
+        var funded = true
+        var matchingReply = true
+        var beforeWrite: () -> Unit = {}
+        var afterWrite: () -> Unit = {}
+        var healthReads = 0
+        var statusReads = 0
+        var writes = 0
+        var lastId: String? = null
+        var lastBuffer: ByteArray? = null
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+                if (!funded) getJSONObject("budget").put("remaining_micro_usd", 0)
+            }
+        val wire = object : IntelligenceRequestTransport {
+            override fun gatewayHealth(origin: String): BrainResponse {
+                assertEquals(fixture.origin, origin)
+                healthReads++
+                return JSONObject().put("status", "ok")
+                    .put("service", if (healthy) "nova-openai-gateway" else "unexpected").http()
+            }
+            override fun get(configuration: NovaBrainConfiguration): BrainResponse {
+                assertEquals(fixture, configuration)
+                statusReads++
+                return ready().http()
+            }
+            override fun post(configuration: NovaBrainConfiguration, payload: ByteArray,
+                              assertMaySend: () -> Unit): BrainResponse {
+                assertEquals(fixture, configuration)
+                beforeWrite()
+                assertMaySend()
+                val json = JSONObject(payload.decodeToString())
+                assertEquals(setOf("message", "consent", "request_id", "protocol_version"), json.keys().asSequence().toSet())
+                assertEquals(approved, json.getString("message"))
+                val id = json.getString("request_id")
+                lastId = id
+                lastBuffer = payload
+                writes++
+                afterWrite()
+                return ready().put("source", "assistant_prediction")
+                    .put("request_id", if (matchingReply) id else "00000000-0000-0000-0000-000000000000")
+                    .put("provider_billing_verified", false).put("answer", "Synthetic teal apples reply").http()
+            }
+        }
+        fun fresh() = IntelligenceRequest(IntelligenceQuestion(question), choice.provider, choice, transport = wire)
+        fun run(request: IntelligenceRequest = fresh()) = request.execute({ fixture }, { permitted }, approvedText = approved)
+
+        permitted = false
+        assertThrows(CancellationException::class.java) { run() }
+        assertEquals(0, healthReads)
+        permitted = true
+        healthy = false
+        assertFalse(run().cloud)
+        assertEquals(0, statusReads)
+        healthy = true
+        funded = false
+        assertFalse(run().cloud)
+        assertEquals(0, writes)
+        funded = true
+
+        val first = fresh()
+        val result = run(first)
+        assertTrue(result.cloud)
+        assertEquals("Synthetic teal apples reply", result.answer)
+        assertEquals(first.question.id, lastId)
+        assertTrue(checkNotNull(lastBuffer).all { it == 0.toByte() })
+        assertEquals(1, writes)
+
+        beforeWrite = { permitted = false }
+        assertThrows(CancellationException::class.java) { run() }
+        assertEquals(1, writes)
+        permitted = true
+        beforeWrite = {}
+        afterWrite = { permitted = false }
+        assertThrows(CancellationException::class.java) { run() }
+        assertEquals(2, writes)
+        assertTrue(checkNotNull(lastBuffer).all { it == 0.toByte() })
+
+        permitted = true
+        afterWrite = {}
+        matchingReply = false
+        assertFalse(run().cloud)
+        assertEquals(3, writes)
+    }
+
     @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
         val question = "Can you explain that?"
         val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)

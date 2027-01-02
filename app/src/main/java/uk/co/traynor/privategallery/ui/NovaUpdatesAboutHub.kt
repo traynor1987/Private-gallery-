@@ -190,7 +190,7 @@ internal fun NovaUpdatesAboutHub(installedVersion: String, installedBuild: Long,
                 }
                 if (!testEdition && (state?.release != null || updateAvailable ||
                         state?.phase in setOf(UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.FAILED,
-                            UpdatePhase.CANCELLED, UpdatePhase.INSTALLATION_REQUESTED))) {
+                            UpdatePhase.PAUSED, UpdatePhase.PAUSING, UpdatePhase.CANCELLING, UpdatePhase.CANCELLED, UpdatePhase.INSTALLATION_REQUESTED))) {
                     HubCard {
                         Text("Update package", color = HubText, style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold)
@@ -208,6 +208,7 @@ internal fun NovaUpdatesAboutHub(installedVersion: String, installedBuild: Long,
                                 Text(when (state.phase) {
                                     UpdatePhase.READY -> "Install update"
                                     UpdatePhase.FAILED -> "Retry download"
+                                    UpdatePhase.PAUSED -> "Resume download"
                                     else -> "Download update"
                                 })
                             }
