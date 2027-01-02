@@ -1,0 +1,40 @@
+name: NovaOS 115 isolated Companion routing diagnostic
+# Classifier-only regression: no app package, signer, production admission, secrets or provider calls.
+on:
+  push:
+    branches: [feature/novaos115-updates-about]
+    paths:
+      - '.github/workflows/novaos115-companion-routing-diagnostic.yml'
+      - 'app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQuery.kt'
+      - 'app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionNaturalMessageRouting115Cases.kt'
+permissions:
+  contents: read
+concurrency:
+  group: novaos115-standalone-routing-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  routing:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/feature/novaos115-updates-about' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Compile exact production classifiers and execute synthetic regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          command -v kotlinc
+          kotlinc -version
+          d=app/src/main/java/uk/co/traynor/privategallery/core/companion
+          t=app/src/test/java/uk/co/traynor/privategallery/core/companion
+          mkdir -p "$RUNNER_TEMP/routing-classes"
+          javac --release 17 -d "$RUNNER_TEMP/routing-classes" "$d/CompanionDomainIntent.java" "$d/CompanionIncomingAnalysis.java" "$d/CompanionMessageTarget.java"
+          kotlinc -jvm-target 17 -classpath "$RUNNER_TEMP/routing-classes" "$d/CompanionLocalQuery.kt" "$t/CompanionNaturalMessageRouting115Cases.kt" -include-runtime -d "$RUNNER_TEMP/routing.jar"
+          java -cp "$RUNNER_TEMP/routing.jar:$RUNNER_TEMP/routing-classes" uk.co.traynor.privategallery.core.companion.CompanionNaturalMessageRouting115CasesKt
