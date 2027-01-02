@@ -113,6 +113,32 @@ def bindings(api, repo, controls, token):
     }
 
 
+def activated_preflight(api, controls, tree, before, workflow_id):
+    """Require a unique successful marker-free protected preflight before original-key access."""
+    from novaos_build104_admission import check_single_push
+    from novaos_build104_receipts import attempt_jobs, latest_job, paged_items, verified_run
+
+    rows = paged_items(api, f"actions/workflows/{workflow_id}/runs", "workflow_runs",
+                       branch=BRANCH, event="push", head_sha=controls)
+    require(len(rows) == 1, "Missing or replayed deployed rehearsal preflight")
+    run = verified_run(api, rows[0]["id"], workflow_id, WORKFLOW, controls, tree, BRANCH, "push")
+    check_single_push(api, run, workflow_id)
+    require(timestamp(run["updated_at"], "rehearsal preflight completion") < before,
+            "Rehearsal approval predates completed deployed preflight")
+    jobs = attempt_jobs(api, run)
+    name = "Identify approval or verify live Build 114 controls"
+    latest_job(api, run, name, {"Require the reviewed admission and hosted interfaces",
+        "Host checks of the runtime-proven focus and welcome adaptation",
+        "Determine whether the exact Git tree contains an owner marker",
+        "Verify the deployed controls and reused evidence"}, inventory=jobs)
+    skipped = {"Authenticate the exact owner approval commit", "Build 114 receipt-only populated rehearsal"}
+    require(set(jobs) == {1} and len(jobs[1]) == 3 and
+            {row.get("name") for row in jobs[1]} == skipped | {name} and
+            all(row.get("status") == "completed" and row.get("conclusion") == "skipped"
+                for row in jobs[1] if row.get("name") in skipped),
+            "Rehearsal preflight must not access the original key")
+
+
 def rehearsal_authority(api, repo, run, approval, token):
     from novaos_build104_admission import audit_bytes, check_single_push, protected_controls, verify_product
 
@@ -122,6 +148,8 @@ def rehearsal_authority(api, repo, run, approval, token):
     policy, policy_digest = read_policy(repo, controls)
     protected_controls(api, policy, head)
     intent = bindings(api, repo, controls, token)
+    activated_preflight(api, controls, intent["controls_tree"],
+                        timestamp(run["created_at"], "approval run creation"), run["workflow_id"])
     intent["technical_audit_sha256"] = sha256(audit_bytes(api, approval["review_blob"])).hexdigest()
     require(sha256(canonical(intent).encode()).hexdigest() == approval["intent_sha256"],
             "Owner authorization does not bind this exact rehearsal intent")

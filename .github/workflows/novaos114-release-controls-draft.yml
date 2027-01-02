@@ -2,7 +2,11 @@ name: Build 114 draft release controls (read only)
 on:
   push:
     branches: [review/novaos114-release-preparation-v1]
-    paths: [.github/workflows/novaos114-release-controls-draft.yml]
+    paths:
+      - .github/workflows/novaos114-release-controls-draft.yml
+      - scripts/novaos_build114_*.py
+      - scripts/tests/test_build114*.py
+      - docs/novaos2/release-controls/build114-*.yml
 permissions:
   contents: read
   actions: read

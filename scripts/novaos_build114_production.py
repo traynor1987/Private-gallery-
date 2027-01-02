@@ -16,7 +16,7 @@ from novaos_build104_dispatch import PRODUCTION, verify_owner_push
 from novaos_build104_receipts import attempt_jobs, latest_job, paged_items, parse, verified_run
 from novaos107_rehearsal_artifact import artifact
 from novaos_build114_rehearsal_admission import (
-    OWNER_ID, audit, bindings, marker as rehearsal_marker, read_policy,
+    OWNER_ID, activated_preflight as rehearsal_preflight, audit, bindings, marker as rehearsal_marker, read_policy,
 )
 from novaos_build114_rehearsal_pins import *
 from novaos_build114_rehearsal_inputs import (
@@ -83,6 +83,8 @@ def historical(api, repo, token):
     old_run = verified_run(api, REHEARSAL.run, None, WORKFLOW, REHEARSAL_HEAD, REHEARSAL_TREE, BRANCH, "push")
     check_single_push(api, old_run, old_run["workflow_id"])
     old = bindings(api, repo, prior["parent"], token)
+    rehearsal_preflight(api, prior["parent"], old["controls_tree"],
+                        timestamp(old_run["created_at"], "historical authorization"), old_run["workflow_id"])
     old["technical_audit_sha256"] = sha256(audit_bytes(api, prior["review_blob"])).hexdigest()
     require(sha256(canonical(old).encode()).hexdigest() == prior["intent_sha256"],
             "Historical authorization does not bind the exact rehearsal")

@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from novaos_build114_rehearsal_admission import marker, MARKER, TEMPLATE, WORKFLOW
@@ -69,6 +70,38 @@ class WorkflowScopeTests(unittest.TestCase):
         self.assertLess(template.index(b'--recheck'), template.index(b'secrets.PRIVATE_GALLERY_SIGNING_'))
         self.assertLess(template.index(b'secrets.PRIVATE_GALLERY_SIGNING_'), template.index(b'android-emulator-runner@'))
         self.assertIn(b'if: always()', template)
+
+class ActivationTests(unittest.TestCase):
+    @patch("novaos_build104_admission.check_single_push")
+    @patch("novaos_build104_receipts.latest_job")
+    @patch("novaos_build104_receipts.attempt_jobs")
+    @patch("novaos_build104_receipts.verified_run")
+    @patch("novaos_build104_receipts.paged_items")
+    def test_requires_unique_successful_marker_free_preflight(self, pages, verified, jobs, latest, check):
+        from novaos_build114_rehearsal_admission import activated_preflight
+        from novaos_build100_manual_audit import timestamp
+        pages.return_value = [{"id": 123}]
+        verified.return_value = {"updated_at": "2027-01-02T09:00:00Z"}
+        rows = [{"name":"Identify approval or verify live Build 114 controls","status":"completed","conclusion":"success"},
+                {"name":"Authenticate the exact owner approval commit","status":"completed","conclusion":"skipped"},
+                {"name":"Build 114 receipt-only populated rehearsal","status":"completed","conclusion":"skipped"}]
+        jobs.return_value={1: rows}
+        before=timestamp("2027-01-02T10:00:00Z","approval")
+        activated_preflight(Mock(),"a"*40,"b"*40,before,1234)
+        rows[2]["conclusion"]="success"
+        with self.assertRaises(ValueError):
+            activated_preflight(Mock(),"a"*40,"b"*40,before,1234)
+        rows[2]["conclusion"]="skipped"
+        pages.return_value=[]
+        with self.assertRaises(ValueError):
+            activated_preflight(Mock(),"a"*40,"b"*40,before,1234)
+        pages.return_value=[{"id":123},{"id":124}]
+        with self.assertRaises(ValueError):
+            activated_preflight(Mock(),"a"*40,"b"*40,before,1234)
+        pages.return_value=[{"id":123}]
+        verified.return_value={"updated_at":"2027-01-02T11:00:00Z"}
+        with self.assertRaises(ValueError):
+            activated_preflight(Mock(),"a"*40,"b"*40,before,1234)
 
 if __name__=="__main__":
     unittest.main()
