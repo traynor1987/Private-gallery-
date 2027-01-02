@@ -68,7 +68,7 @@ class MessageIntelligence110UiTest {
     @Test fun premiumProgressShowsRestoredActualCountsAndDoesNotDispatchUntilExplicitResume() {
         val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
         val scope = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
-            choice.selectionRevision, choice.connectionRevision, setOf("synthetic-conversation"))
+            checkNotNull(choice.selectionRevision), checkNotNull(choice.connectionRevision), setOf("synthetic-conversation"))
         val journal = OwnerHistoryJournal(scope.id, List(253) { "synthetic-pending-$it" }, 289,
             saved = 33, skipped = 0, unavailable = 1, unconfirmed = 3)
         val budget = CloudTeacherStatus("gpt-5-mini", false, true, 99_000_000L, 99_000_000L, 99_000_000L,

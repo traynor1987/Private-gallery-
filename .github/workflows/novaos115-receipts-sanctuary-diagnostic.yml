@@ -1,4 +1,4 @@
-name: NovaOS 115 Companion receipts and Sanctuary recovery
+name: NovaOS 115 isolated integrated Companion acceptance recovery
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
 # Isolated next-build UI preview; exact 114 base version retained for fixture compatibility. No release admission.
 on:
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 100
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionNotificationPipeline114Test#notificationPayloadsPreserveFourSourceIdentitiesAndExactNonreplayedMarkers,uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#coverPremiumSessionAndModePicker,uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#innerPremiumSessionAndModePicker'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionNotificationPipeline114Test#notificationPayloadsPreserveFourSourceIdentitiesAndExactNonreplayedMarkers,uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#coverPremiumSessionAndModePicker,uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#innerPremiumSessionAndModePicker,uk.co.traynor.privategallery.core.companion.CompanionLocalRefresh112Test#optedInRefreshRestoresIntentNotResultAndRechecksScope,uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#dashboardShowsRealFixtureTotalsAndBudgetWithoutGrantingOrSending,uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#premiumProgressShowsRestoredActualCountsAndDoesNotDispatchUntilExplicitResume,uk.co.traynor.privategallery.core.guardian.CompanionCapturedWire115AndroidTest#exactCapturedFourAccountContextsReachRecordingTransportWithoutHeldOrCrossSourceText,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedBreadFromMainWhatsAppRequiresExplicitApplyAndOneDurableTask115,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedMilkFromFriendsWhatsAppRequiresExplicitApplyAndOneDurableTask115,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedReminderMustRejectDifferentThreadEvenWhenBodyMatches115'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -160,7 +160,7 @@ jobs:
           adb logcat -c
           additional=app/build/outputs/connected_android_test_additional_output
           rm -rf "$additional"
-          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" -Pandroid.enableAdditionalTestOutput=true "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/uk.co.traynor.privategallery.hiddenprototype/additional_test_output" || device_result=$?
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES" -Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true -Pandroid.enableAdditionalTestOutput=true "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/uk.co.traynor.privategallery.hiddenprototype/additional_test_output" || device_result=$?
           sha256sum -c "$out/debug-apk-sha256.txt"
           # Retain only fixed-name synthetic Sanctuary view screenshots.
           screenshot_result=0
