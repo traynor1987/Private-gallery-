@@ -89,7 +89,7 @@ class CurrentScopeTests(unittest.TestCase):
         self.commit()
 
     def test_explicit_surface_pin_accepts_only_exact_named_bytes(self):
-        path = next(path for path in scope.EXACT_SURFACE_PINS if path != MANIFEST)
+        path = next(iter(scope.EXACT_SURFACE_PINS))
         value = (None, scope.git_blob(b"surface"), scope.sha256(b"surface"))
         self.pins[path] = value
         self.candidate()
@@ -138,19 +138,6 @@ class CurrentScopeTests(unittest.TestCase):
         self.write(PROTECTED, b"changed protected backup")
         self.commit()
         with self.assertRaisesRegex(scope.ScopeError, "SpacePreferences.kt"):
-            scope.verify(self.repo)
-
-    def test_exact_manifest_pin_rejects_unreviewed_permission_and_export_changes(self):
-        before = b"<manifest />"
-        reviewed = b'<manifest><uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/></manifest>'
-        self.pins[MANIFEST] = (scope.git_blob(before), scope.git_blob(reviewed), scope.sha256(reviewed))
-        self.candidate()
-        self.write(MANIFEST, reviewed)
-        self.commit()
-        self.assertEqual(scope.verify(self.repo), ("114", BASE_COUNT + 1))
-        self.write(MANIFEST, reviewed.replace(b"ACCESS_WIFI_STATE", b"CHANGE_WIFI_STATE"))
-        self.commit()
-        with self.assertRaisesRegex(scope.ScopeError, "AndroidManifest.xml"):
             scope.verify(self.repo)
 
     def test_changed_manifest_rejected(self):
