@@ -1,0 +1,79 @@
+name: NovaOS 115 model-equipped normal-debug development diagnostic
+# Disposable development diagnostic for exact integrated preview; not final certification admission.
+on:
+  push:
+    branches: [diagnostic/novaos115-model-prequalification-v2]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos115-normal-debug-preflight-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' &&
+          github.triggering_actor == 'traynor1987' && github.event.sender.id == 16270479 &&
+          github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/diagnostic/novaos115-model-prequalification-v2' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      NOVA115_PREFLIGHT_SOURCE: ${{ github.sha }}
+      NOVA115_PRODUCT_SOURCE: 97004f59421a0cebcce6d83a793a75c35d840f2d
+      NOVA115_PRODUCT_TREE: f59b38d57ff4868263d3a7832d802857820ee605
+      NOVA115_FOCUSED_REVIEW_SHA256: a5216e2450c3ae909e7e23912377903db72d7e628819d3ccddcc4399250e215d
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - name: Restore exact Gradle dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Authenticate exact product and retrieve admitted producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s  %s\n' 01b6a3c271fa043e8ec0dfbf2e21360987c48dd63bed68885f74681ff20cc80b scripts/novaos115_normal_debug_preflight.sh | sha256sum --check --strict
+          bash scripts/novaos115_normal_debug_preflight.sh setup
+      - name: Compile and verify normal-debug exact app pair and full JVM suite
+        run: bash scripts/novaos115_normal_debug_preflight.sh build
+      - name: Prepare Android 17 emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Discover compiled inventory and run exact model-equipped synthetic focus
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: nova115-normal-debug-preflight
+          force-avd-creation: true
+          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/novaos115_normal_debug_preflight.sh device
+      - name: Dispose of runner-local APKs, source, model and debug signer
+        if: always()
+        run: bash scripts/novaos115_normal_debug_preflight.sh cleanup
+      - name: Retain metadata only, never APKs or raw reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos115-normal-debug-model-equipped-diagnostic-metadata
+          path: ${{ runner.temp }}/nova115-normal-debug-metadata/
+          retention-days: 14
+          if-no-files-found: error
