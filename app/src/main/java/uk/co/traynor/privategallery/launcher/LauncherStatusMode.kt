@@ -123,8 +123,12 @@ internal fun readLauncherStatus(context: Context): LauncherStatusSnapshot {
             levels += slot to level
             // Data technology only when Android reports a connected bearer and in-service radio.
             // Never infer 5G from signal strength, capabilities, or a SIM's carrier.
-            if (dataConnected) runCatching {
+            if (dataConnected && context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) try {
                 perSim?.dataNetworkType?.let(::launcherMobileTechnology)?.let { types[slot] = it }
+            } catch (_: SecurityException) {
+                // A revoked grant must not produce a network label.
+            } catch (_: RuntimeException) {
+                // Telephony unavailable: leave the label unknown.
             }
         }
     val defaultLevel = if (phoneAllowed && airplane != true && subscriptions == null) runCatching {
@@ -155,9 +159,13 @@ private fun launcherPhoneAllowed(context: Context): Boolean =
     context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
 private fun launcherSubscriptions(context: Context): List<SubscriptionInfo>? =
-    if (!launcherPhoneAllowed(context)) null else runCatching {
+    if (context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) null else try {
         context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList
-    }.getOrNull()
+    } catch (_: SecurityException) {
+        null // Permission can be revoked between the check and binder call.
+    } catch (_: RuntimeException) {
+        null // Telephony may be unavailable on this device.
+    }
 
 internal fun launcherMobileTechnology(type: Int): String? = when (type) {
     TelephonyManager.NETWORK_TYPE_NR -> "5G"
@@ -204,8 +212,14 @@ internal fun observeLauncherStatus(context: Context) = callbackFlow<Unit> {
             runCatching {
                 val manager = phone.createForSubscriptionId(id)
                 val callback = RadioCallback()
-                manager.registerTelephonyCallback(TelephonyManager.INCLUDE_LOCATION_DATA_NONE, app.mainExecutor, callback)
-                radios[id] = manager to callback
+                if (app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
+                    try {
+                        manager.registerTelephonyCallback(TelephonyManager.INCLUDE_LOCATION_DATA_NONE, app.mainExecutor, callback)
+                        radios[id] = manager to callback
+                    } catch (_: SecurityException) {
+                        // Grant revoked during registration; keep no callback state.
+                    }
+                }
             }
         }
         changed()
@@ -216,9 +230,17 @@ internal fun observeLauncherStatus(context: Context) = callbackFlow<Unit> {
     }
     fun reconcileSubscriptionAccess() {
         if (launcherPhoneAllowed(app) && !subscriptionRegistered && subscriptions != null) {
-            subscriptionRegistered = runCatching {
-                subscriptions.addOnSubscriptionsChangedListener(app.mainExecutor, subscriptionListener)
-            }.isSuccess
+            subscriptionRegistered = try {
+                if (app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) false
+                else {
+                    subscriptions.addOnSubscriptionsChangedListener(app.mainExecutor, subscriptionListener)
+                    true
+                }
+            } catch (_: SecurityException) {
+                false
+            } catch (_: RuntimeException) {
+                false
+            }
         } else if (!launcherPhoneAllowed(app) && subscriptionRegistered) {
             runCatching { subscriptions?.removeOnSubscriptionsChangedListener(subscriptionListener) }
             subscriptionRegistered = false
