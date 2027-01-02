@@ -1,0 +1,34 @@
+{
+  "blocking_findings": [],
+  "execution": {
+    "job": 165046416077,
+    "run": 53294593063,
+    "shard": {
+      "artifact_id": 18466013568,
+      "sha256": "35cbc6c4fbc74c710c489356df38cd4b15fb3b7b94e59753167db3ded9eeecfe",
+      "size": 5262450
+    },
+    "shared": {
+      "artifact_id": 18465826070,
+      "sha256": "bce95bee851ae5c4b0ca7735a2954b1604f1e803e1ee71f753115291356bcbcb",
+      "size": 126293995
+    },
+    "source": "6fc83be6170512bdf22b9e48f26d59edf9950093",
+    "tree": "bc5a02a595d4842fc808cebf24a9576d9ca03f99",
+    "workflow": 477762127
+  },
+  "findings": [
+    "Independent reviewer verified exact first successful hosted recovery run 53294593063, single job 165046416077, all mandatory steps and both upload witnesses. Failed-diagnostics step correctly skipped.",
+    "Both exact recovery artifact IDs, sizes, ZIP digests and every indexed file were independently verified: 362 shared files and 373 recovered-shard report files. Original shared, seven retained and recipient archives also rehashed.",
+    "Twelve raw XML batches contain 192 unique passing Android cases, no failures, errors or skips. Four genuine passing dedicated SMS-role instrumentation transcripts and hand-back to com.google.android.apps.messaging complete the exact original 196-case shard 4 partition. Fixture cleanup succeeded.",
+    "The original seven passing receipts and recovered partition are disjoint and exactly cover 1743 Android cases. Both JVM inventories contain the original 1404 cases.",
+    "Shared plans differ only in genuine recovery execution source/tree/run and rebuilt app/test/discovery/model-package receipt digests. Original product, scope, inventory, partition, model, runtime and toolchain pins remain identical.",
+    "All 985 APK ZIP member names, uncompressed SHA-256, sizes and compression methods match exactly, without exceptions. Actual distinct debug APK hashes are bound to their own plans.",
+    "The recovery commit delta is limited to the workflow, runner, and corrected androidTest synchronization test. Its bounded wait keeps actual readable gesture assertions and all security checks; frozen product source is unchanged.",
+    "The formal admission workflow is read-only, owner and attempt guarded, and requires the exact two-pin-file delta, independently reviewed artifact pins, raw hosted upload and archived report authentication, exact pair comparison and combined fixture proof. It uploads only a proof receipt; no key or release authorization."
+  ],
+  "kind": "BUILD114_RECOVERY_ARTIFACT_REVIEW",
+  "performed_read_only": true,
+  "schema": 1,
+  "verdict": "PASS"
+}
