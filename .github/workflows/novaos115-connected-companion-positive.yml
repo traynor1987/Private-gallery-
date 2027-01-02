@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' 18e752b580f0dd49946783175868e8830884c74891ec7d6da0a6c729bf86cf1a scripts/verify_novaos115_connected_overlay.py | sha256sum -c
+          printf '%s  %s\n' 5acb327df4a72af2d45185dfa76dd4bc2300617ba526a614f902e3e9c77c077b scripts/verify_novaos115_connected_overlay.py | sha256sum -c
           python3 -B scripts/verify_novaos115_connected_overlay.py
           base="$RUNNER_TEMP/connected-positive-base"
           git worktree add --detach "$base" 3bc41567a5a423b991b379d33c0462984fc8cec9
@@ -161,7 +161,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -accel-check
           bash .github/scripts/prepare_api37_emulator_image.sh --bounded
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/22.0/bin/avdmanager" create avd --force --name novaos115-connected-positive --package 'system-images;android-37.0;google_apis;x86_64' --device pixel_2
-      - name: Run actual connected one-source positive acceptance, isolated loopback namespace
+      - name: Run exact connected SMS acceptance with bounded isolated emulator startup diagnostics
         shell: bash
         run: |
           set -euo pipefail
