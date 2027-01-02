@@ -29,6 +29,10 @@ RELEASED_114_TREE = "edc03a40b182d2265e87fd67f1b861004414c3bf"
 PREVIEW_REF = "refs/heads/feature/novaos115-updates-about"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
+    "photointelligence/PhotoWholeGalleryStore.kt": (None, "15cb3f38188aad88f01a46f13906c9b27b7681e0", "906216632606029812e57f9eb9bfadcff5f43c616e7b1460b48ee51a1f9ec9ee"),
+    "photointelligence/PhotoWholeGalleryPolicy.java": (None, "60be658be2fe7929bc149ea3f2110818ecc82664", "dc4f4f7f789ff2e851a0a4fc3368fa1bba982e45ea2954d4c451affda90c2f11"),
+    "photointelligence/PhotoWholeGalleryJob.kt": (None, "8810fcdeee06cbc8898f4655edf76424fe1d219d", "4b54f1b454d5160f652dee8102cbb338c70db7391838584ae0f27a06f5be05b1"),
+    "photointelligence/PhotoWholeGalleryActivity.kt": (None, "8d89611e9100e65a2e31ccde5b953434446e93e0", "e6c0bc6e962286f3705484b1b293190a00fd975075808e997ae78bd4988f0ef0"),
     "photointelligence/PhotoDeviceTemporaryIndex.java": (None, "93010820c9458e2f65f178994ac0fd8441e6b675", "70072618985468a4a14626f7e9b090049e728d2f7ebd102f1081eb521e9748ff"),
     "photointelligence/PhotoDeviceBackgroundActivity.kt": (None, "1073afd2667d9f55e923eeeb2b2fbb349550bcc6", "db54c5a47402611b2b2c2a2b3c30291aa704a1a434bfde521d9c01ca341e9d79"),
     "photointelligence/PhotoDeviceCheckpointCodec.java": (None, "7803a977fe63b2dc384f39b6f0859ed05632750d", "3c344f3334ed1a40082b4ac66b171831fb56deb98dd932f0ec1be51ec10d3dbd"),
@@ -76,7 +80,7 @@ DRAFT_SOURCE_PINS = {
     "hidden/HiddenRestoreAccess.kt": ("01c34ea7ed84d4bb65b9904ca478d36d87f1177e", "2e11a63fba0e790df86dc3c01866d6e4015dd219", "83e78768d0b30afb2a669f88ef25b31aaa19b1ed64c1fd87fa26ebbd4a7e19eb"),
     "home/NovaNavigation.java": ("018e08fd28f86ae3528dd5ad634065d6ea595913", "30d70ef7b406e9d2f948e4b8c3570e772cfc01e0", "044609359ad60eab86b4848a20cf1c2ffa5092f24018a2b8df874761063a1b3e"),
     "home2/NativeAppBridge.kt": ("c5a24034382120b5656ad233577a9a570d2ce6ab", "9dcadebfadb54db7b8454389e8f172b9fd09aaae", "bfe4b9508e1080b10ef74300774443baf56221ec998b8b013c963c932c5c60e1"),
-    "photointelligence/PhotoDeviceReviewHost.kt": ("d7f60074983936878d54a9653a086273d4420baf", "8623d5e339a6f0c33283c9eb203125849611954c", "f9ff45d1d3cf796f765251a02a5a5f37142d1ae275ac2af9a17fef001ec95afc"),
+    "photointelligence/PhotoDeviceReviewHost.kt": ("d7f60074983936878d54a9653a086273d4420baf", "af1e7b9da3b826732e49cd626ce87a37069d6e04", "31d6bba21827aa9b0681caba87bef2ca6509660c54f42f0f5d37140cf1461ac7"),
     "photointelligence/PhotoIntelligenceReviewDialog.kt": ("fee91937290930fd6495af197b9658150cba550f", "843d4cd65a0e6b0ab42a8137400c7c7968c59520", "e9cbd323210fa2e063e9a3a9dfbefb90e42a717a51c4952f67d6ead9666b3348"),
     "photointelligence/PhotoVaultReviewHost.kt": ("43e58e3320a7a72e88b61ff22b95b88f2a9e1f58", "239cf72397e518b257f8338852c5badb98fc51f8", "cbca707ef4c4dd2175170a05c5c58d666c14ace3ce5ea04715bc2c1ba0e1a052"),
     "ui/NovaBundledComponents.java": (None, "512605e89703c29e5e21c6abdb9d318343a49efe", "9887ccfc601c72b36d15f3d98b1b23eb9c2f5e5c958358e314e973714d3746e5"),
@@ -89,8 +93,8 @@ DRAFT_SOURCE_PINS = {
 EXACT_SURFACE_PINS = {
     "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceRequest.kt": ("14570bab710095dbacc803a4d31c9f2c12813ff0", "309f5b83252d6c1abc2aeb0f2994f1cc09e47a37", "0a186ea01b9c7ae05c5a70e10076f2b4c524be1895acba46e7b400680f57965c"),
     "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt": ("90923ac8155f1ca747fe6ca93dc2f63b72ded14a", "2fb1d01ea2d018fcb062d1fe9120e39612704d63", "e370be07bc3071da1b1093e536f9e7df6c8fb2af4b0900ed39e5433fad6ddb8a"),
-    "app/src/main/AndroidManifest.xml": ("3686703addaaa4aedb9c29df31614aa6dc3ecf95", "6891a74e07ba9aac98984204d2e4c4c4b0c599c3", "7c84b06f57d6773252d8db37f0ee2e5aadc545484651d3e83662192518a85268"),
-    "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": ("f3a4eee390804ba1c4d58a3b7c0f3a950203055c", "277b60bd2129be17413bf2938c77c3b081c98e71", "46e8c8e2990f42b46fd4affc42c8720cd33826033f3e9c98aa2904dc22c82278"),
+    "app/src/main/AndroidManifest.xml": ("3686703addaaa4aedb9c29df31614aa6dc3ecf95", "de928631a859f0b0ce61de2672b81230f88f69ff", "986fa5e996645fae985c0530b28307f2eb9a995cb4180d9b9acdbec16197d763"),
+    "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": ("f3a4eee390804ba1c4d58a3b7c0f3a950203055c", "4fcf60abee59217b80867120325bc78165fd9dd9", "005aa72764dcdd2030337d6c588d961a94767b247f2d4718e3cd81115a80485d"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt": ("7b42a3b9f6ecb85ed42d3275f8634d224db40a77", "9ea37b5c50d68948e585178824cd4bee90736263", "12fc381ebc0bfb3f46824ba64a131665be31cbe07e6062a7a16e42c77efb2410"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/CalculatorUi.kt": ("419821b9a27d63807ad26911ce637db7ff529da9", "e36e056a187c22e53a2e8be895d5037bf07fb694", "ecc9268cda199d6161b6a1e7dc9a5333e5309c8bf3c6e16da71e6821be61adb8"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionIncomingReminder.kt": ("bf3ce583627550b6f3e55c8e57dfab24439e7d6e", "d4bff71cea3ee1fbba0069d4a9931a0b8b59bd30", "09b8b4bab347dfbd1fa7f031c40c2ec7eced7f21d7eabbd0ab4bbd5837c71a1c"),

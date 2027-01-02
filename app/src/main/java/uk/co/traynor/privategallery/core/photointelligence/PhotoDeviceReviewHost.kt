@@ -126,6 +126,9 @@ internal fun PhotoDeviceReviewHost(
             TextButton(enabled=authorityCurrent(),onClick={
                 if(authorityCurrent()&&PhotoDeviceBackgroundActivity.launch(context){authorityCurrent()})close()
             }){Text("Index selected local photos in background")}
+            TextButton(enabled=authorityCurrent(),onClick={
+                if(authorityCurrent()&&PhotoWholeGalleryActivity.launch(context){authorityCurrent()})close()
+            }){Text("Index all local photos in background")}
             TextButton(onClick={close()}){Text("Cancel")}
         }
         return

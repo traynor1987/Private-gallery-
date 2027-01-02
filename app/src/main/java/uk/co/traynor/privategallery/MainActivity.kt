@@ -987,6 +987,7 @@ class MainActivity : FragmentActivity() {
         decor.invalidate()
     }
     internal fun panicExit() {
+        runCatching { uk.co.traynor.privategallery.core.photointelligence.PhotoWholeGalleryTask.pause(applicationContext) }
         retained.recoverySetupTransfer.clear()
         if (coreAppForAction(launcherEntry) != null) launcherEntry = null
         pendingCoreApp = null
