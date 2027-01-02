@@ -305,6 +305,18 @@ public final class CompanionIncomingSignalPolicyTest {
         require(!s.offer(receipt,"exact",104,true,true,true));
     }
 
+    @org.junit.Test public void attentionOnlyShowsGenericOrdinaryCardWithoutTextOrDurableReceiptConsent() {
+        var lower=CompanionIncomingAnalysis.LOWER;
+        require(lower.privateAlertVisible(true));
+        require(!lower.privateAlertVisible(false));
+        require(!CompanionIncomingAnalysis.NONE.privateAlertVisible(true));
+        require(lower.popupBody(false,false,"private fixture").equals("New message · review privately"));
+        require(lower.popupAction(false).equals("View"));
+        for(var status:CompanionIncomingAnalysis.values()) require(!status.privateAlertVisible(false));
+        require(CompanionIncomingAnalysis.HARMFUL.privateAlertVisible(true));
+        require(!CompanionIncomingAnalysis.PENDING.reviewable);
+    }
+
     @org.junit.Test public void pendingAttentionIsNeutralNonActionableAndNeverShowsBody() {
         var pending = CompanionIncomingAnalysis.PENDING;
         require(pending.popupVisible(false,false));
@@ -338,6 +350,7 @@ public final class CompanionIncomingSignalPolicyTest {
         t.approvedOutsideRebuildRetainsOnlyUnpresentedExactMarkersWithoutReplaying();
         t.deniedOutsideTransitionRetiresReceiptAndQueueWithoutReplay();
         t.pendingAttentionIsNeutralNonActionableAndNeverShowsBody();
+        t.attentionOnlyShowsGenericOrdinaryCardWithoutTextOrDurableReceiptConsent();
         t.providerCanFinishBeforeCaptureWorkerFinishesAdmissionWithoutLosingOutcome();
         t.admissionCannotRestoreExpiredOrRevokedMarker();
         t.deniedAdmissionRetiresOnlyItsExactCaptureAndCannotBeReopened();

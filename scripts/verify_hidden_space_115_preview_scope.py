@@ -29,6 +29,7 @@ RELEASED_114_TREE = "edc03a40b182d2265e87fd67f1b861004414c3bf"
 PREVIEW_REF = "refs/heads/feature/novaos115-updates-about"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
+    "companion/CompanionIncomingAnalysis.java": ("e0c8b469d5f6cba7bab006054dd30a6e31c7f28a", "324a41c34c06e2d4cea59672edf5521ba3e00e9a", "674b8b353c907d1d1786d51b7d05a8a2e562bd8a74b90c0b71f2901c63f47c64"),
     "photointelligence/PhotoWholeGalleryStore.kt": (None, "15cb3f38188aad88f01a46f13906c9b27b7681e0", "906216632606029812e57f9eb9bfadcff5f43c616e7b1460b48ee51a1f9ec9ee"),
     "photointelligence/PhotoWholeGalleryPolicy.java": (None, "6e2ccec662bf7807299812dfc80b3efe5b141a8d", "51bda241afc9b7894ac9ac6d143723d8816daddc0b589cba835223fd5794d2ba"),
     "photointelligence/PhotoWholeGalleryJob.kt": (None, "0964bbc1418f3cfea5e396017e00d26d2b8112d3", "73af341006bfdadaf2a8cb8a29c8c52c49976cf2da23bd26a87cebdfd5a6a400"),
@@ -63,13 +64,13 @@ DRAFT_SOURCE_PINS = {
     "companion/CompanionConsentScope.java": (None, "9fa4dcbe83960f1839726693b4efcf52aac916d9", "ebc8cdd42a5300472144d3331ab5f1934dea8974a9406029a0131dec3a3be6d8"),
     "companion/CompanionDomainIntent.java": (None, "3c3bdfc83025faace83d222e865e814bbddcb9fc", "7877796a9ebcf242aa612ee8b333197add4988e433d6f2c347712aa3de92ba51"),
     "companion/CompanionDomainPayload.java": (None, "ca103a07b96b3e0c38a0c66fe441e7a6788b1ffb", "04fc6dcb51d9ec8efec678635de446178e07025c8285e7d6b974107a4b00ebc7"),
-    "companion/CompanionIncomingSignal.kt": ("a4bd0b7b8b21807b3e13a528c065f6b19c108c65", "f20f1b9776ba640a0773a50bd18a738d7776d7e1", "1d9ca1c37346676bf2c9a8747e88b18629019f279c8a6f4e92c912e1d6a0c7f6"),
+    "companion/CompanionIncomingSignal.kt": ("a4bd0b7b8b21807b3e13a528c065f6b19c108c65", "aa6eec2f492ae2e0790fa7b18546b099b5e6d6f9", "bec2b027329fce356be809b1853940246c7ca907f904c57c53d7931f63435a99"),
     "companion/CompanionIncomingSignalPolicy.java": ("a023e2f50f980dc3235145775f7a193544435027", "fc1346c6840f1607b381a6949078cc2b9cd4325c", "d2d83ff2f7e122ba40e15aa472dc7e57c32e039e5cab845e4123c8aef8516ad7"),
     "companion/CompanionLocalData.kt": ("36c49df44e86e0feb7f05c5de62ecfa751414836", "1fb96f756d903f40dcebff875b35e8d1bffbf4b4", "f9af140c8115159a24b674c8ff8dc15fff93aeaf89149333de0c0b802c9a99a0"),
     "companion/CompanionLocalQuery.kt": ("ea64fb2e48df9831f3868f0c9a39995ecd44408e", "36e70a3df4376bfd2cb82ae6ace2567153d30df3", "1fb36d6256b4e5f5e0962d0a7a0334af77f33d28420883f2726325f699ccf381"),
     "companion/CompanionMessageContextPayload.java": (None, "c7f543fc256fd2e20bb1fe4faf041dee882b50c5", "d6232629f676827a4e34dbfb4066ddace9b175268b7d76e6c9f464aa979e55f5"),
     "companion/CompanionMessageTarget.java": (None, "4e815eafaa91133e19cd596878f6f4921e373a4f", "6bf45b3b784327b48e4a3e777d96a2b61f52c733b5c79bfe40940cd377a1b531"),
-    "companion/CompanionOutsideService.kt": ("23932d72365a14b7c0cdd03deee4c40297c84d4c", "da7a3a9b8f951e5d84fbbfbf95c3ab632fff5ffe", "0591d73a9695e924e4a3e43c4e682fadb98e8fed49418c5faaac6cc12a8860a3"),
+    "companion/CompanionOutsideService.kt": ("23932d72365a14b7c0cdd03deee4c40297c84d4c", "a59319e52b82ffa0c4247290af3555c852bfcc1c", "9536dca5f8cc2988e4f58888f0352e50d110501bbfc173a095ebd0e564d4dd42"),
     "companion/CompanionOverlayOrb.kt": ("a5c1fb0fdd7f8504f2f73607b706303d135112e7", "59d83c92ef3c7dfa1c5d88c8d9ae4dc7bc5b91ea", "fe1c95455fbeec6469cd6debef02caddbf548d44282be22cb074c298cb477e1f"),
     "companion/CompanionPopupDetails.java": (None, "163d31426521a461071dd27b4df88529f52ed1eb", "2ecfb6de8120c753d0337f44694cc38e94c8d90d53ad169efb3c0893621724a8"),
     "companion/CompanionPresentation.kt": (None, "4e0721c9c95bc6432d1a87e5ed2adf1259097cd6", "bc9734fedc0a5a16826f778f8dd873dbd44bc505c9e3e93dce75f7ecdfc36be7"),
@@ -134,7 +135,7 @@ EXACT_SURFACE_PINS = {
     "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherStatusMode.kt": ("1ae005746106fd42b3e07cdfa03cb8d90c5e0cc8", "f7d9d3f96fc3cb466360b596c99639d31281aa4f", "64c219ff3b9436e366e96e03c95d0e8b71be0f3571e4bf9f88fc68ef3a084f7d"),
     "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherThemeClock.kt": ("abd3339a723d4754eb2bfd1b27931e17fda36f6f", "ffd878b96808e7b4416f0bfef2ee0d0b373a8372", "ed9b1e94224e68b357268eaea20da853c3ece32656ccedf4f4228b5758551f35"),
     "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherVisualEditGrid.kt": ("ff96132efb7b56fb994940d996b7b22a7ce9e9f1", "1856ee5ae91b17a0d86a81b7612669f4f546d01f", "abf9db960beb15d4b4d2664dfea0a3d7d9246d4e4791fb171f0a1ac8d5b3e09d"),
-    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": ("01065821df6c706bb97984608be3ab2262576e34", "afcdbc8aa5480c46aaea43532ede04e431976f2d", "0f893e64b56cb0ea2edc3aaa8fe3c3721e29d92d3246abbf070dc4e822244a44"),
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt": ("01065821df6c706bb97984608be3ab2262576e34", "84670d0d675755f86beb007f67cbda8a2111dc1b", "2f5dd89179d61d2ddc715b92fa8aaaa555ce3fc647fb5cf1fb0e3f1e0caf41d9"),
     "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt": ("5c68afc8d2d42ce90d15fb9a96c7f42a47f24ade", "2db10d4749dfdade59109b52b23cde5b1ed1091a", "6382df38a3b512c4ebb490acb493395e775fd62f2e6baa882f83244182926bc0"),
     "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt": ("57129d0d6dd7d65a99c64e07edb0f12a1bbcced3", "33e1806c56d07eae85a7b93bdb4a50c717a1c4e1", "83dd638cd1a78670e186ae678d2fa2a1e3d77e049b9b03fb42268613aa5fac70"),
     "app/src/main/java/uk/co/traynor/privategallery/launcher/SettingsDashboardShortcut.kt": (None, "300f028fd88dbb4378660e2eff86847944dfee87", "a76769e82769c5830ce55625736242c3fe84c3dd25e4e6a78be935b000b227d7"),

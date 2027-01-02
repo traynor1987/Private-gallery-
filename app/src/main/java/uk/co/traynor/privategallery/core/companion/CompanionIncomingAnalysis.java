@@ -31,6 +31,12 @@ public enum CompanionIncomingAnalysis {
         return this != NONE && (this != LOWER || normalPreviews || practicalReady(exactPractical));
     }
 
+    /** Generic private attention is independent of preview-text and durable-receipt
+     * consent. Call only after an exact eligible marker and current surface admission. */
+    public boolean privateAlertVisible(boolean attentionOptedIn) {
+        return attentionOptedIn && visible();
+    }
+
     /** A saved lower-concern classification is not enough to signal a reminder.
      * The exact current visible-lease practical-intent check must also have passed.
      * This is a separate helpful affordance, not a Guardian warning. */

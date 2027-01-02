@@ -326,13 +326,11 @@ internal fun NovaCompanion(
     val incoming = signal.takeIf {
         CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
     } ?: CompanionIncomingAnalysis.NONE
-    val genericLower = incoming == CompanionIncomingAnalysis.LOWER && pendingReceipts &&
-        CompanionIncomingSignal.pendingReceiptsOptedIn(context)
-    val signalShown = incoming.visible() && (incoming != CompanionIncomingAnalysis.LOWER || ((normalPreviews || genericLower) && !reminderAvailable))
-    val cardVisible = incoming.popupVisible(normalPreviews || genericLower, reminderAvailable)
+    val cardVisible = incoming.privateAlertVisible(optedIn && CompanionIncomingSignal.allowed(context))
     val previewsAllowed = normalPreviews && CompanionIncomingSignal.normalPreviews(context)
     val safePreview = popupDetails.previewText(incoming, previewsAllowed)
-    val showReminder = incoming.practicalReady(reminderAvailable)
+    val showReminder = cardVisible && incoming.practicalReady(reminderAvailable)
+    val signalShown = cardVisible && !showReminder
     val signalWarning = incoming.warning
     // Capture the marker (not its source ID) and lease that produced this
     // composition. A new state update must not retarget an old UI callback.
@@ -410,7 +408,8 @@ internal fun NovaCompanion(
                 )) {
                 Column(Modifier.fillMaxSize().padding(CompanionPresentation.panelPadding.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(CompanionPresentation.headerOrb.dp), attention = incoming, practicalReady = showReminder)
+                        NovaCompanionCharacter(Modifier.size(CompanionPresentation.headerOrb.dp), attention = incoming, practicalReady = showReminder,
+                            hasCard = cardVisible, unreadAlerts = if (cardVisible) unreadAlerts.coerceAtLeast(1) else 0)
                         Spacer(Modifier.size(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)

@@ -316,21 +316,10 @@ internal object CompanionIncomingSignal {
                 if (activeCard != null) return CompanionIncomingAnalysis.NONE
                 continue
             }
-            // Ordinary saved lower-concern text stays quiet unless the owner opted in. A reminder must independently
-            // pass exact source and saved practical-intent checks; failure is not proof of absence.
-            if (status == CompanionIncomingAnalysis.LOWER) {
-                val practical = reminderStatus(context, lease, candidate, ::admitted)
-                if (!slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)) continue
-                // A transient store failure leaves the exact candidate pending; never call it benign.
-                if (practical == null) continue
-                if (practical == false && !normalPreviews(context) && !pendingReceiptsOptedIn(context)) {
-                    if (acknowledgeReceipt(context,lease,candidate) {
-                    slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
-                }) slot.retireQuiet(lease,candidate,SystemClock.elapsedRealtime(),admitted())
-                    if (activeCard != null) return CompanionIncomingAnalysis.NONE
-                    continue
-                }
-            }
+            // Attention consent admits a generic source-free new-message card even
+            // when text previews and persistent receipts are disabled. Practical
+            // intent remains independently checked by reminderAvailable; a failed
+            // check cannot create a reminder or authorise preview content.
             // Never bypass a previously actionable card. A pending/unpresented candidate may
             // wait while an independently verified warning or practical offer is ready.
             if (activeCard != null || status.warning || status == CompanionIncomingAnalysis.LOWER) {

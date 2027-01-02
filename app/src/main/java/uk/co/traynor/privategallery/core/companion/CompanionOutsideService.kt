@@ -369,10 +369,9 @@ class CompanionOutsideService : Service() {
         // previous preference snapshot cannot authorise rendering ongoing text.
         val previewEnabled = CompanionIncomingSignal.normalPreviews(this)
         signalReminderAvailable=reminder
-        // Generic lower concern receipt cards need no text-preview permission.
-        // That preference separately controls the contents and links below.
-        val genericLower = incoming == CompanionIncomingAnalysis.LOWER && CompanionIncomingSignal.pendingReceiptsOptedIn(this)
-        val cardVisible = incoming.popupVisible(previewEnabled || genericLower,reminder)
+        // Attention consent controls the generic card; separate preview consent
+        // still gates every body and link, and receipt consent gates persistence.
+        val cardVisible = incoming.privateAlertVisible(CompanionIncomingSignal.allowed(this) && signalSurfaceAllowed())
         signalCard?.visibility=if(cardVisible) View.VISIBLE else View.GONE
         if (chatPanel == null && cardVisible) showCompactSignal(incoming,reminder,details)
         else removeCompactSignal()
