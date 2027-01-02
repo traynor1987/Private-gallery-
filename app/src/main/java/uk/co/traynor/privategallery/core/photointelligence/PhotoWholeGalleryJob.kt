@@ -59,14 +59,27 @@ internal object PhotoWholeGalleryTask {
         try{
             if(!registered){app.registerReceiver(off,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED);registered=true}
             main.postDelayed({if(current.get()===l)pause(app)},max(1,l.until-now))
-            val scheduler=checkNotNull(app.getSystemService(JobScheduler::class.java))
-            val job=JobInfo.Builder(JOB,ComponentName(app,PhotoWholeGalleryJob::class.java))
-                .setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true)
-                .setMinimumLatency(1_000L).setBackoffCriteria(10_000L,JobInfo.BACKOFF_POLICY_LINEAR)
-                .setPersisted(false).build()
-            if(scheduler.schedule(job)!=JobScheduler.RESULT_SUCCESS){pause(app);return false}
+            if(!schedule(app,l,1_000L)){pause(app);return false}
             return true
         }catch(_:Exception){pause(app);return false}
+    }
+    private fun schedule(c:Context,l:Lease,delay:Long):Boolean {
+        if(delay<0||!live(c,l))return false
+        return try{
+            val scheduler=checkNotNull(c.getSystemService(JobScheduler::class.java))
+            val job=JobInfo.Builder(JOB,ComponentName(c,PhotoWholeGalleryJob::class.java))
+                .setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true)
+                .setMinimumLatency(delay).setBackoffCriteria(10_000L,JobInfo.BACKOFF_POLICY_LINEAR)
+                .setPersisted(false).build()
+            live(c,l)&&scheduler.schedule(job)==JobScheduler.RESULT_SUCCESS
+        }catch(_:Exception){false}
+    }
+    fun continueAfterSuccessfulSlice(c:Context,l:Lease,outcome:PhotoWholeGalleryPolicy.SliceOutcome) {
+        val delay=PhotoWholeGalleryPolicy.nextDelay(outcome,live(c,l))
+        if(delay<0)return
+        if(!schedule(c,l,delay)&&live(c,l)){
+            l.status="Android could not schedule another batch. Encrypted progress retained; authenticate to resume."
+        }
     }
     fun pause(c:Context){
         val app=c.applicationContext
@@ -187,24 +200,23 @@ internal object PhotoWholeGalleryTask {
             semantic?.image()?.fill(0f);semantic?.text()?.fill(0f)
         }
     }
-    /** Return true only for an unfinished live lease. Each slice is at most
-     * 8 images or 60s between native inference calls. No automatic restart of
-     * expired or dead process consent. */
-    fun slice(c:Context,l:Lease,stopped:()->Boolean):Boolean {
+    /** Each slice is at most 32 images or 60s between native inference calls.
+     * A normal checkpoint is not a failure. No restart of expired/dead authority. */
+    fun slice(c:Context,l:Lease,stopped:()->Boolean):PhotoWholeGalleryPolicy.SliceOutcome {
         val checkLive={guard(c,l,stopped)}
         checkLive()
-        if(!thermal(c)){l.status="Waiting for safe battery and temperature";return true}
+        if(!thermal(c)){l.status="Waiting for safe battery and temperature";return PhotoWholeGalleryPolicy.SliceOutcome.WAIT_FOR_POWER}
         val volumes=snapshot(c)
         val store=PhotoWholeGalleryStore.open(c,l.initial.get()&&l.fresh,volumes){live(c,l)&&!stopped()}
         l.initial.set(false)
         var s=store.state();l.state=s
-        if(s.finished){l.status="Index complete";return false}
+        if(s.finished){l.status="Index complete";return PhotoWholeGalleryPolicy.SliceOutcome.COMPLETE}
         val until=SystemClock.elapsedRealtime()+60_000L
         AndroidPhotoOnnxEngine.open(c.assets).use{engine->
             var processed=0
-            while(!s.finished&&processed<8&&SystemClock.elapsedRealtime()<until){
+            while(!s.finished&&processed<32&&SystemClock.elapsedRealtime()<until){
                 sameSnapshot(c,l,s,stopped)
-                if(!thermal(c)){l.status="Waiting for safe battery and temperature";return true}
+                if(!thermal(c)){l.status="Waiting for safe battery and temperature";return PhotoWholeGalleryPolicy.SliceOutcome.WAIT_FOR_POWER}
                 val id=next(c,s)
                 sameSnapshot(c,l,s,stopped)
                 if(id==null){s=store.nextVolume(s);l.state=s;continue}
@@ -219,7 +231,7 @@ internal object PhotoWholeGalleryTask {
         }
         checkLive()
         l.status=if(s.finished)"Index complete" else "Waiting for next background slice"
-        return !s.finished
+        return if(s.finished) PhotoWholeGalleryPolicy.SliceOutcome.COMPLETE else PhotoWholeGalleryPolicy.SliceOutcome.MORE
     }
     data class Match(val ordinal:Int,val similarity:Double)
     /** Only a fresh live owner session, full permission and unchanged local
@@ -275,9 +287,9 @@ class PhotoWholeGalleryJob:JobService(){
         }
         val stopped=AtomicBoolean(false);task.getAndSet(stopped)?.set(true)
         PhotoWholeGalleryTask.executor.execute{
-            var retry=false
+            var outcome:PhotoWholeGalleryPolicy.SliceOutcome?=null
             try{
-                retry=PhotoWholeGalleryTask.slice(c,lease,stopped::get)
+                outcome=PhotoWholeGalleryTask.slice(c,lease,stopped::get)
             }catch(_:Throwable){
                 lease.status="Index paused; authenticate again to resume, or start new if the gallery changed."
                 if(!PhotoWholeGalleryTask.full(c)){
@@ -285,7 +297,17 @@ class PhotoWholeGalleryJob:JobService(){
                 }
             }finally{
                 Handler(Looper.getMainLooper()).post{
-                    if(task.compareAndSet(stopped,null)&&!stopped.get())jobFinished(params,retry&&PhotoWholeGalleryTask.live(c,lease))
+                    if(task.compareAndSet(stopped,null)&&!stopped.get()){
+                        // Let Android finish this successful job before requesting a new one.
+                        // Failure/backoff remains reserved for OS interruptions and no automatic
+                        // retry follows exceptions, permission loss, expiry or image changes.
+                        jobFinished(params,false)
+                        outcome?.let{completed ->
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                PhotoWholeGalleryTask.continueAfterSuccessfulSlice(c,lease,completed)
+                            },500L)
+                        }
+                    }
                 }
             }
         }

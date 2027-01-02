@@ -17,6 +17,12 @@ final class PhotoWholeGalleryPolicy {
     static boolean canAdvance(int volume,int volumes,long last,long next) {
         return volume>=0 && volume<volumes && last>=0 && next>last;
     }
+    enum SliceOutcome { COMPLETE, MORE, WAIT_FOR_POWER }
+    /** Successful bounded batches should not accrue Android failure retry backoff. */
+    static long nextDelay(SliceOutcome outcome, boolean live) {
+        if (!live || outcome == SliceOutcome.COMPLETE) return -1;
+        return outcome == SliceOutcome.WAIT_FOR_POWER ? 60_000L : 1_000L;
+    }
     static boolean committedRow(int ordinal,int committedCount) {
         return ordinal>=0 && ordinal<committedCount;
     }

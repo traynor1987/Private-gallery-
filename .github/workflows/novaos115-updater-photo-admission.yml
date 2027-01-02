@@ -1,4 +1,4 @@
-name: NovaOS 115 background updater/photo checkpoint compiler recovery, exact inventory
+name: NovaOS 115 whole-gallery bounded batch scheduling, exact inventory
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
 # Isolated next-build UI preview; exact 114 base version retained for fixture compatibility. No release admission.
 on:

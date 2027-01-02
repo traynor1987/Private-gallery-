@@ -30,8 +30,8 @@ PREVIEW_REF = "refs/heads/feature/novaos115-updates-about"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
     "photointelligence/PhotoWholeGalleryStore.kt": (None, "15cb3f38188aad88f01a46f13906c9b27b7681e0", "906216632606029812e57f9eb9bfadcff5f43c616e7b1460b48ee51a1f9ec9ee"),
-    "photointelligence/PhotoWholeGalleryPolicy.java": (None, "60be658be2fe7929bc149ea3f2110818ecc82664", "dc4f4f7f789ff2e851a0a4fc3368fa1bba982e45ea2954d4c451affda90c2f11"),
-    "photointelligence/PhotoWholeGalleryJob.kt": (None, "8810fcdeee06cbc8898f4655edf76424fe1d219d", "4b54f1b454d5160f652dee8102cbb338c70db7391838584ae0f27a06f5be05b1"),
+    "photointelligence/PhotoWholeGalleryPolicy.java": (None, "6e2ccec662bf7807299812dfc80b3efe5b141a8d", "51bda241afc9b7894ac9ac6d143723d8816daddc0b589cba835223fd5794d2ba"),
+    "photointelligence/PhotoWholeGalleryJob.kt": (None, "0964bbc1418f3cfea5e396017e00d26d2b8112d3", "73af341006bfdadaf2a8cb8a29c8c52c49976cf2da23bd26a87cebdfd5a6a400"),
     "photointelligence/PhotoWholeGalleryActivity.kt": (None, "8d89611e9100e65a2e31ccde5b953434446e93e0", "e6c0bc6e962286f3705484b1b293190a00fd975075808e997ae78bd4988f0ef0"),
     "photointelligence/PhotoDeviceTemporaryIndex.java": (None, "93010820c9458e2f65f178994ac0fd8441e6b675", "70072618985468a4a14626f7e9b090049e728d2f7ebd102f1081eb521e9748ff"),
     "photointelligence/PhotoDeviceBackgroundActivity.kt": (None, "1073afd2667d9f55e923eeeb2b2fbb349550bcc6", "db54c5a47402611b2b2c2a2b3c30291aa704a1a434bfde521d9c01ca341e9d79"),

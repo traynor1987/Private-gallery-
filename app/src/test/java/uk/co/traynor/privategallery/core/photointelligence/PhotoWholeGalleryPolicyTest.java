@@ -32,4 +32,11 @@ public final class PhotoWholeGalleryPolicyTest {
         assertFalse(PhotoWholeGalleryPolicy.committedRow(5,5));
         assertFalse(PhotoWholeGalleryPolicy.committedRow(-1,5));
     }
+    @Test public void successfulBatchesUseFreshBoundedSchedulingNotFailureBackoff() {
+        assertEquals(1_000L, PhotoWholeGalleryPolicy.nextDelay(PhotoWholeGalleryPolicy.SliceOutcome.MORE,true));
+        assertEquals(60_000L, PhotoWholeGalleryPolicy.nextDelay(PhotoWholeGalleryPolicy.SliceOutcome.WAIT_FOR_POWER,true));
+        assertEquals(-1L, PhotoWholeGalleryPolicy.nextDelay(PhotoWholeGalleryPolicy.SliceOutcome.COMPLETE,true));
+        for (var outcome : PhotoWholeGalleryPolicy.SliceOutcome.values())
+            assertEquals(-1L, PhotoWholeGalleryPolicy.nextDelay(outcome,false));
+    }
 }
