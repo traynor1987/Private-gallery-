@@ -6,6 +6,17 @@
     <!-- Deliberately no INTERNET, SMS read/send or external storage permission.
          The roles' component permissions restrict system delivery; they do not
          authorize this fixture to read real SMS or send a carrier message. -->
+    <queries>
+        <intent>
+            <action android:name="android.provider.Telephony.SMS_DELIVER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
+    <instrumentation android:name=".FixtureRoleComponents$RoleProbe"
+        android:targetPackage="uk.co.traynor.nova.fixture.sms" />
     <application android:label="Synthetic SMS fixture"
         android:allowBackup="false" android:debuggable="true" android:hasCode="true">
         <activity android:name=".FixtureRoleComponents$SendTo" android:exported="true">

@@ -1,0 +1,175 @@
+name: NovaOS 115 connected SMS Companion fixture (synthetic, no AI egress)
+# Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
+# Isolated next-build UI preview; exact 114 base version retained for fixture compatibility. No release admission.
+on:
+  push:
+    branches: [review/novaos115-connected-fixture-draft-v1]
+    paths:
+      - '.github/workflows/novaos115-connected-companion-positive.yml'
+permissions:
+  contents: read
+concurrency:
+  group: novaos115-connected-companion-positive-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  focused:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos115-connected-fixture-draft-v1' && github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' && !github.event.forced && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      EXACT_SOURCE: '${{ github.sha }}'
+      JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind exact development source (not release certification)
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXACT_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$EXACT_SOURCE"
+          test -z "$(git status --porcelain)"
+          mkdir -m 700 "$RUNNER_TEMP/companion-positive-receipt"
+          {
+            printf 'scope=ISOLATED_115_CONNECTED_SMS_SYNTHETIC_NO_RELEASE_CERTIFICATION\n'
+            printf 'product=%s\nproduct_tree=%s\nworkflow_commit=%s\nrun=%s\nattempt=%s\n' "$EXACT_SOURCE" "$(git rev-parse HEAD^{tree})" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } > "$RUNNER_TEMP/companion-positive-receipt/provenance.txt"
+      - name: Verify pinned exact development base plus isolated fixture overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 82ad65aff25838a1256f2e12889f2d0f43a76f41aacc4e3c8184b29bd1cb0e91 scripts/verify_novaos115_connected_overlay.py | sha256sum -c
+          python3 -B scripts/verify_novaos115_connected_overlay.py
+          base="$RUNNER_TEMP/connected-positive-base"
+          git worktree add --detach "$base" 3bc41567a5a423b991b379d33c0462984fc8cec9
+          trap 'git worktree remove --force "$base"' EXIT
+          (
+            cd "$base"
+            test "$(git rev-parse HEAD)" = 3bc41567a5a423b991b379d33c0462984fc8cec9
+            test -z "$(git status --porcelain)"
+            python3 -B scripts/tests/test_novaos115_preflight_inventory.py
+            python3 -B scripts/tests/test_hidden_space_current_scope.py
+            python3 -B scripts/tests/test_hidden_space_115_preview_scope.py
+            # Deliberately call the unchanged library for the exact product tree.
+            # The CLI binds the ordinary development branch; this is not that lane.
+            PYTHONPATH=scripts python3 -B - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import verify_hidden_space_115_preview_scope as s
+          assert subprocess.check_output(["git","rev-parse",s.RELEASED_114+"^{tree}"],text=True).strip()==s.RELEASED_114_TREE
+          subprocess.check_call(["git","merge-base","--is-ancestor",s.RELEASED_114,"HEAD"])
+          version, paths=s.verify(Path.cwd(),False)
+          assert version=="114"
+          print("Unchanged protected-scope verifier PASS for exact 115 development base:",paths)
+          PY
+          )
+          python3 -B scripts/verify_novaos115_connected_overlay.py
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Restore dependency cache, never save
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned API 37 and compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/companion-positive-receipt/android17-sdk.json"
+      - name: Verify the pinned Tesseract model before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cache="$RUNNER_TEMP/verified-ocr-179.traineddata"
+          [[ ! -e "$cache" && ! -L "$cache" ]]
+          tmp=$(mktemp "$RUNNER_TEMP/ocr.XXXXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          fetch() {
+            curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --retry 2 --retry-max-time 90 --max-filesize 4113088 -H 'Accept: application/vnd.github.raw+json' --output "$tmp" "$1"
+          }
+          fetch 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' || fetch 'https://api.github.com/repos/tesseract-ocr/tessdata_fast/contents/eng.traineddata?ref=4.1.0'
+          [[ $(wc -c < "$tmp") == 4113088 ]]
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$tmp" | sha256sum -c
+          install -m 0400 "$tmp" "$cache"
+          printf 'EVIDENCE179_MODEL_CACHE=%s\n' "$cache" >> "$GITHUB_ENV"
+      - name: Compile exact disposable app, tests and synthetic SMS helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          umask 077
+          python3 -B scripts/verify_novaos115_connected_overlay.py
+          rm -f "$HOME/.android/debug.keystore"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=1 -PnovaosBuild102Preview=true -Pnovaos115ConnectedCompanionAcceptance=true :app:assembleDebug :app:assembleDebugAndroidTest
+          app=app/build/outputs/apk/debug/app-debug.apk
+          testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          out="$RUNNER_TEMP/companion-positive-receipt"
+          work="$RUNNER_TEMP/companion-positive-helper"
+          mkdir -m 700 "$work" "$work/classes" "$work/dex"
+          helper="$work/sms-fixture.apk"
+          fixture=tools/fixtures/companion-positive-sms
+          sdk="$ANDROID_HOME/platforms/android-37.1/android.jar"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -f "$app" && test -f "$testapk"
+          "$bt/aapt2" link -I "$sdk" --manifest "$fixture/AndroidManifest.xml" -o "$work/unsigned.apk"
+          javac --release 11 -cp "$sdk" -d "$work/classes" "$fixture/src/uk/co/traynor/nova/fixture/sms/"*.java
+          mapfile -t classes < <(find "$work/classes" -type f -name '*.class' | sort)
+          test "${#classes[@]}" -ge 6
+          "$bt/d8" --lib "$sdk" --min-api 37 --output "$work/dex" "${classes[@]}"
+          (cd "$work/dex"; zip -q "$work/unsigned.apk" classes.dex)
+          "$bt/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
+          "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$helper" "$work/aligned.apk"
+          sha256sum "$app" "$testapk" "$helper" > "$out/debug-apk-sha256.txt"
+          analyzer="$ANDROID_HOME/cmdline-tools/22.0/bin/apkanalyzer"
+          for apk in "$app" "$testapk" "$helper"; do
+            "$bt/apksigner" verify --print-certs "$apk" > "$out/$(basename "$apk").debug-certs.txt"
+            grep -Fq 'CN=Android Debug' "$out/$(basename "$apk").debug-certs.txt"
+            "$analyzer" manifest print "$apk" > "$work/$(basename "$apk").manifest.xml"
+            sha256sum "$work/$(basename "$apk").manifest.xml" >> "$out/effective-debug-manifest-sha256.txt"
+          done
+          test "$("$analyzer" manifest version-code "$app")" = 114
+          test "$("$analyzer" manifest version-name "$app")" = 2.6.11-TEST-ONLY
+          test "$("$analyzer" manifest application-id "$app")" = uk.co.traynor.privategallery.hiddenprototype
+          test "$("$analyzer" manifest application-id "$testapk")" = uk.co.traynor.privategallery.hiddenprototype.test
+          test "$("$analyzer" manifest application-id "$helper")" = uk.co.traynor.nova.fixture.sms
+          test "$("$analyzer" manifest permissions "$helper")" = 'android.permission.POST_NOTIFICATIONS'
+          python3 -B scripts/verify_novaos115_connected_overlay.py
+      - name: Prepare pinned disposable API 37 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/22.0/bin/avdmanager" create avd --force --name novaos115-connected-positive --package 'system-images;android-37.0;google_apis;x86_64' --device pixel_2
+      - name: Run actual connected one-source positive acceptance, isolated loopback namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/verify_novaos115_connected_overlay.py
+          bash scripts/novaos115_connected_namespace.sh
+      - name: Retain sanitized diagnostic receipts, never APKs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos115-connected-companion-positive-metadata
+          path: ${{ runner.temp }}/companion-positive-receipt/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Clean runner-local package and debug signer
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$HOME/.android/debug.keystore"
+          rm -rf app/build/outputs/apk "$RUNNER_TEMP/companion-positive-helper" "$HOME/.android/avd/novaos115-connected-positive.avd" "$HOME/.android/avd/novaos115-connected-positive.ini"

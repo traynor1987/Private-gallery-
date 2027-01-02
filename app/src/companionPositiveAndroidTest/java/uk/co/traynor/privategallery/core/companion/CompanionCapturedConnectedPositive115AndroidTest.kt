@@ -65,7 +65,7 @@ class CompanionCapturedConnectedPositive115AndroidTest {
         val app = instrument.targetContext.applicationContext
         // Fail before modifying data unless launched in the separate isolated lane.
         assertEquals("1", InstrumentationRegistry.getArguments().getString("novaos115ConnectedDenyEgress"))
-        assertTrue(BuildConfig.DEBUG && !BuildConfig.NOVAOS_TEST_EDITION && BuildConfig.NOVAOS_SOURCE_BUILD == 115)
+        assertTrue(BuildConfig.DEBUG && !BuildConfig.NOVAOS_TEST_EDITION && BuildConfig.NOVAOS_SOURCE_BUILD == 114)
         assertTrue(Build.HARDWARE in setOf("ranchu", "goldfish"))
         val network = checkNotNull(app.getSystemService(ConnectivityManager::class.java))
         assertNotNull("Real connected Android network required", network.activeNetwork)
@@ -95,7 +95,7 @@ class CompanionCapturedConnectedPositive115AndroidTest {
             GuardianMessageAnalysisScheduler.currentConnection(app) == (config to choice) && network.activeNetwork != null
         fun publish(stage: String) {
             check(stage in setOf("leo", "bob"))
-            val command = "am broadcast --user current -n $fixturePackage/.FixturePostReceiver " +
+            val command = "am broadcast --user current --include-stopped-packages -n $fixturePackage/.FixturePostReceiver " +
                 "-a $fixturePackage.POST --es stage $stage"
             val result = android.os.ParcelFileDescriptor.AutoCloseInputStream(instrument.uiAutomation.executeShellCommand(command))
                 .bufferedReader().use { it.readText() }
@@ -284,6 +284,9 @@ class CompanionCapturedConnectedPositive115AndroidTest {
             withContext(Dispatchers.Main.immediate) {
                 assertNull(chat.visibleLocalResult())
                 chat.send(followUp)
+            }
+            withTimeout(15_000L) { chat.current.first { !it.busy && !it.memorySaving && it.localResult != null } }
+            withContext(Dispatchers.Main.immediate) {
                 val denied = checkNotNull(chat.visibleLocalResult())
                 assertFalse(denied.cloud)
                 assertTrue(denied.answer.contains("No message context was sent."))
