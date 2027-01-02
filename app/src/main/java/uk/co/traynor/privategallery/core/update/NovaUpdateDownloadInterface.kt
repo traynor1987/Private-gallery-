@@ -220,7 +220,7 @@ internal fun NovaUpdateDownloadInterface(state: NovaUpdateState, onCancel: () ->
                                     else -> "Close"
                                 })
                             }
-                            if (transferring) Text("The download continues while this panel is closed. Restart recovery is not yet available.",
+                            if (transferring) Text("The download continues while this panel is closed. If interrupted, check for updates and retry; eligible partial downloads can continue. Background completion after process restart is not available.",
                                 color = UpdateMuted, style = MaterialTheme.typography.bodySmall)
                         }
                     }

@@ -1,0 +1,1490 @@
+{
+  "status": "PROVISIONAL_SOURCE_STATIC_INVENTORY_NOT_COMPILED_OR_CERTIFIED",
+  "schema": 1,
+  "source": "3883753d6fbc4bd047841f8f09256d02214c4570",
+  "tree": "c65e9a2093dcd159fcd182d2135b275658697751",
+  "branch": "feature/novaos115-updates-about",
+  "published_main": "b1651b17e72cfc71ca10ad2cfed4848ee91de998",
+  "prior_wrapper": "21673410713545e068c05b38a77b00d8d894bd90",
+  "prior_run": 53202161987,
+  "prior_shared_sha256": "1964c5404be2dac8622fade369b68190f1eabf3231f68d427b057223d1b4a46c",
+  "prior_plan_sha256": "a47ea96f9d2051de46a9ba9504be947d3bad802fc798bcbfe051584918ca651f",
+  "files": [
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt",
+      "sha": "7102cbdd73cfcf604e1e27cf6fc01762bcae8418",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 2,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenSessionLibrary1762Test.kt",
+      "sha": "ba74335c78b37bdfbe9082670168a1630aa37a21",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 4,
+      "newCount": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionLocalRefresh112Test.kt",
+      "sha": "c6f2c74e575afeca90acc67eff7a6f0c51cd4b56",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 1,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionCapturedWire115AndroidTest.kt",
+      "sha": "97bc8096c8a15b0a45658ba12ca7752b1208459c",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.core.guardian.CompanionCapturedWire115AndroidTest#exactCapturedFourAccountContextsReachRecordingTransportWithoutHeldOrCrossSourceText"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionReminderSource107Test.kt",
+      "sha": "7cad2b8d1b41eee75a4eb7b966a821be31b200a7",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 2,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/home2/Home2IntegrationTest.kt",
+      "sha": "a0efdf7e2f01661667496b239398184a38cdc171",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 33,
+      "newCount": 33
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/home2/WallpaperUiTest.kt",
+      "sha": "fe98400d90b118bd57b4c94ea2cdb789bea1e15d",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 12,
+      "newCount": 12
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoPrimaryDestinationUiTest.kt",
+      "sha": "1afd542423f58c0f397dad58423756894ffd2883",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 2,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReadOnlyReviewUiTest.kt",
+      "sha": "9a3d0ec207468d66e9a50766009a73606c83db40",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 6,
+      "newCount": 6
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/update/PremiumUpdate115UiTest.kt",
+      "sha": "71b2a1229aaf642563fbc932a80082c497b304a9",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#availableUpdateUsesRealMetadataAndExplicitDownloadAndWifiChoice",
+        "uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/HiddenDiscoverabilityRegressionTest.kt",
+      "sha": "10369a966d824f9839b2b535c125b24e323e991c",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 5,
+      "newCount": 5
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionReminder107UiTest.kt",
+      "sha": "41a972226c7c12ee9d13b13b57bc255374dd323f",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedBreadFromMainWhatsAppRequiresExplicitApplyAndOneDurableTask115",
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedMilkFromFriendsWhatsAppRequiresExplicitApplyAndOneDurableTask115",
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedReminderMustRejectDifferentThreadEvenWhenBodyMatches115"
+      ],
+      "notFound": [],
+      "oldCount": 7,
+      "newCount": 10
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/SanctuaryPremium115UiTest.kt",
+      "sha": "ab52a72de0b0a740258c3b2a6d2bac9292bf8333",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#coverPremiumSessionAndModePicker",
+        "uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#innerPremiumSessionAndModePicker"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/Home2MainAuthorityTest.kt",
+      "sha": "82c4acc9474949760e2b91ae2ce857d733e90475",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 7,
+      "newCount": 7
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/HomeNavigation1710Test.kt",
+      "sha": "58405f318b1de5d12f45cdd1a847902f2155ef70",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 1,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview107UiTest.kt",
+      "sha": "f55521a9a154904f839e1eed21c70a0105ed7465",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#shoppingCueCannotReadOrTransferBeforeExplicitReview115"
+      ],
+      "notFound": [],
+      "oldCount": 12,
+      "newCount": 13
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/ConversationSpectrum110UiTest.kt",
+      "sha": "a92d7c506858dd266202f00f8557d61439e734c0",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 2,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/GuardianInbox77UiTest.kt",
+      "sha": "cf287c13846af192dc7ca9368e29dd89cc2ca735",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 7,
+      "newCount": 7
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherLiveClock115Test.kt",
+      "sha": "8d771be7082e32deaece9c77f381e305bd5f771e",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#coverDualSimAndDisconnectedWifi",
+        "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#innerDualSimOneSpaciousStatusRow",
+        "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#coverLargeFontDenialUnknownAndAirplaneNeverInventSignal",
+        "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#coverLiveBatteryBroadcastWhileActiveAndStatusHandoff"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherPremiumMusic115Test.kt",
+      "sha": "bdbddaaecf5b9108ce8b4d8e0b92c50b0339666f",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.launcher.LauncherPremiumMusic115Test#coverCompactRealSessionMetadataAndSupportedControls",
+        "uk.co.traynor.privategallery.launcher.LauncherPremiumMusic115Test#innerExpandedRealSessionProgressAndArtworkChanges",
+        "uk.co.traynor.privategallery.launcher.LauncherPremiumMusic115Test#settingsPersistPerDisplayWithoutChangingWidgetLayoutAndElapsedIsBounded"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 3
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherVisualEdit102UiTest.kt",
+      "sha": "dfa95d642d7d21921ed74d6035ca8e5df7cadd72",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#directFolderDragCommitsOnlyValidDestination",
+        "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#onPreviewWidgetHandleResizesWithoutChangingWidgetIdOrOtherDisplay",
+        "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#coverPreviewScreenshot",
+        "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#innerPreviewScreenshot"
+      ],
+      "notFound": [],
+      "oldCount": 3,
+      "newCount": 7
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/MessageIntelligence110UiTest.kt",
+      "sha": "110f11ae00faff474132dbd2648757872e2a646a",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#premiumProgressShowsRestoredActualCountsAndDoesNotDispatchUntilExplicitResume",
+        "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#refreshEligibilityRecoversInactiveStatusWithoutGrantingOrDispatching",
+        "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#failedJournalReadCanRecoverAndBackShowsExactPausedQueue",
+        "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#changedScopeCannotResumeSavedReviewButCanExplicitlyStopIt"
+      ],
+      "notFound": [],
+      "oldCount": 1,
+      "newCount": 5
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt",
+      "sha": "d1c4614804ebc5eb2f5f4094519a152c6f221a57",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#premiumWhatsUpCoverAndInner115"
+      ],
+      "notFound": [],
+      "oldCount": 27,
+      "newCount": 28
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/NovaNavigation17101Test.kt",
+      "sha": "d1f14e78b368391546136194b50aae4b3f26c2bb",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 1,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/ControlCentreAndroid17Test.kt",
+      "sha": "1a7e27a2dab8e28b7fae12cb8d0e730a1b98b9d1",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#coverAdditionalDeviceControlsUseAndroidSettings",
+        "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#coverMediaVolumeChangesTheActualAndroidStream",
+        "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#coverBuild115CompactControlsAndRealMedia",
+        "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#innerBuild115CompactControlsAndRealMedia"
+      ],
+      "notFound": [],
+      "oldCount": 8,
+      "newCount": 12
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NotificationCentreAndroid17Test.kt",
+      "sha": "52f33014c3cbf475924aa5b785a3dff4d9d2e053",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#centreGroupsActualDatesAndUnknownTimeWithoutInventingDates",
+        "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#clearReadReceiptSelectionNeverTreatsDismissalAsRead"
+      ],
+      "notFound": [],
+      "oldCount": 8,
+      "newCount": 10
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaContactReview107UiTest.kt",
+      "sha": "5ba896cd06c278c3803514663a738f4ebddd811d",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 6,
+      "newCount": 6
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/ExternalEditingUi176Test.kt",
+      "sha": "3bd385bc13c6ecbf2318490d3a52af59892a0d5c",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 11,
+      "newCount": 11
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/GalleryTransferScope107UiTest.kt",
+      "sha": "fdcc6501154f6da88367dc3a0305007fdcb5942b",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 1,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenFoundationDialogTest.kt",
+      "sha": "7e80eadfdbb5645fdf5e1db581d61c781f2dfe52",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 2,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenHostRoutingTest.kt",
+      "sha": "5fec87c12f1eaaa218020e15677eda01205d837c",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 13,
+      "newCount": 13
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenPolicySettingsTest.kt",
+      "sha": "df07245537daab3001d35afd3a1272897b468eae",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 1,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenRestoreAuthentication1762Test.kt",
+      "sha": "1f8b3cdd8241e43bae08d052c6694f646ae09e6e",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 5,
+      "newCount": 5
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenRestoreDialogTest.kt",
+      "sha": "7c6a3d836c273ed515da1cf3d7b24f94d228027d",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 2,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/MediaSelection176Test.kt",
+      "sha": "bd0a833f89e04b6e083a3e03d0545a845e9e1380",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 3,
+      "newCount": 3
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/NovaNavigation59Test.kt",
+      "sha": "8d26edd9794316ea17f71702dd4fd2dc8afe00d6",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 7,
+      "newCount": 7
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PhotoEditorUiTest.kt",
+      "sha": "45106fd6556566658a7f525b3387a2280ea55f99",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 9,
+      "newCount": 9
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PrimaryCopyDialogTest.kt",
+      "sha": "7986f430bf8603c693603ea9db9f2242f306ec6f",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 4,
+      "newCount": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PrivateAppImmersiveControlsTest.kt",
+      "sha": "3ff48503030be2980e003fffd80a501ff33b8663",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 4,
+      "newCount": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PrivateAppScreenshot49Test.kt",
+      "sha": "29787f572605bb398549436d3ce4e47110da1be6",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 3,
+      "newCount": 3
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/ProfessionalUiTest.kt",
+      "sha": "d188ce43e7d62d30e77cec1140fd2d1c02034b9a",
+      "platform": "android",
+      "added": [],
+      "notFound": [],
+      "oldCount": 22,
+      "newCount": 22
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/SettingsPolish1761Test.kt",
+      "sha": "074080fcd7b5a582e6180d863feac37b24dbb75f",
+      "platform": "android",
+      "added": [
+        "uk.co.traynor.privategallery.ui.SettingsPolish1761Test#compactHubKeepsSeparateVersionTargetsAndResetsOnComponentNavigation",
+        "uk.co.traynor.privategallery.ui.SettingsPolish1761Test#wideHubKeepsSeparateVersionTargetsAndResetsOnComponentNavigation"
+      ],
+      "notFound": [],
+      "oldCount": 3,
+      "newCount": 5
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextBindingTest.java",
+      "sha": "8495b7e365f35f5a0351aa1f2faab347fc6362e0",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.core.companion.CompanionContextBindingTest#newUnrelatedArrivalCannotReplaceReviewedReceipt",
+        "uk.co.traynor.privategallery.core.companion.CompanionContextBindingTest#changedBodyOrderOrScopeCannotReuseReview"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionFollowUpEpochTest.kt",
+      "sha": "adc6949a2e2896645c4818cccb6358cb20f31e3b",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.core.companion.CompanionFollowUpEpochTest#unrelatedArchiveAndNotificationChangesAreNotAuthorityChanges",
+        "uk.co.traynor.privategallery.core.companion.CompanionFollowUpEpochTest#anyProtectionRevisionChangeRetiresThePriorReceipt"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 2
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQueryTest.kt",
+      "sha": "6162ff902081fc18392d2ec8a65e81dd2e6775ec",
+      "platform": "jvm",
+      "added": [],
+      "notFound": [],
+      "oldCount": 10,
+      "newCount": 10
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionNaturalMessageRouting115Cases.kt",
+      "sha": "ce8e7d6f86bd1d2ad32cfe6c13a3973322b2681b",
+      "platform": "jvm",
+      "added": [],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 0
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionNaturalMessageRouting115Test.kt",
+      "sha": "c1d8274d8f838583cccb3f09df75696fc15a84ad",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.core.companion.CompanionNaturalMessageRouting115Test#ordinaryMessageQuestionsRequestScopedContextNotCounts"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 1
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionPendingReceiptPolicyTest.java",
+      "sha": "765112ce07119beaaec24c76a6f6d9facae85659",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#exactAdmittedIdsOnlyAndNoCrossEpochReplay",
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#eligibilityIntersectionAndAcknowledgement",
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#fullQueueKeepsUnacknowledgedReceiptsRatherThanEvicting",
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#restoreCannotReplaceActionableCandidateOrRefreshSameLease",
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#transitionCannotReplayPresentedReceiptInSameLease",
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#lockedReceiptOnlyRestoresInNewAuthorisedLease",
+        "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#retentionDeniedBeforeCredentialUnlockOrWithUnavailableOrRestrictedState"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 7
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/guardian/GuardianLocalClassifierTest.kt",
+      "sha": "a964b839b7443496e00c65145d93c69b2740bfd1",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.core.guardian.GuardianLocalClassifierTest#plainGroceryRequestsAreRoutineWithoutTraining",
+        "uk.co.traynor.privategallery.core.guardian.GuardianLocalClassifierTest#practicalWordingAloneIsNotRoutineAndOwnerWarningWins"
+      ],
+      "notFound": [],
+      "oldCount": 6,
+      "newCount": 8
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/ui/NovaBundledComponentsTest.java",
+      "sha": "550029f3ecbd9330abe5780fd92e4f6350b3d262",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#catalogContainsRequiredStableEntriesAndOnlyBundledStatus",
+        "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#everyComponentUsesActualInstalledPackageMetadata",
+        "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#onlyExactInstalledReleaseProvidesSharedChangelog",
+        "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#internalAccessNotesAreNotRepublishedOnComponentPages"
+      ],
+      "notFound": [],
+      "oldCount": 0,
+      "newCount": 4
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/novaos2/ControlCentreLayoutTest.kt",
+      "sha": "afcbf62e2c14925272b5903161f4f5300b525c90",
+      "platform": "jvm",
+      "added": [
+        "uk.co.traynor.privategallery.novaos2.ControlCentreLayoutTest#legacyLayoutKeepsOrderVisibilityAndGainsNewDeviceControls"
+      ],
+      "notFound": [],
+      "oldCount": 4,
+      "newCount": 5
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/novaos2/OwnerAcceptanceTest.kt",
+      "sha": "26f07c511a56281d34312b306f5b09c31f3cd1ac",
+      "platform": "jvm",
+      "added": [],
+      "notFound": [],
+      "oldCount": 5,
+      "newCount": 5
+    }
+  ],
+  "new_android": [
+    "uk.co.traynor.privategallery.core.guardian.CompanionCapturedWire115AndroidTest#exactCapturedFourAccountContextsReachRecordingTransportWithoutHeldOrCrossSourceText",
+    "uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#availableUpdateUsesRealMetadataAndExplicitDownloadAndWifiChoice",
+    "uk.co.traynor.privategallery.core.update.PremiumUpdate115UiTest#verificationChecklistExistsOnlyAfterVerifiedAndInstallerIsExplicit",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedBreadFromMainWhatsAppRequiresExplicitApplyAndOneDurableTask115",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedMilkFromFriendsWhatsAppRequiresExplicitApplyAndOneDurableTask115",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#capturedReminderMustRejectDifferentThreadEvenWhenBodyMatches115",
+    "uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#coverPremiumSessionAndModePicker",
+    "uk.co.traynor.privategallery.home2.SanctuaryPremium115UiTest#innerPremiumSessionAndModePicker",
+    "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#shoppingCueCannotReadOrTransferBeforeExplicitReview115",
+    "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#coverDualSimAndDisconnectedWifi",
+    "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#coverLargeFontDenialUnknownAndAirplaneNeverInventSignal",
+    "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#coverLiveBatteryBroadcastWhileActiveAndStatusHandoff",
+    "uk.co.traynor.privategallery.launcher.LauncherLiveClock115Test#innerDualSimOneSpaciousStatusRow",
+    "uk.co.traynor.privategallery.launcher.LauncherPremiumMusic115Test#coverCompactRealSessionMetadataAndSupportedControls",
+    "uk.co.traynor.privategallery.launcher.LauncherPremiumMusic115Test#innerExpandedRealSessionProgressAndArtworkChanges",
+    "uk.co.traynor.privategallery.launcher.LauncherPremiumMusic115Test#settingsPersistPerDisplayWithoutChangingWidgetLayoutAndElapsedIsBounded",
+    "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#coverPreviewScreenshot",
+    "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#directFolderDragCommitsOnlyValidDestination",
+    "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#innerPreviewScreenshot",
+    "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#onPreviewWidgetHandleResizesWithoutChangingWidgetIdOrOtherDisplay",
+    "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#changedScopeCannotResumeSavedReviewButCanExplicitlyStopIt",
+    "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#failedJournalReadCanRecoverAndBackShowsExactPausedQueue",
+    "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#premiumProgressShowsRestoredActualCountsAndDoesNotDispatchUntilExplicitResume",
+    "uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#refreshEligibilityRecoversInactiveStatusWithoutGrantingOrDispatching",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#premiumWhatsUpCoverAndInner115",
+    "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#coverAdditionalDeviceControlsUseAndroidSettings",
+    "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#coverBuild115CompactControlsAndRealMedia",
+    "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#coverMediaVolumeChangesTheActualAndroidStream",
+    "uk.co.traynor.privategallery.novaos2.ControlCentreAndroid17Test#innerBuild115CompactControlsAndRealMedia",
+    "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#centreGroupsActualDatesAndUnknownTimeWithoutInventingDates",
+    "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#clearReadReceiptSelectionNeverTreatsDismissalAsRead",
+    "uk.co.traynor.privategallery.ui.SettingsPolish1761Test#compactHubKeepsSeparateVersionTargetsAndResetsOnComponentNavigation",
+    "uk.co.traynor.privategallery.ui.SettingsPolish1761Test#wideHubKeepsSeparateVersionTargetsAndResetsOnComponentNavigation"
+  ],
+  "new_jvm": [
+    "uk.co.traynor.privategallery.core.companion.CompanionContextBindingTest#changedBodyOrderOrScopeCannotReuseReview",
+    "uk.co.traynor.privategallery.core.companion.CompanionContextBindingTest#newUnrelatedArrivalCannotReplaceReviewedReceipt",
+    "uk.co.traynor.privategallery.core.companion.CompanionFollowUpEpochTest#anyProtectionRevisionChangeRetiresThePriorReceipt",
+    "uk.co.traynor.privategallery.core.companion.CompanionFollowUpEpochTest#unrelatedArchiveAndNotificationChangesAreNotAuthorityChanges",
+    "uk.co.traynor.privategallery.core.companion.CompanionNaturalMessageRouting115Test#ordinaryMessageQuestionsRequestScopedContextNotCounts",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#eligibilityIntersectionAndAcknowledgement",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#exactAdmittedIdsOnlyAndNoCrossEpochReplay",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#fullQueueKeepsUnacknowledgedReceiptsRatherThanEvicting",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#lockedReceiptOnlyRestoresInNewAuthorisedLease",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#restoreCannotReplaceActionableCandidateOrRefreshSameLease",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#retentionDeniedBeforeCredentialUnlockOrWithUnavailableOrRestrictedState",
+    "uk.co.traynor.privategallery.core.companion.CompanionPendingReceiptPolicyTest#transitionCannotReplayPresentedReceiptInSameLease",
+    "uk.co.traynor.privategallery.core.guardian.GuardianLocalClassifierTest#plainGroceryRequestsAreRoutineWithoutTraining",
+    "uk.co.traynor.privategallery.core.guardian.GuardianLocalClassifierTest#practicalWordingAloneIsNotRoutineAndOwnerWarningWins",
+    "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#catalogContainsRequiredStableEntriesAndOnlyBundledStatus",
+    "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#everyComponentUsesActualInstalledPackageMetadata",
+    "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#internalAccessNotesAreNotRepublishedOnComponentPages",
+    "uk.co.traynor.privategallery.core.ui.NovaBundledComponentsTest#onlyExactInstalledReleaseProvidesSharedChangelog",
+    "uk.co.traynor.privategallery.novaos2.ControlCentreLayoutTest#legacyLayoutKeepsOrderVisibilityAndGainsNewDeviceControls"
+  ],
+  "removed_or_unmatched": [],
+  "expected_android": 1776,
+  "expected_jvm": 1423,
+  "changed_paths": [
+    {
+      "path": ".github/workflows/novaos115-captured-reminder-diagnostic.yml",
+      "status": "added",
+      "changes": 217
+    },
+    {
+      "path": ".github/workflows/novaos115-companion-history-recovery.yml",
+      "status": "added",
+      "changes": 221
+    },
+    {
+      "path": ".github/workflows/novaos115-companion-refresh-diagnostic.yml",
+      "status": "added",
+      "changes": 217
+    },
+    {
+      "path": ".github/workflows/novaos115-companion-routing-diagnostic.yml",
+      "status": "added",
+      "changes": 41
+    },
+    {
+      "path": ".github/workflows/novaos115-receipts-sanctuary-diagnostic.yml",
+      "status": "added",
+      "changes": 237
+    },
+    {
+      "path": ".github/workflows/novaos115-reminder-sanctuary-shard-risk.yml",
+      "status": "added",
+      "changes": 237
+    },
+    {
+      "path": ".github/workflows/novaos115-updates-about-diagnostics.yml",
+      "status": "added",
+      "changes": 246
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/HiddenDiscoverabilityRegressionTest.kt",
+      "status": "modified",
+      "changes": 23
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/Home2MainAuthorityTest.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/HomeNavigation1710Test.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/NovaNavigation17101Test.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenSessionLibrary1762Test.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionLocalRefresh112Test.kt",
+      "status": "modified",
+      "changes": 22
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionCapturedWire115AndroidTest.kt",
+      "status": "added",
+      "changes": 228
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/CompanionReminderSource107Test.kt",
+      "status": "modified",
+      "changes": 28
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/home2/Home2IntegrationTest.kt",
+      "status": "modified",
+      "changes": 12
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/home2/WallpaperUiTest.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoPrimaryDestinationUiTest.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReadOnlyReviewUiTest.kt",
+      "status": "modified",
+      "changes": 10
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/update/PremiumUpdate115UiTest.kt",
+      "status": "added",
+      "changes": 65
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/CompanionReminder107UiTest.kt",
+      "status": "modified",
+      "changes": 135
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/home2/SanctuaryPremium115UiTest.kt",
+      "status": "added",
+      "changes": 162
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview107UiTest.kt",
+      "status": "modified",
+      "changes": 28
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/ConversationSpectrum110UiTest.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/GuardianInbox77UiTest.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherLiveClock115Test.kt",
+      "status": "added",
+      "changes": 147
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherPremiumMusic115Test.kt",
+      "status": "added",
+      "changes": 144
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherVisualEdit102UiTest.kt",
+      "status": "modified",
+      "changes": 70
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/MessageIntelligence110UiTest.kt",
+      "status": "modified",
+      "changes": 164
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt",
+      "status": "modified",
+      "changes": 75
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/ControlCentreAndroid17Test.kt",
+      "status": "modified",
+      "changes": 127
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NotificationCentreAndroid17Test.kt",
+      "status": "modified",
+      "changes": 51
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaContactReview107UiTest.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/ExternalEditingUi176Test.kt",
+      "status": "modified",
+      "changes": 10
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/GalleryTransferScope107UiTest.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenFoundationDialogTest.kt",
+      "status": "modified",
+      "changes": 5
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenHostRoutingTest.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenPolicySettingsTest.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenRestoreAuthentication1762Test.kt",
+      "status": "modified",
+      "changes": 20
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/HiddenRestoreDialogTest.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/MediaSelection176Test.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/NovaNavigation59Test.kt",
+      "status": "modified",
+      "changes": 10
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PhotoEditorUiTest.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PrimaryCopyDialogTest.kt",
+      "status": "modified",
+      "changes": 8
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PrivateAppImmersiveControlsTest.kt",
+      "status": "modified",
+      "changes": 8
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/PrivateAppScreenshot49Test.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/ProfessionalUiTest.kt",
+      "status": "modified",
+      "changes": 25
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/SettingsPolish1761Test.kt",
+      "status": "modified",
+      "changes": 75
+    },
+    {
+      "path": "app/src/main/AndroidManifest.xml",
+      "status": "modified",
+      "changes": 1
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt",
+      "status": "modified",
+      "changes": 208
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupSchedule.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenBrowserRuntime.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenVpnBrowserActivity.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/VaultCaptureAccess.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChat.kt",
+      "status": "modified",
+      "changes": 163
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionChatPanel.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionContextBinding.java",
+      "status": "added",
+      "changes": 53
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt",
+      "status": "modified",
+      "changes": 182
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java",
+      "status": "modified",
+      "changes": 27
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalData.kt",
+      "status": "modified",
+      "changes": 45
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQuery.kt",
+      "status": "modified",
+      "changes": 17
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget.java",
+      "status": "modified",
+      "changes": 40
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt",
+      "status": "modified",
+      "changes": 7
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionPendingReceiptPolicy.java",
+      "status": "added",
+      "changes": 40
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt",
+      "status": "modified",
+      "changes": 8
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+      "status": "modified",
+      "changes": 142
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianLocalClassifier.kt",
+      "status": "modified",
+      "changes": 16
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt",
+      "status": "modified",
+      "changes": 13
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/hidden/HiddenRestoreAccess.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/home/NovaNavigation.java",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/home2/NativeAppBridge.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoDeviceReviewHost.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIntelligenceReviewDialog.kt",
+      "status": "modified",
+      "changes": 12
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoVaultReviewHost.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/ui/NovaBundledComponents.java",
+      "status": "added",
+      "changes": 125
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/update/NovaUpdateDownloadInterface.kt",
+      "status": "modified",
+      "changes": 252
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/update/NovaUpdateModel.kt",
+      "status": "modified",
+      "changes": 15
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/update/UpdateArchiveSettings.kt",
+      "status": "modified",
+      "changes": 13
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/update/UpdateDownloadPolicy.kt",
+      "status": "added",
+      "changes": 23
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CalculatorUi.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionIncomingReminder.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionIncomingSanctuary.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionPrimaryQuery.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionScheduledReminder.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/CompanionTransferredReminder.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceDashboard.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/MindUi.kt",
+      "status": "modified",
+      "changes": 8
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NativeBrowserFacade.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFilesScreen.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFirstPartyStore.kt",
+      "status": "modified",
+      "changes": 5
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaNotesDraft.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PreviewData.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PreviewUi.kt",
+      "status": "modified",
+      "changes": 26
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PrimaryWorkspaceLayout.kt",
+      "status": "modified",
+      "changes": 8
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PrivateWorkspaceDashboard.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/SanctuaryChallenges.kt",
+      "status": "modified",
+      "changes": 8
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/SanctuaryHome.kt",
+      "status": "modified",
+      "changes": 367
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/StoreUi.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/TaskAssistantDenialDialog.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/WallpaperEditorHost.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/WorkspaceAppLibrary.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceScreen.kt",
+      "status": "modified",
+      "changes": 22
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/CloudTeacherSettings.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview.kt",
+      "status": "modified",
+      "changes": 12
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianMessageCopyActions.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianSafeNotifications.kt",
+      "status": "modified",
+      "changes": 39
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherBuiltIn.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherExitProtection.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherExitProtectionUi.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherPremiumMusic.kt",
+      "status": "added",
+      "changes": 351
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt",
+      "status": "modified",
+      "changes": 35
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherStatusMode.kt",
+      "status": "modified",
+      "changes": 224
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherThemeClock.kt",
+      "status": "modified",
+      "changes": 244
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherVisualEditGrid.kt",
+      "status": "modified",
+      "changes": 281
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaCompanion.kt",
+      "status": "modified",
+      "changes": 28
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt",
+      "status": "modified",
+      "changes": 44
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherScreen.kt",
+      "status": "modified",
+      "changes": 25
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/SettingsDashboardShortcut.kt",
+      "status": "added",
+      "changes": 19
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt",
+      "status": "modified",
+      "changes": 445
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt",
+      "status": "modified",
+      "changes": 97
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WorkspaceLayoutOptions.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/ControlCentreLayout.kt",
+      "status": "modified",
+      "changes": 1
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/ControlCentrePlatform.kt",
+      "status": "modified",
+      "changes": 45
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/HealthConnectSteps.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/HealthMindScreen.kt",
+      "status": "modified",
+      "changes": 12
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaControlCentre.kt",
+      "status": "modified",
+      "changes": 298
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaDiscover.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaNotificationCentre.kt",
+      "status": "modified",
+      "changes": 269
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaShareHub.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaUtilities.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaUtilityContacts.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/OwnerAcceptance.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/BrowserV2Home.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/CreateImageSheet.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/EvidenceAiDialog.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/EvidenceImportReview.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/EvidenceLocker.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/EvidenceOverview68.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/FullscreenMediaViewer.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/HiddenBrowserHome.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/HiddenFoundationDialog.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/HiddenRestoreDialog.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/HiddenVaultDialog.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/NovaPremiumSettingsHub.kt",
+      "status": "added",
+      "changes": 112
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/NovaUpdatesAboutHub.kt",
+      "status": "added",
+      "changes": 286
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/PrimaryCopyDialog.kt",
+      "status": "modified",
+      "changes": 16
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateAppControls.kt",
+      "status": "modified",
+      "changes": 14
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateAppsLibrary.kt",
+      "status": "modified",
+      "changes": 4
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/PrivateHome.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/SyntheticHiddenGalleryDialog.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/TransferHistoryDialog.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/VaultStoragePanel.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionContextBindingTest.java",
+      "status": "added",
+      "changes": 32
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionFollowUpEpochTest.kt",
+      "status": "added",
+      "changes": 24
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQueryTest.kt",
+      "status": "modified",
+      "changes": 2
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionNaturalMessageRouting115Cases.kt",
+      "status": "added",
+      "changes": 55
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionNaturalMessageRouting115Test.kt",
+      "status": "added",
+      "changes": 6
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionPendingReceiptPolicyTest.java",
+      "status": "added",
+      "changes": 93
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/guardian/GuardianLocalClassifierTest.kt",
+      "status": "modified",
+      "changes": 26
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/ui/NovaBundledComponentsTest.java",
+      "status": "added",
+      "changes": 61
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/novaos2/ControlCentreLayoutTest.kt",
+      "status": "modified",
+      "changes": 11
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/novaos2/OwnerAcceptanceTest.kt",
+      "status": "modified",
+      "changes": 6
+    },
+    {
+      "path": "docs/novaos115/everyday-preview.md",
+      "status": "added",
+      "changes": 8
+    },
+    {
+      "path": "docs/novaos115/premium-home-music.md",
+      "status": "added",
+      "changes": 8
+    },
+    {
+      "path": "docs/novaos115/premium-interface-preview.md",
+      "status": "added",
+      "changes": 8
+    },
+    {
+      "path": "docs/novaos115/premium-live-clock.md",
+      "status": "added",
+      "changes": 8
+    },
+    {
+      "path": "docs/novaos115/premium-software-update.md",
+      "status": "added",
+      "changes": 13
+    },
+    {
+      "path": "docs/novaos115/unified-companion-acceptance.md",
+      "status": "added",
+      "changes": 70
+    },
+    {
+      "path": "docs/novaos115/updates-about-preview.md",
+      "status": "added",
+      "changes": 16
+    },
+    {
+      "path": "scripts/tests/test_hidden_space_115_preview_scope.py",
+      "status": "added",
+      "changes": 293
+    },
+    {
+      "path": "scripts/verify_hidden_space_115_preview_scope.py",
+      "status": "added",
+      "changes": 377
+    }
+  ]
+}

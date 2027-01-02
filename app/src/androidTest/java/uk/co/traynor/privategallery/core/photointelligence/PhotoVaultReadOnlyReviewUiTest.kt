@@ -54,6 +54,21 @@ class PhotoVaultReadOnlyReviewUiTest {
         compose.onNodeWithText("Top 100").performScrollTo().performClick()
         compose.onNodeWithText("31 shown").assertExists()
     }
+    @Test fun fullEncryptedCacheReportsSessionOnlyWithoutBlockingReview(){
+        val review=state(PhotoReviewPolicy.Source.HIDDEN).copy(
+            indexProgress=PhotoVaultReviewSession.IndexProgress(256,0,1))
+        compose.setContent{
+            MaterialTheme{
+                PhotoIntelligenceReviewDialog(7,true,false,review,
+                    onSelection={_,_->error("Read-only selection")},onProtectedPreview={},onStopScan={},
+                    onConfirmMove={_,_->error("Read-only transfer")},onClose={},readOnly=true)
+            }
+        }
+        compose.onNodeWithText("Encrypted cache · reused 256 · newly cached 0").assertExists()
+        compose.onNodeWithText("1 more reviewed for this session only",substring=true).assertExists()
+        compose.onNodeWithTag("photo-review-open-synthetic-id").assertExists()
+        compose.onNodeWithTag("photo-review-select-synthetic-id").assertDoesNotExist()
+    }
     @Test fun hiddenVaultReviewHasNoSelectionOrTransferActions(){
         val previews=mutableListOf<PhotoReviewPolicy.Item>()
         compose.setContent{

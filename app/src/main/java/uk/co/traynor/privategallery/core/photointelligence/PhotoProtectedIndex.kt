@@ -73,6 +73,7 @@ internal class PhotoProtectedIndex(
     fun onRetire(action:()->Unit):AutoCloseable=consent.onRetire{action()}
     fun lookup(binding:PhotoIndexRecordCipher.Binding):PhotoIndexRecordCipher.Record? = store.lookup(binding)
     fun put(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.put(binding,image,sensitive)
+    fun tryPut(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.tryPut(binding,image,sensitive)
     fun remove(itemId:String,generation:Long):Boolean {
         check(current()&&consent.claimMaintenance(itemId,generation,generation))
         return try{store.remove(itemId,generation)}finally{close()}

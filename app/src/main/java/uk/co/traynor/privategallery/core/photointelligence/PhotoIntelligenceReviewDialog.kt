@@ -55,6 +55,7 @@ internal data class PhotoIntelligenceReviewState(
     val stoppedEarly: Boolean,
     val paused:Boolean=false,
     val stopReason:PhotoScanLimits.Stop=PhotoScanLimits.Stop.NONE,
+    val indexProgress:PhotoVaultReviewSession.IndexProgress?=null,
 )
 
 /**
@@ -124,6 +125,12 @@ internal fun PhotoIntelligenceReviewDialog(
                 if(transferStatus.isNotBlank())Text(transferStatus)
                 Text("Scanned ${state.scanned} · skipped ${state.skipped}"+(if(readOnly)"" else " · selected $count"),
                     style=MaterialTheme.typography.bodyMedium)
+                state.indexProgress?.let{progress->
+                    Text("Encrypted cache · reused ${progress.reused} · newly cached ${progress.saved}",
+                        style=MaterialTheme.typography.bodySmall)
+                    if(progress.sessionOnly>0)Text("Encrypted cache full (${PhotoIndexStore.MAX_ROWS} photos). ${progress.sessionOnly} more reviewed for this session only; they will need rescanning next time.",
+                        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                }
                 when(status){
                     PhotoReviewDisplayPolicy.ScanStatus.SCANNING->{
                         if(state.paused)Text("Scan paused. Resume within 30 seconds to continue.")

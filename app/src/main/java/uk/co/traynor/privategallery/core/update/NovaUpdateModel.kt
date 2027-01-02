@@ -30,6 +30,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
     private var apk: File? = null
     private var permissionPending = false
     @Volatile private var generation = 0L
+    private var discardTransfer: java.util.concurrent.atomic.AtomicBoolean? = null
     init {
         if (preferences.getLong("update-install-target",0)>0) {
             state=NovaUpdateState(UpdatePhase.INSTALLATION_REQUESTED,"Checking Android installation result")
@@ -123,6 +124,8 @@ class NovaUpdateModel internal constructor(app: Application, private val release
             return
         }
         val ticket=++generation
+        val discard = java.util.concurrent.atomic.AtomicBoolean(false)
+        discardTransfer = discard
         state=NovaUpdateState(UpdatePhase.DOWNLOADING,"Downloading…",release,total=release.apkSizeBytes ?: -1)
         job=viewModelScope.launch {
             try {
@@ -131,7 +134,12 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                     val identity=checkNotNull(releases.verifiedIdentity(release))
                     check(identity.versionCode>installed().longVersionCode)
                     val meter=UpdateTransferMeter()
-                    downloadVerifiedNovaApk(context,identity,expectedSize=release.apkSizeBytes,downloadNetwork=downloadNetwork,onProgress={ bytes,total ->
+                    downloadVerifiedNovaApk(context,identity,expectedSize=release.apkSizeBytes,downloadNetwork=downloadNetwork,
+                        resumePartial=true,discardPartial=discard::get,onTransferStart={ prefix ->
+                            meter.reset(prefix)
+                            viewModelScope.launch { if(generation==ticket && state.phase==UpdatePhase.DOWNLOADING)
+                                state=state.copy(bytes=prefix,bytesPerSecond=null) }
+                        },onProgress={ bytes,total ->
                         val sample=meter.sample(bytes,total)
                         if(sample!=null)viewModelScope.launch { if(generation==ticket && state.phase==UpdatePhase.DOWNLOADING)state=state.copy(bytes=bytes,total=total,bytesPerSecond=sample.bytesPerSecond) }
                     },cancelled={ !active.isActive || generation!=ticket },onVerifying={
@@ -159,6 +167,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
     }
     fun cancel() {
         if(state.phase==UpdatePhase.INSTALLATION_REQUESTED)return
+        discardTransfer?.set(true)
         ++generation;job?.cancel();apk?.delete();apk=null
         state=state.copy(phase=UpdatePhase.CANCELLED,message="Download cancelled")
     }

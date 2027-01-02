@@ -31,7 +31,8 @@ final class PhotoIndexStore {
         Lease acquire() throws Exception;
     }
 
-    private static final int MAX_ROWS=256, ENVELOPE=1+12+8+512*4+16;
+    static final int MAX_ROWS=256;
+    private static final int ENVELOPE=1+12+8+512*4+16;
     private static final int FORMAT=0x4e504931,DURABLE_FORMAT=0x4e504932,BINDING_TAG=32;
     private static final class Slot {
         final AtomicReference<Object> epoch=new AtomicReference<>(new Object());
@@ -237,6 +238,13 @@ final class PhotoIndexStore {
         }
     }
     void put(PhotoIndexRecordCipher.Binding b,float[] image,double sensitive) {
+        if(!tryPut(b,image,sensitive))throw new SecurityException("Index capacity reached");
+    }
+
+    /** False means only that the authenticated current catalogue is full and
+     * this is a new item. Authorization, revision, corruption and write failures
+     * still throw; callers may continue an authorized session-only review. */
+    boolean tryPut(PhotoIndexRecordCipher.Binding b,float[] image,double sensitive) {
         Objects.requireNonNull(b);require(current(b));
         synchronized(lock) {
             byte[] catalogueKey=null,entryKey=null,encoded=null;
@@ -245,7 +253,10 @@ final class PhotoIndexStore {
             try(Lease lease=authority.acquire()) {
                 requireLease(lease);catalogueKey=derive(lease,"catalogue");entryKey=derive(lease,"entry");
                 records.clearStaging();rows=load(lease,catalogueKey,b.generation());
-                if(!rows.containsKey(b.itemId())&&rows.size()==MAX_ROWS)throw new SecurityException("Index capacity reached");
+                if(!rows.containsKey(b.itemId())&&rows.size()==MAX_ROWS){
+                    requireLease(lease);require(current(b));requireLease(lease);
+                    return false;
+                }
                 byte[] entry=PhotoIndexRecordCipher.seal(b,new SecretKeySpec(entryKey,"AES"),
                     ()->lease.current()&&current(b),image,sensitive);
                 if(durable!=null){
@@ -279,6 +290,7 @@ final class PhotoIndexStore {
                     try{durable.finish(durableStage,readback,()->lease.current()&&current(b));}finally{wipe(readback);}
                 }
                 requireLease(lease);require(current(b));
+                return true;
             } catch(Exception e){throw new SecurityException("Index write unavailable; reread before retry");}
             finally {wipeRows(rows);wipe(catalogueKey);wipe(entryKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();if(durableStage!=null)durableStage.close();}
         }

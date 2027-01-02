@@ -1,0 +1,43 @@
+# 115 actual CompanionChat capture acceptance: remaining positive gap
+
+Inspected exact baseline 3883753d6fbc4bd047841f8f09256d02214c4570. No production authority or transport code changed, no remote mutation and no external/paid request made.
+
+## Staged offline negative regression
+
+`app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionCapturedAdmission115AndroidTest.kt#offlineNaturalQuestionCannotExposeCaptureAndRevocationRetiresDeniedResult`
+
+This test runs the actual controller with an isolated encrypted capture, a real local access setting and fictional, isolated provider configuration. It requires no active Android network, does not grant Android listener access, source enrollment or advisory authority, and does not inject a review, reply, consent or transport. It asks a normal named/source question, verifies that neither a review nor cloud response is produced, revokes local access, verifies immediate denied-result retirement, and asks the natural earlier follow-up to verify no resurrection or fallback to ordinary cloud. This is negative admission and denied-state retirement only, not retirement of an actually approved captured context or a positive request. Existing separate post-response tests cover synthetic result retirement and existing wire composition covers four archives.
+
+Run only in disposable already-offline emulator using existing exact-source, protected-source, debug-signer and network checks:
+
+```sh
+./gradlew -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest \
+  '-Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.core.companion.CompanionCapturedAdmission115AndroidTest#offlineNaturalQuestionCannotExposeCaptureAndRevocationRetiresDeniedResult'
+```
+
+No Android SDK/Gradle checkout/compiler is available locally; source inspected but test not compiled or executed. Do not report green before exact Android inventory confirms.
+
+## Positive test cannot pass current CI safely
+
+The existing offline workflow explicitly disables Wifi/data, enables airplane mode, requires `Active default network: none` and no default IPv4/IPv6 routes. `CompanionChat.queryLatestContext` returns false when `ConnectivityManager.activeNetwork == null` before it can create a review. Do not undo that isolation or modify this production check to get a green test.
+
+Other real mandatory checks:
+- `companionChatAuthority` and lease; unlocked, interactive, permitted launcher, Sanctuary and driving state.
+- `CompanionLocalData.messageConsentAuthority/messageConsentSources/latestContextAllowed` and `GuardianCapture.messageContextPolicy`: actual persistent local opt-in and source policy, live connected notification listener, current real provider choice and both consent stores.
+- `GuardianCaptureStore.companionLatestConversationContext` and `messageAnalysisAdvisories`: source/retention/hold/identity checks and exact encrypted completed low-risk advisory for every permitted body, current eligible source, exact current provider identity.
+- `GuardianMessageAnalysisScheduler.allowed/currentConnection`: real Android listener/user/keyguard/power/launcher/Sanctuary gates and real selected configured provider.
+- `CompanionChat.approveInternal`: exact review identity, both consent snapshots and source revisions; repeat exact receipt/bodies before transport and after response.
+- `IntelligenceRequest.execute`: existing in-memory testable `IntelligenceCloud` parameter, but CompanionChat currently uses its default tracked transport. Debug preview is not the restricted Test Edition; no fake flag necessary.
+
+## Dedicated positive acceptance fixture design (separately reviewed; not implemented)
+
+1. Keep existing offline suite unchanged. Provision a new disposable emulator only (never the owner's Fold or production installation). Use an independently verified isolated virtual network with actual Android `activeNetwork != null` but host-level deny-by-default outbound firewall/network namespace, no external DNS, no forwarded host routes, and explicit observed egress failure. Permit only loopback/test emulator management and prove no externally routable provider endpoint. Use .invalid provider origins and fictional credentials even then. Do not create a fake ConnectivityManager or alter Android production authority. Do not weaken existing protected-source checks or signed-release controls.
+2. Explicitly grant Android notification listener permission using emulator-only settings/adb, await `hasConnectedAccess`. Verify actual unlocked personal profile serial and actual default SMS posting package/UID. Enroll capture/local consent via normal public controller/settings actions. Start with one genuine SMS source, since a second real WhatsApp profile/installation is not available on the present emulator. Do not identify a fabricated posting identity as genuine. Add a real second account/profile and source enrollment only where a disposable, controlled environment supports them.
+3. Generate fictional messages through the actual verified app/profile notification path (e.g. controlled default SMS provider fixture or actual SMS notification), with a named sender and unrelated conversation. Observe capture IDs from the actual encrypted store, and verify only synthetic text is present and ciphertext contains no cleartext. No direct archive mutation or reflection to manufacture source authority. If generating an actual notification is impossible, label a parser-to-encrypted-store fixture as such and do not claim listener-origin E2E.
+4. Configure fictional provider choice/connection by normal setters inside fixture isolation; preserve provider revisions. Complete exact low-risk advisories using production automatic analysis dispatcher with in-memory recording transport and actual store grant/claim/complete under authentic current source/scheduler checks; no manually fabricated ledger, review or completed result. Revoke automatic dispatch grant or otherwise ensure no background real dispatch; never queue real provider work. Keep analysis and assistant requests separately scoped and make no real paid calls. Confirm exact verified advisories by public archive read path.
+5. Design and independently review the smallest transport-only dependency for CompanionChat: an internal constructor overload or injected factory for `IntelligenceCloud` that defaults to the existing tracked `IntelligenceRequest.execute` client. Do not inject an authority callback, source identity, data/epoch, policy, review, response, request `allowed` result or consent. Preserve production constructor and default tracked cancellation. No runtime test flag, process singleton, test mode, or test-only permissive admission. If existing constructor search or scope guard forbids even this, use a local authenticated HTTPS recorder/isolated transport fixture instead, without trusting foreign certs in the production app.
+6. Actual controller positive case: set independent local access; call `restoreRemembered`, wait for active and memory ready; `send("What did Synthetic Leo ask me to buy on SMS?")`; inspect actual `visibleReview` target receipt, source, ordered receipt list and approved text. Confirm no provider POST before `approve(review)`, exact one recording-client POST afterward, exact payload/request ID, no unrelated/cross-source/held/owner-outgoing body or identity metadata. Confirm visible cloud reply is not durable ordinary memory.
+7. Add a verified unrelated newer capture, allow actual archive revision to propagate; assert old visible captured response is gone. `send("What did they say earlier?")`, assert actual review reuses prior exact ordered receipt binding and original deadline (no new timer), no previous answer after epoch retirement or newer body, approve once, inspect recording transport. No target or ordinary cloud fallback if source/policy/new same-thread window changed.
+8. Repeat negative cases with independent general/captured consent revocation, local source revoke, listener loss, concealment/hold, lock/Sanctuary or provider revision change during review and before transport POST; assert no additional POST and old result hidden. Verify transport of revoked result cannot restore display after a delayed synthetic reply. Restore or destroy fixture state and dispose emulator. Gate acceptance on exact passing XML test names and no real network/credentials/charges. Broader account coverage needs authentic enrollments, not permission bypasses.
+
+The positive controller test is an explicit remaining acceptance gap. A composition test using owner-reviewed local archive bodies and a recording wire transport is valuable existing evidence, not a substitute for this live authority test.

@@ -29,6 +29,13 @@ RELEASED_114_TREE = "edc03a40b182d2265e87fd67f1b861004414c3bf"
 PREVIEW_REF = "refs/heads/feature/novaos115-updates-about"
 CORE_PREFIX = "app/src/main/java/uk/co/traynor/privategallery/core/"
 DRAFT_SOURCE_PINS = {
+    "update/UpdateTransferMeter.kt": ("308af031ec2987cd59f71d60e8e7fb2fe5903613", "aa38d6a7b2ba334cf9b00c906028b2c609d3c361", "09838ef4b70c1daede424d6382231283e7bf9c5e2128a426354e6ccc2e38de69"),
+    "update/VerifiedUpdateTransfer.kt": ("20b9f5ca60b28b925e6847c89cc0f880568f06c7", "5b0b50d17159b6022ddcb51d0a1400e73deab59c", "7e970fdac106700c33e4307ff81e1b146e0947a3dda66226c1ee7881410d8f40"),
+    "update/UpdatePartialFile.java": (None, "06c173aa9d6518a0bdccfb8895dfad73fcfd89c9", "20592d14549bdfce41cc4aafebe7eb372398304636a930b0859c38ae63fe8c44"),
+    "photointelligence/PhotoIndexStore.java": ("ff00cdf393bd6cf32254485bad4c4e9c9c01a9f5", "ae1ea8df1823649cde14a67e4fe8d07f22804aec", "81d5a60f5602a9df82087201d9ee4015cafc73226cc09f843655d73ca5669f3c"),
+    "photointelligence/PhotoProtectedIndex.kt": ("b57480cd40f54150b3f48c3ac1791666a6daf627", "e8ea4789f4927c2943e53510a3e540a19064fb45", "3d2c7ca6acff3e33496632b1c6368f25f6078a34a378bb74ca2b029fb6973c12"),
+    "photointelligence/PhotoVaultReviewSession.kt": ("7f133f233ea2673d48b7e3ca57d49b5862d112dd", "d4aa6a4dd2300357c789659c9c2d15ae65c909db", "3a50614ed89d644bec4c93ef1c302bde02b13fdb365950dd8c6a3d83100d7063"),
+    "photointelligence/PhotoVaultReviewController.kt": ("c444bf454cdb3921331caeb6bb5b334214cbd205", "7844aa8a0ebefba1f6dd36d96d7d6668a3fe621e", "17856ebc1c049fd6dd9f1c5b417ccc56f20748fb5b685dd08349d74cce765482"),
     "companion/CompanionPendingReceiptPolicy.java": (None, "d4b64dcdb6e71c5bdf5b72c970a9e4f5db02b528", "827227cb2200d9c9164662ac76d3f109b0ebed23ef9b568eb8d550733ede60a4"),
     "backup/BackupPolicy.kt": ("81e5f27fc004489fdd10381f736c7af7b61e508b", "b414d714014038acea42e851e325b75eb79515b1", "fe05669d68fac87b92683c6d7702d44b5b95e0ba444e67ab320811ac28d2baaf"),
     "backup/BackupSchedule.kt": ("b65fda548a435d9e46cf6a83914e25076c5a233a", "6d42dba685efc06cca0a09640392c865618b0496", "787ce4616497a8aa0a91d0d2e4dafce3af85f8fdb4a579719b511e472456110d"),
@@ -61,11 +68,11 @@ DRAFT_SOURCE_PINS = {
     "home/NovaNavigation.java": ("018e08fd28f86ae3528dd5ad634065d6ea595913", "30d70ef7b406e9d2f948e4b8c3570e772cfc01e0", "044609359ad60eab86b4848a20cf1c2ffa5092f24018a2b8df874761063a1b3e"),
     "home2/NativeAppBridge.kt": ("c5a24034382120b5656ad233577a9a570d2ce6ab", "9dcadebfadb54db7b8454389e8f172b9fd09aaae", "bfe4b9508e1080b10ef74300774443baf56221ec998b8b013c963c932c5c60e1"),
     "photointelligence/PhotoDeviceReviewHost.kt": ("d7f60074983936878d54a9653a086273d4420baf", "e2f49178870be68905d1655cd54a42a747eef1ad", "4a7ef127f05a7b480cdb033ad384b817b3df88b7d8768c6ae6908a3fa0ebe47c"),
-    "photointelligence/PhotoIntelligenceReviewDialog.kt": ("fee91937290930fd6495af197b9658150cba550f", "b75af880c9953ef48d60bf7d0e00ce530e76adde", "f93c61dd09b2fa35e2e86009d04fb767d564f975f06b83e13afdd9a3c7c6bb04"),
+    "photointelligence/PhotoIntelligenceReviewDialog.kt": ("fee91937290930fd6495af197b9658150cba550f", "f87222dd914e24da2c7e29e72c47c99af0ecaca7", "07572bb5014e94b400fb18ccca96b117251fa212e418140eedf0ddbd4bd7d104"),
     "photointelligence/PhotoVaultReviewHost.kt": ("43e58e3320a7a72e88b61ff22b95b88f2a9e1f58", "239cf72397e518b257f8338852c5badb98fc51f8", "cbca707ef4c4dd2175170a05c5c58d666c14ace3ce5ea04715bc2c1ba0e1a052"),
     "ui/NovaBundledComponents.java": (None, "512605e89703c29e5e21c6abdb9d318343a49efe", "9887ccfc601c72b36d15f3d98b1b23eb9c2f5e5c958358e314e973714d3746e5"),
-    "update/NovaUpdateDownloadInterface.kt": ("ecc7682132033850d557c179f12ebba656695278", "f06d9289de1562c67134e60b0307ba446bbe4481", "53aa6431a4f9ca2d55b413c7a8279562dbb605291b4f36fc2f7df94a80c6a03f"),
-    "update/NovaUpdateModel.kt": ("f1c61a60fda20099105f9044a376c9882c0c9fd1", "450f2f3c2e82fe0d48a8ea96d98ad48036d82f51", "3901e7628bcfaa724225c6adcd5674dcdfeeaa9b6a87aae4da3363789e44fd91"),
+    "update/NovaUpdateDownloadInterface.kt": ("ecc7682132033850d557c179f12ebba656695278", "2740ec560865760045336c6a2942f9469ff4d69e", "89f32c2b8cc8319ed2d6d7457ea0537969a4dc13fcb7ccb48781d65b5e121f66"),
+    "update/NovaUpdateModel.kt": ("f1c61a60fda20099105f9044a376c9882c0c9fd1", "0ce6e9a2c114326c97e882c1939c5ca59b50793b", "01543f01f070f5bc980f084685b0c629f4da5d91ed17d8058d2c7177c547902f"),
     "update/UpdateArchiveSettings.kt": ("0a2be67ebf96ae10aa9105db6364a0c73fa64ce0", "8149f73cade36c5f708dd9b5c08ca4820ac62fb3", "51868ea3bdfb8adcaa14babc1ea6fa5c44936a5977920172401ee14acda0cee2"),
     "update/UpdateDownloadPolicy.kt": (None, "30dc5170832f7af717515be9edddc8bba69563ce", "6da6d6d336f88b84964d65e5f7bc332408b625bd2cce9352b2e6338064a5128a"),
 }
@@ -86,7 +93,7 @@ EXACT_SURFACE_PINS = {
     "app/src/main/java/uk/co/traynor/privategallery/home2/MindUi.kt": ("75d38c7c66338e9da559511657e1efa014618edd", "8f1512095e21842085edacbda1e2b58d6171f545", "f835daf95558dec8ff045996857c70b94faa97df0cf524bffd1ab1e6a8898898"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NativeBrowserFacade.kt": ("a7bc2f0e1280615a0394d9cbdcf4cdf8147e35fd", "200096ecb920ef6a0d482cce91a333e8039faeeb", "623206934bb568607c00071e8aa48d392cacafa35644e0e6466a56500ded4b68"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFilesScreen.kt": ("3b7583452e0ce2e7bf7a7dba6724a08482f6972c", "593f2514f755fb8bfa40e22e2d0426a8bba212e6", "54ea3701586c4170f18e4d3d674c6e2abda65c21ade8ff436dbae203e368d48a"),
-    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFirstPartyStore.kt": ("b7cb5206742fc82155791b561ba12dba2a45059b", "45442a5918217ea4283502c8cbf759903893144b", "206ad075008f0537218dba78bf220eaf39ba5992f8b51651e9a576045964dac2"),
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaFirstPartyStore.kt": ("b7cb5206742fc82155791b561ba12dba2a45059b", "0cbfb9562c87dec7213fcc3135a1ac10667e1284", "2f574547b4400ae1d3e7e59e803c20606c05e3093de36817f85e764a00aa7409"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NovaNotesDraft.kt": ("ef5a9c2924daa71b45d3f6ba0e0362d10e88d466", "afb6072c193e43b7e7fa10ccb1407842cad3eb35", "956cb320b995b6e51c1c819db047be07751b1ee57c8b89553fe3a856986cb32b"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTasksScreen.kt": ("ae269dd4d2fa9a14112922272bd017ba9e7983e1", "b58932d028b8528b6cb4565e987102cac24a05c1", "98c2160702db22c4215f953156c77fabdf72343676d0fec7fa23e149343746b7"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/PreviewData.kt": ("c43ac7e6d561e02b3005f6e19b61ff7705f8af4f", "9855789e37527480dd54bc1f505c023e33e8d3a1", "0783e63190f93ba41d68ebec800a9d2a51328f49ac6388893b8a407769ebd999"),

@@ -18,6 +18,15 @@ internal class PhotoVaultReviewSession private constructor(
     query:String,
 ):AutoCloseable {
     enum class ScanResult { RECORDED,SKIPPED,FULL }
+    /** Counts for this authorized review only, not a claim of library coverage. */
+    data class IndexProgress(val reused:Int,val saved:Int,val sessionOnly:Int)
+    private var reused=0
+    private var saved=0
+    private var sessionOnly=0
+    @Synchronized fun indexProgress():IndexProgress {
+        requireActive()
+        return IndexProgress(reused,saved,sessionOnly)
+    }
     private val scanLifetime=PhotoScanLifetime(inference,query)
     private var closed=false
     private var primarySeen=false
@@ -79,7 +88,9 @@ internal class PhotoVaultReviewSession private constructor(
                 try{source.verifyOriginal(row)}
                 catch(_:IOException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
                 requireActive()
-                return acceptIndexed(source,row,scanLifetime.evaluateCached(source.kind,it))
+                return acceptIndexed(source,row,scanLifetime.evaluateCached(source.kind,it)).also { outcome ->
+                    if(outcome==ScanResult.RECORDED)reused++
+                }
             }
         }
         val pixels=try{source.pixels(row)}
@@ -87,10 +98,17 @@ internal class PhotoVaultReviewSession private constructor(
         catch(_:IllegalArgumentException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
         pixels.use{
             requireActive()
+            var persisted=false
             val result=scanLifetime.evaluateAndCapture(source.kind,it.semantic,it.sensitive){image,sensitive->
-                requireActive();check(source.isAuthorized());index.put(binding,image,sensitive);requireActive()
+                requireActive();check(source.isAuthorized())
+                persisted=index.tryPut(binding,image,sensitive)
+                requireActive()
             }
-            return acceptIndexed(source,row,result)
+            return acceptIndexed(source,row,result).also { outcome ->
+                if(outcome==ScanResult.RECORDED){
+                    if(persisted)saved++ else sessionOnly++
+                }
+            }
         }
     }
     private fun acceptIndexed(source:PhotoVaultScanSource,row:PhotoVaultScanSource.Row,result:PhotoInferenceSession.Scores):ScanResult {

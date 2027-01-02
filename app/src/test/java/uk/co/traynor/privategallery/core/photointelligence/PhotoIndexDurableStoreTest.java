@@ -122,7 +122,51 @@ public class PhotoIndexDurableStoreTest {
             assertNull(catalogue.lookup(next));
         }finally{removeTree(root);}
     }
+    @Test public void fullCatalogueAdmitsSessionOnlyWithoutLosingAuthenticatedRows()throws Exception{
+        File root=Files.createTempDirectory("index-capacity").toFile();
+        try {
+            var keys=new Keys();var authority=new Authority();
+            var catalogue=store(root,authority,keys,true);
+            for(int i=0;i<PhotoIndexStore.MAX_ROWS;i++){
+                var binding=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,
+                    "fixture"+i,PIN+":8",PIN,PIN,PIN,1);
+                assertTrue(catalogue.tryPut(binding,image(),0.25));
+            }
+            var excess=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,
+                "new-photo",PIN+":8",PIN,PIN,PIN,1);
+            var first=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,
+                "fixture0",PIN+":8",PIN,PIN,PIN,1);
+            byte[] before=Files.readAllBytes(record(root).toPath());
+            var markerBefore=keys.markers();
+            try(var lent=catalogue.lookup(first)){
+                assertNotNull(lent);
+                assertTrue(!catalogue.tryPut(excess,image(),0.75));
+                assertTrue(Arrays.equals(before,Files.readAllBytes(record(root).toPath())));
+                assertTrue(markerBefore.equals(keys.markers()));
+                assertEquals(0.25,lent.sensitiveScore(),0);
+                assertNull(catalogue.lookup(excess));
+            }
+            // Reopening does not turn an excluded photo into a persisted hit.
+            var reopened=store(root,authority,keys,false);
+            assertNull(reopened.lookup(excess));
+            assertTrue(!reopened.tryPut(excess,image(),0.75));
+            // A changed revision of an already cached photo still replaces it.
+            var changed=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,
+                "fixture0","b".repeat(64)+":8",PIN,PIN,PIN,1);
+            assertTrue(reopened.tryPut(changed,image(),0.75));
+            assertNull(reopened.lookup(first));
+            try(var verified=reopened.lookup(changed)){assertNotNull(verified);assertEquals(0.75,verified.sensitiveScore(),0);}
+            // Revocation and corruption must never be downgraded to a benign capacity skip.
+            authority.live=false;
+            deny(()->reopened.tryPut(excess,image(),0.75));
+            authority.live=true;
+            byte[] tampered=Files.readAllBytes(record(root).toPath());
+            tampered[tampered.length-1]^=1;
+            Files.write(record(root).toPath(),tampered);
+            deny(()->reopened.tryPut(excess,image(),0.75));
+        }finally{removeTree(root);}
+    }
     public static void main(String[] args)throws Exception{
-         PhotoIndexDurableStoreTest t=new PhotoIndexDurableStoreTest();t.authenticReplayAndDeletionRejected();t.interruptedRetirementQuarantinesBothSnapshots();t.missingBothNeverImplicitlyEnrolls();t.staleRevisionAndMaintenanceCannotReuseEntry();System.out.println("F03 durable catalogue tests passed");
+         PhotoIndexDurableStoreTest t=new PhotoIndexDurableStoreTest();t.authenticReplayAndDeletionRejected();t.interruptedRetirementQuarantinesBothSnapshots();t.missingBothNeverImplicitlyEnrolls();t.staleRevisionAndMaintenanceCannotReuseEntry();t.fullCatalogueAdmitsSessionOnlyWithoutLosingAuthenticatedRows();System.out.println("F03 durable catalogue tests passed");
     }
 }

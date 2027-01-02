@@ -9,6 +9,10 @@ internal class UpdateTransferMeter(private val clock: () -> Long = System::nanoT
     data class Sample(val bytesPerSecond: Long?)
     private var previousAt = clock()
     private var previousBytes = 0L
+    fun reset(prefix: Long) {
+        previousAt = clock()
+        previousBytes = prefix.coerceAtLeast(0)
+    }
     fun sample(bytes: Long, total: Long): Sample? {
         val now = clock()
         val elapsed = now - previousAt

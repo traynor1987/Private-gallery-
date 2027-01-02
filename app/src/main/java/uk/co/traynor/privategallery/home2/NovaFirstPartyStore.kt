@@ -76,34 +76,86 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
     onVerifying: () -> Unit = {},
     expectedSize: Long? = null,
     downloadNetwork: android.net.Network? = null,
+    resumePartial: Boolean = false,
+    discardPartial: () -> Boolean = { false },
+    onTransferStart: (Long) -> Unit = {},
 ): File {
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val staging = File(directory, "pending").apply { mkdirs() }
-    val output = File.createTempFile("nova-store-", ".apk", staging)
+    val partial = if (resumePartial && release.packageName == NOVA_PACKAGE && expectedSize != null &&
+        expectedSize in 1..MAX_APK_BYTES) {
+        check(!Files.isSymbolicLink(directory.toPath()) && !Files.isSymbolicLink(staging.toPath()))
+        val identity = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+            listOf(release.packageName, release.versionName, release.versionCode.toString(), release.certificate,
+                release.sha256, release.url, expectedSize.toString()).joinToString("\u0000").toByteArray(Charsets.UTF_8)))
+        uk.co.traynor.privategallery.core.update.UpdatePartialFile.open(File(staging, "resumable"), identity, expectedSize)
+    } else null
+    val output = partial?.file() ?: File.createTempFile("nova-store-", ".apk", staging)
     try {
         var target = URI(release.url)
         val digest = MessageDigest.getInstance("SHA-256")
         var finished = false
         repeat(4) {
             if (finished) return@repeat
-            check(!cancelled()) { "Download cancelled" }
+            if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
             check(trustedNovaReleaseUrl(target.toString(), initial = false))
             val connection = (downloadNetwork?.openConnection(target.toURL()) ?: target.toURL().openConnection()) as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
-                when (connection.responseCode) {
+                val offset = partial?.offset() ?: 0L
+                val validator = partial?.validator()
+                if (partial != null) connection.setRequestProperty("Accept-Encoding", "identity")
+                if (offset > 0) {
+                    connection.setRequestProperty("Range", "bytes=$offset-")
+                    connection.setRequestProperty("If-Range", checkNotNull(validator))
+                }
+                val status = connection.responseCode
+                when (status) {
                     301, 302, 303, 307, 308 -> target = target.resolve(checkNotNull(connection.getHeaderField("Location")))
-                    200 -> {
+                    200, 206 -> {
                         val declaredBytes = connection.contentLengthLong
-                        check(expectedSize == null || declaredBytes <= 0 || expectedSize == declaredBytes) { "Update size mismatch" }
                         val expectedBytes = expectedSize ?: declaredBytes
-                        uk.co.traynor.privategallery.core.update.UpdateStoragePolicy.requireSpace(expectedBytes, directory.usableSpace, MAX_APK_BYTES)
+                        val prefix = if (status == 206) {
+                            check(partial != null && uk.co.traynor.privategallery.core.update.UpdatePartialFile.acceptsRange(
+                                offset, expectedBytes, validator, connection.getHeaderField("ETag"),
+                                connection.getHeaderField("Content-Range"), declaredBytes)) { "Invalid update range" }
+                            offset
+                        } else {
+                            check(expectedSize == null || declaredBytes <= 0 || expectedSize == declaredBytes) { "Update size mismatch" }
+                            partial?.beginFull(connection.getHeaderField("ETag"))
+                            0L
+                        }
+                        if (partial != null) check(connection.contentEncoding == null ||
+                            connection.contentEncoding.equals("identity", ignoreCase = true)) { "Unsupported update encoding" }
+                        uk.co.traynor.privategallery.core.update.UpdateStoragePolicy.requireSpace(
+                            if (expectedBytes > 0) expectedBytes - prefix else expectedBytes, directory.usableSpace, MAX_APK_BYTES)
+                        if (prefix > 0) {
+                            // Rehash every byte of retained prefix, not a saved digest or READY flag.
+                            check(output.length() == prefix)
+                            output.inputStream().use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                var remaining = prefix
+                                try {
+                                    while (remaining > 0) {
+                                        if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
+                                        val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                        check(n > 0) { "Incomplete retained prefix" }
+                                        digest.update(buffer, 0, n)
+                                        remaining -= n.toLong()
+                                    }
+                                } finally { buffer.fill(0) }
+                            }
+                        }
+                        onTransferStart(prefix)
                         connection.inputStream.use { input ->
-                            java.io.FileOutputStream(output).use { destination ->
-                                uk.co.traynor.privategallery.core.update.VerifiedUpdateTransfer.copy(input,destination,expectedBytes,MAX_APK_BYTES,digest,cancelled,onProgress)
-                                destination.fd.sync()
+                            java.io.FileOutputStream(output, prefix > 0).use { destination ->
+                                try {
+                                    uk.co.traynor.privategallery.core.update.VerifiedUpdateTransfer.copy(
+                                        input, destination, expectedBytes, MAX_APK_BYTES, digest, cancelled, onProgress,
+                                        initialBytes = prefix, resumeEligible = partial != null)
+                                } finally { destination.fd.sync() }
                             }
                         }
                         finished = true
@@ -114,7 +166,7 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
                 connection.disconnect()
             }
         }
-        check(!cancelled()) { "Download cancelled" }
+        if (cancelled()) throw java.io.InterruptedIOException("Download cancelled")
         onVerifying()
         check(finished && HexFormat.of().formatHex(digest.digest()) == release.sha256)
         val manager = context.packageManager
@@ -129,12 +181,27 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
             candidate.packageName, candidate.longVersionCode, candidate.versionName,
             candidate.signers(), installed?.longVersionCode,
         ))
-        val verified = File(directory, output.name)
-        Files.move(output.toPath(), verified.toPath())
-        return verified
+        val verified = if (partial == null) File(directory, output.name)
+            else File.createTempFile("nova-store-", ".apk", directory)
+        try {
+            if (partial == null) Files.move(output.toPath(), verified.toPath())
+            else {
+                Files.move(output.toPath(), verified.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                partial.discard()
+            }
+            return verified
+        } catch (failure: Exception) {
+            verified.delete()
+            throw failure
+        }
     } catch (error: Exception) {
-        output.delete()
+        if (partial == null) output.delete()
+        else if (error is java.io.IOException && !discardPartial()) partial.retainIncomplete()
+        else partial.discard()
         throw error
+    } finally {
+        partial?.close()
     }
 }
 

@@ -74,7 +74,8 @@ internal class PhotoVaultReviewController(
                 fun publish(ended:Boolean){
                     requireActive()
                     val result=PhotoIntelligenceReviewState(owned.results(),emptySet(),scanned,skipped,ended,
-                        ended&&!stopped&&!snapshot.truncated,true,stopped,paused,stopReason)
+                        ended&&!stopped&&!snapshot.truncated,true,stopped,paused,stopReason,
+                        indexProgress=if(index!=null)owned.indexProgress() else null)
                     if(!gate.publish{mutableState.value=State.Review(result)})error("Vault photo review ended")
                 }
                 publish(false)
