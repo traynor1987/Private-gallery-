@@ -50,3 +50,13 @@ qualification 53287243121 must pass before further recovery.
 
 The comparator is only proposed package-equivalence tooling. It does not
 activate a workflow, authorize a rehearsal or certify the build.
+
+## Read-only admission draft
+
+The staging workflow authenticates the seven historical receipts and checks the
+proposed recovery-plan contract. It has read-only repository and Actions
+permissions and no protected environment. It does not invoke the recovery
+shard, merge, sign, publish, or upload APKs. The mixed-provenance verifier
+remains inactive; passing its host contract tests or this workflow is not
+formal certification. Exact model-bearing APK equivalence, the complete
+196-case shard and independent admission review are still mandatory.

@@ -1,0 +1,28 @@
+name: NovaOS 114 read-only recovery admission draft
+on:
+  push:
+    branches:
+      - review/novaos114-shard4-recovery-staging
+    paths:
+      - docs/novaos114/recovery-staging/**
+      - .github/workflows/novaos114-recovery-admission-draft.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-seven:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check inactive recovery contract
+        env:
+          PYTHONPATH: scripts
+        run: python3 -B -m unittest discover -s docs/novaos114/recovery-staging -p 'test_recovery*.py'
+      - name: Reauthenticate retained original seven without signing or certification
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B docs/novaos114/recovery-staging/retained_evidence.py
