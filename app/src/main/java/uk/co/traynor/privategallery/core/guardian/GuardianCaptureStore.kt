@@ -10,6 +10,8 @@ import uk.co.traynor.privategallery.launcher.ConversationMessageEvidence
 import uk.co.traynor.privategallery.launcher.conversationEvidence
 
 import android.content.Context
+import uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+import uk.co.traynor.privategallery.core.companion.CompanionMessageTarget
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis
 import uk.co.traynor.privategallery.core.companion.CompanionPracticalOfferPolicy
@@ -159,6 +161,27 @@ internal fun eligibleScopedMessageSource(row: GuardianInboxRow, automaticFutureO
  * changing a hold. Concealment and collection pause remain hard exclusions in the store. */
 internal fun eligibleOwnerLocalHistoryReview(row: GuardianInboxRow): Boolean =
     row.conversation != null
+
+/** Exact private target selection over a redacted conversation projection. Titles in
+ * that projection are deliberately generic; derive the name only from its already
+ * decrypted row metadata for matching, without changing the projection or exposing
+ * names, avatars or text to the caller. Match before concealment/source-visibility
+ * filtering so an ambiguous concealed duplicate still prevents named selection. */
+internal fun companionContextTargetThreads(
+    entries: List<WhatsUpConversationEntry>, target: CompanionMessageTarget?,
+): List<WhatsUpConversationEntry> {
+    if (target == null) return entries
+    return target.shortlist(entries, { it.captureAccount }, { entry ->
+        if (!target.named()) "" else entry.messages.asReversed().firstNotNullOfOrNull {
+            (if (entry.key.group == true) it.whatsUpIdentity?.groupName else it.senderName)
+                ?.trim()?.replace(companionTargetSummaryCount, "")?.takeIf(String::isNotBlank)
+        }?.takeUnless {
+            it.equals("Captured conversation", ignoreCase = true) || it.equals("Captured group", ignoreCase = true)
+        }.orEmpty()
+    })
+}
+
+private val companionTargetSummaryCount = Regex("""(?i)\s+\(\s*[0-9]{1,6}\s+(?:new\s+)?messages?\s*\)$""")
 
 internal enum class HistoryCaptureStatus(val label: String) {
     READY("Ready to submit"), SAVED("Already analysed"), COMPLETED_UNAVAILABLE("Previously completed; saved result unavailable · no repeat charge"), CLAIMED("Previously claimed; outcome unconfirmed"),
@@ -2217,17 +2240,22 @@ internal class GuardianCaptureStore private constructor(private val context: Con
      * admit a newly arrived row merely because its ID was not in a previous concealed set. */
     private fun companionNotificationCandidates(
         days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+        projection: Pair<List<WhatsUpConversationEntry>, List<JSONObject>>? = null,
+        target: CompanionMessageTarget? = null,
     ): List<Pair<GuardianInboxRow, JSONObject>> {
         if (!allowed()) return emptyList()
-        val rows = retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
+        val rows = projection?.second ?: retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
         // Reuse the same tombstone-aware capture read for metadata and raw
         // candidate validation, rather than decrypting the archive twice.
-        val metadata = projectWhatsUpRows(rows, days, now)
         val storedById = rows.associateBy { it.getString("id") }
         val concealed = whatsUpConcealedConversations()
-        val threads = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(metadata, false)
+        val threads = projection?.first ?: uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
+            projectWhatsUpRows(rows, days, now), false)
         val pause = GuardianWhatsUpPause.current(context)
-        val eligibleRows = threads.filterNot { entry ->
+        // A named lookup must identify exactly one retained grouping, including
+        // blocked/concealed groups when resolving ambiguity. No count or name leaves the store.
+        val selectedThreads = companionContextTargetThreads(threads, target)
+        val eligibleRows = selectedThreads.filterNot { entry ->
             entry.stableId in concealed || concealed.values.any { ids -> ids.any(entry.sourceIds::contains) } ||
                 entry.messages.any { pause?.blocks(it) == true }
         }.flatMap { it.messages }
@@ -2250,10 +2278,13 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             companionIncomingAnalysis(row.id, days, now, allowed = allowed) != CompanionIncomingAnalysis.LOWER)
             return null
         if (!allowed()) return null
-        return stored.getString("text").take(maxLength).trimEnd(Char::isHighSurrogate)
+        return companionSanitizedBody(stored.getString("text").take(maxLength), allowed)
+    }
+
+    private fun companionSanitizedBody(text: String, allowed: () -> Boolean): String? =
+        text.trimEnd(Char::isHighSurrogate)
             .filterNot { it.isISOControl() && it != '\n' || Character.getType(it) == Character.FORMAT.toInt() }
             .takeIf { it.isNotBlank() && allowed() }
-    }
 
     /** Explicit question: newest eligible captured message, not a replacement for a protected message. */
     fun companionLatestSafeMessage(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): String? =
@@ -2265,6 +2296,104 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             }
         }
 
+    /** Separate, bounded context candidate for a locally displayed, exact cloud review.
+     * Calling this does not grant any provider or network authority. No sender or receipt ID is returned.
+     * Do not silently substitute another message or truncate an oversized captured body. */
+    internal fun companionLatestMessageContext(days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
+        val (row, stored) = companionNotificationCandidates(days, now, allowed).firstOrNull()
+            ?: return@synchronized null
+        val source = row.captureAccount ?: return@synchronized null
+        if (stored.getString("text").length > 1024) return@synchronized null
+        companionPreviewBody(row, stored, days, now, 1024, allowed)?.let { body ->
+            uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage(row.id, source, body).takeIf { allowed() }
+        }
+    }
+
+    /** Locally reviewed context for the same selected latest capture. This is not
+     * permission for transport. No global history shortcut: each included body
+     * must be an exact, currently permitted source with verified lower concern.
+     * A missing, protected or over-budget message is never silently substituted
+     * for the anchor. Completeness describes the current retained thread only. */
+    internal fun companionLatestConversationContext(days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? =
+        companionLatestConversationContext(days, now, allowed, null, true)
+
+    internal fun companionLatestConversationContext(days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean, selection: CompanionMessageTarget?,
+        includeHistory: Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
+        if (!allowed() || GuardianCapture.retention(context) != days) return@synchronized null
+        val concealed = whatsUpConcealedConversations()
+        val pause = GuardianWhatsUpPause.current(context)
+        val contacts = monitoredContacts()
+        val generation = GuardianCapture.messageAnalysisCaptureGeneration()
+        val visibility = companionVisibilityChanges.value
+        val connection = GuardianMessageAnalysisScheduler.currentConnection(context)?.second ?: return@synchronized null
+        fun current() = allowed() && GuardianCapture.retention(context) == days &&
+            GuardianCapture.messageAnalysisCaptureGeneration() == generation &&
+            companionVisibilityChanges.value == visibility && GuardianWhatsUpPause.current(context) == pause &&
+            GuardianMessageAnalysisScheduler.allowed(context) && AssistantProviderSelection(context).choice() == connection
+
+        val rows = retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
+        val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
+            projectWhatsUpRows(rows, days, now), false)
+        val projection = entries to rows
+        val (target, _) = companionNotificationCandidates(days, now, ::current, projection, selection).firstOrNull()
+            ?: return@synchronized null
+        val source = target.captureAccount ?: return@synchronized null
+        val key = target.conversation ?: return@synchronized null
+        val entry = entries.singleOrNull { it.messages.any { row -> row.id == target.id } }
+            ?.takeIf { it.captureAccount == source && !it.isConcealed(concealed) &&
+                it.messages.none { row -> pause?.blocks(row) == true } } ?: return@synchronized null
+        // Targeted queries cannot use isolated/grouped aliases or a thread that mixes
+        // account/identity keys. Fail closed rather than choosing a different title or source.
+        if (selection != null && (entry.key.isolatedId != null ||
+                !selection.matchesSource(source) || companionContextTargetThreads(listOf(entry), selection).isEmpty() ||
+                entry.messages.any { it.captureAccount != source || it.conversation != key }))
+            return@synchronized null
+        val anchorIndex = entry.messages.indexOfFirst { it.id == target.id }
+        if (anchorIndex < 0 || !current()) return@synchronized null
+        // Only earlier captures in this exact conversation/account. Ambiguous or
+        // accountless aliases cannot add history merely by being grouped in the UI.
+        val window = entry.messages.take(anchorIndex + 1).takeLast(
+            if (includeHistory) CompanionMessageContextPayload.MAX_CONVERSATION_MESSAGES else 1)
+        val storedById = rows.associateBy { it.getString("id") }
+        val eligible = window.filter { row ->
+            val stored = storedById[row.id]
+            row.captureAccount == source && row.conversation == key && row.mayShowWhatsUpBody() &&
+                row.partialCapture == false && stored != null && !stored.has("hold") &&
+                GuardianCapture.automaticReminderSourceAllowed(context, row, contacts)
+        }
+        val ids = eligible.mapTo(hashSetOf()) { it.id }
+        if (target.id !in ids || !current()) return@synchronized null
+        val verified = messageAnalysisAdvisories(ids, days, now, ::current, aggregateOnly = false,
+            projection = projection) ?: return@synchronized null
+        val receipts = mutableListOf<String>()
+        val bodies = mutableListOf<String>()
+        for (row in window.asReversed()) {
+            if (!current()) return@synchronized null
+            val concern = verified[row.id]?.concern()
+            val raw = storedById[row.id]?.getString("text")
+            val body = if (row.id in ids && concern in setOf(ConversationEvidenceKind.NEUTRAL, ConversationEvidenceKind.EMPATHETIC) &&
+                raw != null && raw.length <= 1024) companionSanitizedBody(raw, ::current) else null
+            if (body == null || !CompanionMessageContextPayload.fitsConversation(listOf(body))) {
+                if (row.id == target.id) return@synchronized null
+                continue
+            }
+            if (!CompanionMessageContextPayload.fitsConversation(bodies + body)) break
+            receipts.add(row.id)
+            bodies.add(body)
+        }
+        if (receipts.firstOrNull() != target.id || bodies.isEmpty() || !current() ||
+            monitoredContacts() != contacts) return@synchronized null
+        val complete = entry.key.isolatedId == null && bodies.size == entry.messages.size
+        uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage(
+            target.id, source, bodies.first(), contextReceipts = receipts.asReversed().toList(),
+            conversationId = entry.stableId, contextComplete = complete, contextBodies = bodies.asReversed().toList())
+            .takeIf { current() && whatsUpConcealedConversations() == concealed &&
+                GuardianMessageAnalysisScheduler.currentConnection(context)?.second == connection }
+    }
+
     /** Popup: exact current unread receipt only; never substitute a newer or older message. */
     fun companionIncomingSafePreview(id: String, days: Int, now: GuardianInboxClock,
         allowed: () -> Boolean): String? = synchronized(lock) {
@@ -2272,6 +2401,63 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             .singleOrNull { it.first.id == id && !it.first.reviewed && !it.first.whatsUpRead }
             ?: return@synchronized null
         companionPreviewBody(row, stored, days, now, 180, allowed)
+    }
+
+    /** Exact, unread, owner-authorized volatile popup details only. Raw warning text
+     * and arbitrary model summaries never leave this store for a floating card. */
+    fun companionIncomingPopupDetails(id: String, expected: CompanionIncomingAnalysis, days: Int,
+        now: GuardianInboxClock, normalPreviewAllowed: () -> Boolean, allowed: () -> Boolean
+    ): uk.co.traynor.privategallery.core.companion.CompanionPopupDetails? = synchronized(lock) {
+        val (row, stored) = companionNotificationCandidates(days, now, allowed)
+            .singleOrNull { it.first.id == id && !it.first.reviewed && !it.first.whatsUpRead }
+            ?: return@synchronized null
+        if (expected == CompanionIncomingAnalysis.EXCLUDED && normalPreviewAllowed()) {
+            // Links are excluded from paid message analysis. Expose only a local
+            // intent hint; no URL or unverified message body leaves the store.
+            if (!allowed() || !row.mayShowWhatsUpBody() || row.partialCapture != false ||
+                uk.co.traynor.privategallery.launcher.WhatsUpLinkPolicy.visibleLinks(stored.getString("text")).isEmpty() ||
+                companionIncomingProactiveAnalysis(id, days, now) { allowed() && normalPreviewAllowed() } != expected)
+                return@synchronized null
+            return@synchronized uk.co.traynor.privategallery.core.companion.CompanionPopupDetails.excludedLocalLink()
+                .takeIf { allowed() && normalPreviewAllowed() }
+        }
+        val choice = GuardianMessageAnalysisScheduler.currentConnection(context)?.second
+            ?: return@synchronized null
+        fun current() = allowed() && GuardianMessageAnalysisScheduler.allowed(context) &&
+            GuardianMessageAnalysisScheduler.currentConnection(context)?.second == choice
+        val advisory = messageAnalysisAdvisories(setOf(id), days, now, ::current)[id]
+            ?: return@synchronized null
+        val status = when (advisory.concern()) {
+            ConversationEvidenceKind.EMPATHETIC, ConversationEvidenceKind.NEUTRAL -> CompanionIncomingAnalysis.LOWER
+            ConversationEvidenceKind.INCONCLUSIVE, ConversationEvidenceKind.UNASSESSED -> CompanionIncomingAnalysis.INSUFFICIENT
+            ConversationEvidenceKind.HARMFUL -> CompanionIncomingAnalysis.HARMFUL
+            ConversationEvidenceKind.CAUTION -> CompanionIncomingAnalysis.CAUTION
+        }
+        if (uk.co.traynor.privategallery.core.companion.CompanionWarningReviewPolicy.attention(status, row.insightFeedback) != expected)
+            return@synchronized null
+        val details = if (expected == CompanionIncomingAnalysis.LOWER && normalPreviewAllowed()) {
+            if (!allowed() || !row.mayShowWhatsUpBody() || row.partialCapture != false)
+                return@synchronized null
+            val body = companionSanitizedBody(stored.getString("text").take(180)) { allowed() && normalPreviewAllowed() }
+                ?: return@synchronized null
+            // Never recognize a truncated URL as an actionable link.
+            val exactLink = stored.getString("text").length <= 180 &&
+                uk.co.traynor.privategallery.launcher.WhatsUpLinkPolicy.visibleLinks(body).isNotEmpty()
+            uk.co.traynor.privategallery.core.companion.CompanionPopupDetails.preview(row.senderName, body, exactLink)
+        } else if (expected.warning) {
+            val severity = AdaptiveSanctuaryEvidence112.severity(advisory.lesson.assessment,
+                advisory.lesson.uncertainty, advisory.lesson.patterns, advisory.conversationEvidence().points)
+            uk.co.traynor.privategallery.core.companion.CompanionPopupDetails.warning(expected, advisory.lesson.patterns.toSet(),
+                severity == AdaptiveSanctuaryDecision112.Severity.HIGH ||
+                    severity == AdaptiveSanctuaryDecision112.Severity.THREAT_LIKE)
+        } else return@synchronized null
+        details.takeIf { current() && GuardianCapture.retention(context) == days &&
+            (expected != CompanionIncomingAnalysis.LOWER || normalPreviewAllowed()) &&
+            companionNotificationCandidates(days, now, ::current).any {
+                it.first.id == id && !it.first.reviewed && !it.first.whatsUpRead &&
+                    it.first.insightFeedback == row.insightFeedback
+            }
+        }
     }
 
     fun companionNotificationReviewRows(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): List<GuardianInboxRow> =
@@ -3053,6 +3239,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     }
 
     fun clear() = synchronized(lock) {
+        if (contacts || whatsUpConceal || whatsUpTrust || messengerTrust) companionVisibilityRevision.value += 1
         if (alias == KEY_ALIAS) {
             check(!recoveryDirectory.exists() || recoveryDirectory.deleteRecursively())
             GuardianWhatsUpIndex(File(context.noBackupFilesDir, "whats-up-list-index-v1.enc")).delete()
@@ -3179,6 +3366,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     private fun writeArchive(rows: List<JSONObject>) {
         val blob = encode(rows)
+        // Retire context visibility before any separate eligibility archive mutation, even a failed write.
+        if (contacts || whatsUpConceal || whatsUpTrust || messengerTrust) companionVisibilityRevision.value += 1
         writeBlob(atomic, blob)
         verifyCommittedArchive(blob)
     }
@@ -3241,6 +3430,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         private val lock = Any()
         private val archiveRevision = MutableStateFlow(0L)
         val archiveChanges = archiveRevision.asStateFlow()
+        private val companionVisibilityRevision = MutableStateFlow(0L)
+        internal val companionVisibilityChanges = companionVisibilityRevision.asStateFlow()
         private val knowledgeRevision = MutableStateFlow(0L)
         val knowledgeChanges = knowledgeRevision.asStateFlow()
     }

@@ -46,7 +46,7 @@ class CompanionChatPanel111Test {
                 val views = children(content)
                 assertTrue(views.filterIsInstance<TextView>().any { it.text.toString() == "Hi — what can I help with?" })
                 val editor = views.filterIsInstance<EditText>().single()
-                val send = views.filterIsInstance<Button>().single { it.text.toString() == "Ask Nova" }
+                val send = views.filterIsInstance<Button>().single { it.contentDescription == "Send to Nova" }
                 val menu = views.filterIsInstance<Button>().single { it.contentDescription == "Companion options" }
                 val composer = editor.parent as LinearLayout
                 assertSame(composer, send.parent)
@@ -158,7 +158,7 @@ class CompanionChatPanel111Test {
                 assertFalse(textExists("Pause floating"))
                 assertFalse(textExists("Hi — what can I help with?"))
                 clickDescription("Permissions")
-                assertTrue(textExists("Local data access · never shared with a cloud provider"))
+                assertTrue(textExists("Local data access · independent of message AI sharing consent"))
                 assertFalse(textExists("Check connection"))
                 clickText("‹  Companion options")
                 clickDescription("AI & memory")
@@ -170,6 +170,11 @@ class CompanionChatPanel111Test {
                 assertTrue(textExists(chat.current.value.connectionStatus))
                 assertFalse(chat.current.value.checkingConnection)
                 assertTrue(textExists("Revoke cloud consent"))
+                assertTrue(textExists("Message AI · captured context sharing"))
+                assertTrue(textExists("Incoming message AI readiness"))
+                assertTrue(textExists("Check message AI readiness"))
+                assertTrue(textExists("Message AI readiness not checked"))
+                assertTrue(textExists("Revoke message AI permission"))
                 assertFalse(textExists("Pause floating"))
                 clickText("‹  Companion options")
                 clickDescription("Floating assistant settings")

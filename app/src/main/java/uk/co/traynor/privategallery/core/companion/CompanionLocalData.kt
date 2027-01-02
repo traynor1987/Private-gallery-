@@ -11,41 +11,68 @@ import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
 
+internal class CompanionCapturedMessage(val receipt: String, val source: String, val body: String,
+    val contextReceipts: List<String> = listOf(receipt), val conversationId: String? = null,
+    val contextComplete: Boolean = true, val contextBodies: List<String> = listOf(body)) {
+    override fun toString() = "CompanionCapturedMessage(redacted)"
+}
+
 /** Independent, default-deny local scope. These grants convey no cloud consent or preview authority. */
 internal class CompanionLocalData(private val context: Context, private val active: () -> Boolean) {
     enum class Access(val label: String) {
         MESSAGES("What's Up eligible unread counts"), NOTIFICATIONS("Safe active notification counts"),
         REMINDERS("Primary reminders"), TASKS("Primary tasks"), CALENDAR("Primary calendar"), NOTES("Primary notes"),
         HISTORY("What's Up eligible captured history counts"), GUARDIAN("Recent verified Guardian assessment summary"),
-        LATEST_MESSAGE("Read latest permitted message locally (not sent to AI)"),
+        LATEST_MESSAGE("Read permitted captured messages (AI sharing permission is separate)");
+
+        fun domainCloudScope(): CompanionConsentScope? = when (this) {
+            GUARDIAN -> CompanionConsentScope.GUARDIAN_SUMMARY
+            REMINDERS -> CompanionConsentScope.PRIMARY_REMINDERS
+            TASKS -> CompanionConsentScope.PRIMARY_TASKS
+            NOTES -> CompanionConsentScope.PRIMARY_NOTES
+            CALENDAR -> CompanionConsentScope.PRIMARY_CALENDAR
+            else -> null
+        }
     }
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("nova_companion_local_access", Context.MODE_PRIVATE)
     // Provider preferences contain selections and revision markers, not credentials.
     private val providerRevisions = app.getSharedPreferences("nova_assistant_provider", Context.MODE_PRIVATE)
 
-    fun enabled(access: Access) = runCatching { prefs.getBoolean(access.name, false) }.getOrDefault(false)
-    fun revision() = prefs.getLong("permission-revision", 0L)
-    fun set(access: Access, enabled: Boolean) {
-        synchronized(permissionLock) {
-            if ((!enabled || active()) && enabled(access) != enabled)
-                prefs.edit().putBoolean(access.name, enabled).putLong("permission-revision", revision() + 1).commit()
-        }
+    fun enabled(access: Access) = synchronized(permissionLock) {
+        access !in failedWrites && runCatching { prefs.getBoolean(access.name, false) }.getOrDefault(false)
     }
-    companion object { private val permissionLock = Any() }
+    fun revision() = prefs.getLong("permission-revision", 0L)
+    fun set(access: Access, enabled: Boolean): Boolean = synchronized(permissionLock) {
+        if (enabled && !active()) return@synchronized false
+        val unchanged = runCatching { prefs.getBoolean(access.name, false) == enabled }.getOrDefault(false)
+        if (unchanged && access !in failedWrites) return@synchronized true
+        val saved = runCatching {
+            prefs.edit().putBoolean(access.name, enabled).putLong("permission-revision", revision() + 1).commit()
+        }.getOrDefault(false)
+        if (saved) failedWrites.remove(access) else failedWrites.add(access)
+        saved
+    }
+    companion object {
+        private val permissionLock = Any()
+        // No in-process access after an uncertain preference commit. Retry is necessary.
+        private val failedWrites = mutableSetOf<Access>()
+    }
     private fun permitted(access: Access) = active() && enabled(access) &&
         uk.co.traynor.privategallery.launcher.capturedBadgeDisplayAllowed(app)
     /** Count replies are ephemeral and invalidated when the underlying protection/data revision changes. */
     data class Epoch(val permission: Long, val archive: Long, val notifications: Long,
                      val generation: Int, val paused: Any?, val retainedDays: Int, val localDay: LocalDate,
-                     val guardianAllowed: Boolean, val latestMessageAllowed: Boolean, val providerRevisions: Map<String, *>?)
+                     val guardianAllowed: Boolean, val latestMessageAllowed: Boolean, val providerRevisions: Map<String, *>?,
+                     val contextVisibility: Long = 0L)
     fun epoch() = Epoch(revision(), GuardianCaptureStore.archiveChanges.value,
         GuardianNotificationListener.launcherNotificationChanges.value,
         GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value,
         GuardianCapture.retention(app), LocalDate.now(),
         enabled(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app),
         enabled(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) && GuardianNotificationListener.hasConnectedAccess(app),
-        if (enabled(Access.GUARDIAN) || enabled(Access.LATEST_MESSAGE)) providerRevisions.all.toMap() else null)
+        if (enabled(Access.GUARDIAN) || enabled(Access.LATEST_MESSAGE)) providerRevisions.all.toMap() else null,
+        GuardianCaptureStore.companionVisibilityChanges.value)
 
     private fun captureCount(access: Access, todayOnly: Boolean = false): Int? = runCatching {
         fun allowed() = permitted(access) && GuardianCapture.isEnabled(app)
@@ -74,7 +101,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
             pause == GuardianWhatsUpPause.current(app) && concealed == store.whatsUpConcealedConversations() &&
             (!todayOnly || (zone == ZoneId.systemDefault() && day == LocalDate.now(zone))) }
     }.getOrNull()
-    private fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
+    internal fun guardianRecent(): List<CompanionIncomingAnalysis?>? = runCatching {
         // This separate local opt-in does not create a Guardian preview grant. Use
         // the existing exact, unlocked attention admission and metadata-only projection.
         fun allowed() = permitted(Access.GUARDIAN) && CompanionIncomingSignal.allowed(app)
@@ -90,6 +117,37 @@ internal class CompanionLocalData(private val context: Context, private val acti
             store.companionIncomingAnalysis(id, days, now, incomingUnreadOnly = true, allowed = ::allowed)
         }
         statuses.takeIf { allowed() && snapshot == epoch() && days == GuardianCapture.retention(app) }
+    }.getOrNull()
+
+    /** This only admits a local review candidate, not a cloud request. */
+    /** Recurring scope survives an ordinary restart, but not local consent or durable source-policy changes. */
+    fun messageConsentAuthority(): String? = runCatching {
+        if (!permitted(Access.LATEST_MESSAGE)) null
+        else GuardianCapture.messageContextPolicy(app)?.let { "${revision()}:${it.authority}" }
+    }.getOrNull()
+    fun messageConsentSources(): List<String> = runCatching {
+        if (!permitted(Access.LATEST_MESSAGE)) emptyList()
+        else GuardianCapture.messageContextPolicy(app)?.sources.orEmpty()
+    }.getOrDefault(emptyList())
+
+    fun latestContextAllowed(snapshot: Epoch): Boolean = runCatching {
+        permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
+            GuardianNotificationListener.hasConnectedAccess(app) && epoch() == snapshot
+    }.getOrDefault(false)
+
+    fun latestContext(snapshot: Epoch, includeConversation: Boolean = false, reviewAllowed: () -> Boolean): CompanionCapturedMessage? =
+        latestContext(snapshot, includeConversation, null, reviewAllowed)
+
+    fun latestContext(snapshot: Epoch, includeConversation: Boolean, target: CompanionMessageTarget?,
+        reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
+        fun stillAllowed() = reviewAllowed() && latestContextAllowed(snapshot)
+        if (!stillAllowed()) return@runCatching null
+        val store = GuardianCaptureStore(app)
+        val days = GuardianCapture.retention(app)
+        val now = guardianInboxClock(app)
+        (if (includeConversation || target != null) store.companionLatestConversationContext(days, now,
+            ::stillAllowed, target, includeConversation)
+        else store.companionLatestMessageContext(days, now, ::stillAllowed))?.takeIf { stillAllowed() }
     }.getOrNull()
 
     private fun latestMessage(): String = runCatching {
@@ -119,6 +177,7 @@ internal class CompanionLocalData(private val context: Context, private val acti
         CompanionLocalIntent.TASKS -> listOf(Access.TASKS)
         CompanionLocalIntent.CALENDAR -> listOf(Access.CALENDAR)
         CompanionLocalIntent.NOTES -> listOf(Access.NOTES)
+        CompanionLocalIntent.GUARDIAN -> listOf(Access.GUARDIAN)
         else -> emptyList()
     }
     /** Only an explicit, separate latest-message grant can return a transient safe preview. Never cloud-ready context. */

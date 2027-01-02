@@ -78,6 +78,8 @@ internal object ConversationMemoryCodec {
     }
 }
 
+internal class StaleConversationThreadException : IllegalStateException("Conversation was deleted or replaced.")
+
 /** Owner-entered launcher/Companion dialogue only, never Primary or Hidden records.
  * Separate device-local Keystore key, AEAD and noBackupFilesDir. No platform backup,
  * cloud sync, silent consent, session grant or credentials are contained here. */
@@ -192,14 +194,20 @@ internal class LauncherConversationMemory(context: Context, private val allowed:
         if (prior.id != expected) return@synchronized prior
         ConversationMemoryCodec.fresh().also(::write).also { clearLocalRefresh() }
     }
-    fun append(expected: String, exchange: IntelligenceExchange): ConversationMemoryCodec.Transcript? = synchronized(lock) {
-        val prior = read() ?: return@synchronized null
-        if (prior.id != expected) return@synchronized prior
+    fun append(expected: String, exchange: IntelligenceExchange): ConversationMemoryCodec.Transcript = synchronized(lock) {
+        val prior = read() ?: throw StaleConversationThreadException()
+        if (prior.id != expected) throw StaleConversationThreadException()
         val next = prior.copy(exchanges = (prior.exchanges + exchange).takeLast(ConversationMemoryCodec.LIMIT))
         // A completed ordinary owner turn supersedes the local follow-up target.
         clearLocalRefresh()
         write(next)
-        next
+        // AtomicFile may log a sync/rename failure without throwing. Return only
+        // authenticated read-back; provider binding can be removed by live revocation.
+        val committed = read() ?: throw StaleConversationThreadException()
+        if (committed.id != next.id) throw StaleConversationThreadException()
+        check(committed.exchanges.map { it.copy(providerChoice = null) } ==
+            next.exchanges.map { it.copy(providerChoice = null) })
+        committed
     }
     private fun read(): ConversationMemoryCodec.Transcript? {
         verify()

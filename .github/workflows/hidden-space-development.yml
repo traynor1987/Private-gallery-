@@ -4,8 +4,20 @@ on:
     branches: [main]
     paths:
       - 'app/build.gradle.kts'
-      - 'app/src/main/java/uk/co/traynor/privategallery/home2/HiddenSpaceDashboard.kt'
+      - 'app/src/main/**'
+      - 'app/src/debug/**'
+      - 'app/src/release/**'
+      - 'app/src/nativeMessaging/**'
+      - 'app/src/rehearsalEdition/**'
+      - 'app/libs/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew*'
       - 'scripts/verify_sanctuary_browser_scope.py'
+      - 'scripts/verify_hidden_space_current_scope.py'
+      - 'scripts/tests/test_hidden_space_current_scope.py'
       - 'scripts/*hidden*fixture1762.sh'
       - 'scripts/run_hidden_*.sh'
       - 'app/src/androidTest/java/uk/co/traynor/privategallery/core/home2/SpacePreferencesTest.kt'
@@ -17,6 +29,20 @@ on:
     branches: [main]
     paths:
       - 'app/src/**/Hidden*'
+      - 'app/src/main/**'
+      - 'app/src/debug/**'
+      - 'app/src/release/**'
+      - 'app/src/nativeMessaging/**'
+      - 'app/src/rehearsalEdition/**'
+      - 'app/libs/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew*'
+      - 'app/build.gradle.kts'
+      - 'scripts/verify_hidden_space_current_scope.py'
+      - 'scripts/tests/test_hidden_space_current_scope.py'
       - '.github/workflows/hidden-space-development.yml'
 
 permissions:
@@ -28,7 +54,7 @@ concurrency:
 
 jobs:
   android17:
-    if: github.event_name == 'push' || ((github.head_ref == 'feature/novaos-hidden-space-apps' || github.head_ref == 'feature/novaos-hidden-workspace-ux') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'push' || ((github.head_ref == 'feature/novaos-hidden-space-apps' || github.head_ref == 'feature/novaos-hidden-workspace-ux' || github.head_ref == 'feature/novaos-build114-companion-ai') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -51,7 +77,16 @@ jobs:
           bash scripts/check_hidden_foundation.sh
           bash scripts/check_hidden_browser.sh
           bash scripts/check_camera.sh
-          python3 scripts/verify_sanctuary_browser_scope.py
+      # Preserve the original historical branch path exactly. The current
+      # product path below does not fall back to a historical verifier.
+      - name: Verify historical protected source
+        if: github.event_name == 'pull_request' && (github.head_ref == 'feature/novaos-hidden-space-apps' || github.head_ref == 'feature/novaos-hidden-workspace-ux')
+        run: python3 scripts/verify_sanctuary_browser_scope.py
+      - name: Verify current exact protected source
+        if: github.event_name == 'push' || github.head_ref == 'feature/novaos-build114-companion-ai'
+        run: |
+          python3 -B scripts/tests/test_hidden_space_current_scope.py
+          python3 -B scripts/verify_hidden_space_current_scope.py
       - name: Install Android 17 tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"

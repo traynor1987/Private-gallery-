@@ -266,5 +266,48 @@ class GuardianDurableAnalysis111Test {
             assertEquals(ledger, readLedger(ctx))
             assertEquals(lesson, verified.lesson)
         }
-}
 
+    /** Real encrypted queue/receipt codec across new store instances; no account, provider or network.
+     * A denied commit leaves pending opportunities and retained receipts intact. Revocation clears
+     * opportunities but never erases a settled/uncertain charge reservation. */
+    @Test fun deferredIncomingQueueReopensWithoutDroppingWorkOrRepeatingReservedSources() =
+        withIsolatedArchive { ctx, root ->
+            val grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+                AssistantProvider.OPENAI_GATEWAY, "selected", "connected",
+                setOf("main-fictional", "friends-fictional", "sms-fictional", "messenger-fictional"),
+                includeUnflaggedLowContext = true)
+            val choice = AssistantProviderChoice(grant.provider, "selected", "connected")
+            val main = DeferredIncomingMessage("main-fictional", "a".repeat(64), 7)
+            val friends = DeferredIncomingMessage("friends-fictional", "b".repeat(64), 7)
+            val sms = DeferredIncomingMessage("sms-fictional", "c".repeat(64), 7)
+            val messenger = DeferredIncomingMessage("messenger-fictional", "d".repeat(64), 7)
+            val pending = listOf(main, friends, sms, messenger)
+            val requestId = UUID.randomUUID().toString()
+            val reserved = AutomaticMessageReceipt(grant.id, setOf(main.captureId), requestId, 350L)
+            val initial = AutomaticMessageAnalysisLedger(grant, listOf(reserved))
+            @Suppress("UNCHECKED_CAST")
+            fun encoded(ledger: AutomaticMessageAnalysisLedger, work: List<DeferredIncomingMessage>) =
+                ledgerStore(ctx).callStore("encodeAnalysisLedger", ledger, 1000L, "synthetic-manual", work) as List<JSONObject>
+            @Suppress("UNCHECKED_CAST")
+            fun reopenedPending() = ledgerStore(ctx).callStore("deferredIncomingMessages") as List<DeferredIncomingMessage>
+
+            writeLedger(ctx, encoded(initial, pending))
+            assertEquals(initial, readLedger(ctx))
+            assertEquals(pending, reopenedPending())
+            val encrypted = root.walkTopDown().filter { it.isFile && it.extension == "enc" }.toList()
+            assertTrue(encrypted.isNotEmpty())
+            assertTrue(encrypted.none { f -> pending.any { f.readBytes().decodeToString().contains(it.conversationId) } })
+            assertEquals(pending, extendDeferredIncomingMessages(reopenedPending(), listOf(friends, sms), Int.MAX_VALUE))
+            assertNull(readLedger(ctx).claim(grant, choice, main.conversationId, setOf(main.captureId),
+                UUID.randomUUID().toString(), 350L, 2000L))
+            val denied: () -> Boolean = { false }
+            assertEquals(false, ledgerStore(ctx).callStore("writeAnalysisLedgerGuarded",
+                encoded(initial, pending.drop(1)), denied))
+            assertEquals(pending, reopenedPending())
+            assertEquals(initial, readLedger(ctx))
+            // A fresh exact scope is required for a previously revoked grant; prior charges survive.
+            assertTrue(GuardianCaptureStore(ctx).revokeMessageAnalysisScope())
+            assertEquals(emptyList<DeferredIncomingMessage>(), reopenedPending())
+            assertEquals(AutomaticMessageAnalysisLedger(receipts = listOf(reserved)), readLedger(ctx))
+        }
+}

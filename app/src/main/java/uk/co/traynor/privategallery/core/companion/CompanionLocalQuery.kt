@@ -13,15 +13,67 @@ internal enum class CompanionLocalIntent {
 }
 
 internal object CompanionLocalQuery {
+    private fun normalised(raw: String) = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
+        .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
+        .replaceFirst(Regex("^(?:can|could|would) you (?:please )?"), "")
+
+    private val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
+
+    private val interpretation = Regex(
+        "^(?:what (?:does|did) $latest (?:say|mean)|tell me what $latest (?:says|said|means|meant)|(?:analyse|analyze|explain|summari[sz]e|interpret) $latest)$")
+    private val localRead = Regex("^(?:(?:what (?:does|did) $latest say)|(?:what (?:is|was) $latest)|(?:read|show|tell me) $latest|tell me what $latest (?:says|said)|$latest)$")
+    private val conversation = Regex("^(?:analyse|analyze|explain|summari[sz]e|interpret|review) (?:my |the )?(?:latest |last |most recent )?(?:full )?(?:conversation|message thread)$")
+    private val localSuffix = Regex(" (?:locally|offline|without ai|without cloud|without the cloud)$")
+
+    fun explicitLocalOnly(raw: String): Boolean = localSuffix.containsMatchIn(normalised(raw))
+    fun explicitDomainDayOffset(raw: String): Long? = localSuffix.replace(normalised(raw), "").let {
+        when {
+            it.endsWith(" today") -> 0L
+            it.endsWith(" tomorrow") -> 1L
+            else -> null
+        }
+    }
+    fun latestMessageAiIntent(raw: String): Boolean = normalised(raw).let {
+        !explicitLocalOnly(raw) && (interpretation.matches(it) || conversation.matches(it))
+    }
+    fun includeConversation(raw: String): Boolean = normalised(raw).let {
+        conversation.matches(it) || interpretation.matches(it) && !it.endsWith(" say") && !it.endsWith(" says") && !it.endsWith(" said")
+    }
+    /** Context is reused only for a narrow explicit follow-up to a live, eligible message AI answer. */
+    fun capturedFollowUp(raw: String): Boolean = !explicitLocalOnly(raw) && normalised(raw) in setOf(
+        "what should i reply", "what should i say back", "how should i respond", "how do i reply",
+        "explain that message", "explain that conversation", "explain more", "is that message harmful",
+        "why is that message concerning", "summarise that conversation", "summarize that conversation",
+        "what did they ask me to buy", "what did he ask me to buy", "what did she ask me to buy",
+        "what did they ask me to do", "what did he ask me to do", "what did she ask me to do",
+        "what did they say earlier", "what did he say earlier", "what did she say earlier",
+        "what did they mean", "what did he mean", "what did she mean")
+
+    /** A distinct request for analysis in authenticated Primary, not a floating
+     * count, ordinary cloud prompt, or permission to transmit records. */
+    fun primaryDomainIntent(raw: String): CompanionLocalIntent? =
+        CompanionDomainIntent.match(localSuffix.replace(normalised(raw), ""))?.let {
+            CompanionLocalIntent.valueOf(it.name)
+        }
+
+    fun primaryDomainAiIntent(raw: String): CompanionLocalIntent? =
+        if (explicitLocalOnly(raw)) null else primaryDomainIntent(raw)
+
     fun intent(raw: String, previous: CompanionLocalIntent?): CompanionLocalIntent? {
-        val text = raw.trim().lowercase(Locale.ROOT).replace('’', '\'').trimEnd('?', '.', '!').trim()
-            .replace(Regex(" +"), " ").removePrefix("please ").removeSuffix(" please")
-        // Bounded recogniser for ordinary owner wording. It cannot match a request
-        // to send/export a message, identify a contact, or read a full conversation.
-        val latest = "(?:my |the )?(?:latest|last|newest|most recent) (?:authori[sz]ed |permitted |safe )?(?:message|text)"
-        if (Regex("^(?:(?:what (?:does|did) $latest say)|(?:what (?:is|was) $latest)|(?:read|show|tell me) $latest|tell me what $latest (?:says|said)|$latest)$").matches(text))
+        val text = normalised(raw)
+        val localBase = localSuffix.replace(text, "")
+        if (interpretation.matches(localBase) || localRead.matches(localBase) || conversation.matches(localBase))
             return CompanionLocalIntent.LATEST_MESSAGE
-        return when (text) {
+        // An explicit local-only modifier still allows a local Primary review.
+        // It never becomes a cloud analysis request.
+        primaryDomainIntent(raw)?.let { return it }
+        val datedLookup = Regex("^(?:what (reminders|tasks) do i have|(?:my |what(?:'s| is) on my )(calendar))(?: (?:for )?(?:today|tomorrow))$")
+            .matchEntire(localBase)
+        if (datedLookup != null) {
+            val domain = datedLookup.groupValues[1].ifEmpty { datedLookup.groupValues[2] }
+            return CompanionLocalIntent.valueOf(domain.uppercase(Locale.ROOT))
+        }
+        return when (localBase) {
             "now", "and now", "refresh", "check again", "what about now" -> previous
             "any messages", "any new messages", "unread messages", "new messages", "my messages", "check messages",
             "any important messages", "important messages", "do i have any messages", "what messages do i have" -> CompanionLocalIntent.MESSAGES
@@ -30,8 +82,7 @@ internal object CompanionLocalQuery {
             "what did my latest message say", "what did my last message say", "what does my newest message say",
             "what was my last message", "what was my latest message", "show my latest message",
             "tell me my latest message", "tell me what my latest message says",
-            "what does my latest authorised message say", "what does my latest authorized message say",
-            "what did my latest whatsapp message say" -> CompanionLocalIntent.LATEST_MESSAGE
+            "what does my latest authorised message say", "what does my latest authorized message say" -> CompanionLocalIntent.LATEST_MESSAGE
             "notifications", "safe notifications", "any notifications", "what notifications do i have" -> CompanionLocalIntent.NOTIFICATIONS
             "what have i missed", "anything new" -> CompanionLocalIntent.MISSED
             "what have i missed today", "anything new today" -> CompanionLocalIntent.MISSED_TODAY

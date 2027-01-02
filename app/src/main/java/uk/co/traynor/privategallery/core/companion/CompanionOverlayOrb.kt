@@ -17,6 +17,7 @@ internal class CompanionOverlayOrb(private val animate: Boolean = true) : Drawab
     private var attention = CompanionIncomingAnalysis.NONE
     private var practicalReady = false
     private var hasCard = false
+    private var unreadAlerts = 0
     private var pulse = false
     private var pulseSteps = 0
     private val pulseTick = object : Runnable {
@@ -40,10 +41,12 @@ internal class CompanionOverlayOrb(private val animate: Boolean = true) : Drawab
         pulse = false
     }
 
-    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false, card: Boolean = false) {
+    fun attention(status: CompanionIncomingAnalysis, exactPractical: Boolean = false, card: Boolean = false, alertCount: Int = if (card) 1 else 0) {
         val practical = status.practicalReady(exactPractical)
-        if (attention == status && practicalReady == practical && hasCard == card) return
-        val changedCard = hasCard != card || attention != status
+        val count = if (card) alertCount.coerceIn(1, CompanionIncomingSignalPolicy.MAX_CANDIDATES) else 0
+        if (attention == status && practicalReady == practical && hasCard == card && unreadAlerts == count) return
+        val changedCard = hasCard != card || attention != status || unreadAlerts != count
+        unreadAlerts = count
         attention = status
         practicalReady = practical
         hasCard = card
@@ -125,7 +128,7 @@ internal class CompanionOverlayOrb(private val animate: Boolean = true) : Drawab
             paint.alpha = opacity
             paint.textAlign = Paint.Align.CENTER
             paint.textSize = r*.34f
-            canvas.drawText("1",bx,by-(paint.ascent()+paint.descent())*.5f,paint)
+            canvas.drawText(unreadAlerts.toString(),bx,by-(paint.ascent()+paint.descent())*.5f,paint)
         }
     }
 

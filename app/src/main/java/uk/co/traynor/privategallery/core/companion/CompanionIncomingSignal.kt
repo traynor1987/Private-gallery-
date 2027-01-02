@@ -29,6 +29,8 @@ internal object CompanionIncomingSignal {
     private val handoff = CompanionReviewHandoff()
     private val sanctuaryHandoff = CompanionReviewHandoff()
     private var screenObserverInstalled = false
+    private data class Admission(val lease: CompanionIncomingSignalPolicy.Lease, val live: () -> Boolean)
+    @Volatile private var admission: Admission? = null
 
     fun optedIn(context: Context): Boolean = runCatching {
         context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE).getBoolean(PREF,false)
@@ -64,33 +66,65 @@ internal object CompanionIncomingSignal {
             }.isFailure) return null
             screenObserverInstalled = true
         }
-        return slot.open(visible() && allowed(context))
+        val lease = slot.open(visible() && allowed(context))
+        admission = lease?.let { Admission(it, visible) }
+        return lease
     }
 
     fun current(lease: CompanionIncomingSignalPolicy.Lease?) = slot.current(lease)
-    fun close(lease: CompanionIncomingSignalPolicy.Lease?) { if (lease != null) slot.close(lease) }
-    @Synchronized fun revoke() { slot.revoke(); handoff.revoke(); sanctuaryHandoff.revoke() }
+    @Synchronized fun close(lease: CompanionIncomingSignalPolicy.Lease?) {
+        if (lease != null) {
+            slot.close(lease)
+            if (admission?.lease === lease) admission = null
+        }
+    }
+    @Synchronized fun revoke() { admission = null; slot.revoke(); handoff.revoke(); sanctuaryHandoff.revoke() }
+
+    // Home requires its visible focused surface. The already running outside service
+    // may instead arm while rebuilding its own secure view, but only with the same
+    // current reviewed grant and freshly observed allowed foreground. This callback
+    // is rechecked before exact capture admission, not just once at initial arming.
+    private fun liveAdmission(context: Context, expected: Admission): Boolean =
+        admission === expected && slot.current(expected.lease) && allowed(context) &&
+            runCatching { expected.live() }.getOrDefault(false) && admission === expected
+
+    fun retainUnpresented(context: Context, lease: CompanionIncomingSignalPolicy.Lease?): Boolean {
+        val expected = admission ?: return false
+        return lease === expected.lease &&
+            slot.retainUnpresented(lease, SystemClock.elapsedRealtime(), liveAdmission(context, expected))
+    }
     /** The scheduler may report a pre-reservation outage on the exact live marker.
      * This cannot start a request or turn a missing result into a warning. */
     fun unavailable(captureId: String) = slot.markUnavailable(captureId, SystemClock.elapsedRealtime())
 
     fun capture(context: Context): CompanionIncomingSignalPolicy.Capture? {
-        val receipt = slot.capture(SystemClock.elapsedRealtime(),true) ?: return null
-        if (!allowed(context)) { revoke(); return null }
-        return receipt
+        val expected = admission ?: return null
+        if (!liveAdmission(context, expected)) { close(expected.lease); return null }
+        return slot.capture(expected.lease, SystemClock.elapsedRealtime(), true)
     }
 
     /** Called only after a successful new durable, nonpartial capture and classification.
      * No background action parser is invoked. The existing Guardian metadata gate decides eligibility.
      */
-    fun offer(context: Context, capture: CompanionIncomingSignalPolicy.Capture?, newIds: Set<String>,
+    fun prepareOffer(context: Context, capture: CompanionIncomingSignalPolicy.Capture?, newIds: Set<String>,
         store: GuardianCaptureStore, days: Int, clock: GuardianInboxClock, stillCurrent: () -> Boolean) {
-        fun admitted() = stillCurrent() && slot.accepts(capture,SystemClock.elapsedRealtime(),allowed(context))
-        if (newIds.isEmpty() || !admitted()) return
+        val expected = admission ?: return
+        fun admitted() = stillCurrent() && slot.accepts(capture,SystemClock.elapsedRealtime(),liveAdmission(context, expected))
+        if (capture == null || newIds.isEmpty() || !admitted()) return
         val ids = store.companionNotificationReviewRows(days, clock, ::admitted)
             .asSequence().filter { it.id in newIds && !it.reviewed && !it.whatsUpRead }
             .map { it.id }.distinct().take(CompanionIncomingSignalPolicy.MAX_CANDIDATES).toList()
-        if (ids.isNotEmpty()) slot.offerAll(capture,ids,SystemClock.elapsedRealtime(),admitted(),true,true)
+        if (ids.isNotEmpty()) slot.offerAwaitingAdmission(capture,ids,SystemClock.elapsedRealtime(),admitted(),true,true)
+    }
+
+    /** Publish the marker only after the existing automatic lane has attempted exact deferral.
+     * A fast provider outcome can then never race ahead of its volatile marker. */
+    fun finishOffer(context: Context, capture: CompanionIncomingSignalPolicy.Capture?, stillCurrent: () -> Boolean) {
+        if (capture != null) {
+            val expected = admission
+            slot.finishAdmission(capture, SystemClock.elapsedRealtime(),
+                stillCurrent() && expected != null && liveAdmission(context, expected))
+        }
     }
 
     private suspend fun eligible(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
@@ -199,11 +233,59 @@ internal object CompanionIncomingSignal {
         return body?.takeIf { slot.verify(lease, candidate, SystemClock.elapsedRealtime(), admitted(), true) }
     }
 
+    /** Fixed, source-free warning explanation or separately opted-in preview;
+     * do not retain details across a marker or consent change. */
+    suspend fun popupDetails(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        expected: CompanionIncomingAnalysis, visible: () -> Boolean): CompanionPopupDetails {
+        fun admitted() = visible() && allowed(context) &&
+            ((expected != CompanionIncomingAnalysis.LOWER && expected != CompanionIncomingAnalysis.EXCLUDED) ||
+                normalPreviews(context))
+        if (!admitted()) return CompanionPopupDetails.EMPTY
+        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted())
+            ?: return CompanionPopupDetails.EMPTY
+        val details = withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionIncomingPopupDetails(
+                    candidate.sourceId(), expected, GuardianCapture.retention(context), guardianInboxClock(context),
+                    { normalPreviews(context) }) { slot.current(lease) && admitted() }
+            }.getOrNull()
+        }
+        return details?.takeIf { slot.verify(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true) }
+            ?: CompanionPopupDetails.EMPTY
+    }
+
+    /** Count only recent, exact unread candidates admitted to this visible lease.
+     * This is not the historical What's Up unread total. */
+    suspend fun unreadAlerts(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): Int {
+        fun admitted() = visible() && allowed(context)
+        val candidates = slot.candidates(lease,SystemClock.elapsedRealtime(),admitted())
+        if (candidates.isEmpty()) return 0
+        val unread = withContext(Dispatchers.IO) {
+            runCatching {
+                GuardianCaptureStore(context.applicationContext).companionNotificationReviewRows(
+                    GuardianCapture.retention(context), guardianInboxClock(context)
+                ) { slot.current(lease) && admitted() }
+                    .filter { !it.reviewed && !it.whatsUpRead }.mapTo(hashSetOf()) { it.id }
+            }.getOrNull()
+        } ?: return 0
+        return candidates.count { candidate ->
+            candidate.sourceId() in unread &&
+                slot.verifyQueued(lease,candidate,SystemClock.elapsedRealtime(),admitted(),true)
+        }.takeIf { admitted() && slot.current(lease) } ?: 0
+    }
+
+    /** Opaque render identity: no message content, source ID or action token is issued. */
+    fun actionMarker(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
+        visible: () -> Boolean): CompanionIncomingSignalPolicy.Candidate? =
+        slot.displayed(lease,SystemClock.elapsedRealtime(),visible() && allowed(context))
+
     /** Dismiss the exact volatile signal, without deleting or marking a capture read. */
     suspend fun dismiss(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
-        visible: () -> Boolean): Boolean {
+        rendered: CompanionIncomingSignalPolicy.Candidate?, visible: () -> Boolean): Boolean {
         fun admitted() = visible() && allowed(context)
-        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return false
+        val candidate = rendered?.takeIf { slot.matchesDisplayed(lease,it,SystemClock.elapsedRealtime(),admitted()) }
+            ?: return false
         val retained = eligible(context,lease,candidate)
         return slot.consume(lease,candidate,SystemClock.elapsedRealtime(),admitted(),retained)
     }
@@ -211,9 +293,10 @@ internal object CompanionIncomingSignal {
     /** Only an explicitly reviewed current completed/excluded/unavailable marker
      * can issue a private handoff. No body or analysis summary is read here. */
     suspend fun reviewToken(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
-        visible: () -> Boolean): String? {
+        rendered: CompanionIncomingSignalPolicy.Candidate?, visible: () -> Boolean): String? {
         fun admitted() = visible() && allowed(context)
-        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return null
+        val candidate = rendered?.takeIf { slot.matchesDisplayed(lease,it,SystemClock.elapsedRealtime(),admitted()) }
+            ?: return null
         val status = analysis(context,lease,candidate,::admitted) ?: return null
         if (!status.reviewable && !(status == CompanionIncomingAnalysis.PENDING &&
                 slot.unavailable(lease,candidate,SystemClock.elapsedRealtime(),admitted()))) return null
@@ -227,9 +310,10 @@ internal object CompanionIncomingSignal {
     /** Separate warning-only handoff, never interchangeable with an ordinary review
      * or reminder token. It cannot itself start a session. */
     suspend fun sanctuaryReviewToken(context: Context, lease: CompanionIncomingSignalPolicy.Lease?,
-        visible: () -> Boolean): String? {
+        rendered: CompanionIncomingSignalPolicy.Candidate?, visible: () -> Boolean): String? {
         fun admitted() = visible() && allowed(context)
-        val candidate = slot.displayed(lease,SystemClock.elapsedRealtime(),admitted()) ?: return null
+        val candidate = rendered?.takeIf { slot.matchesDisplayed(lease,it,SystemClock.elapsedRealtime(),admitted()) }
+            ?: return null
         if (analysis(context,lease,candidate,::admitted)?.warning != true) return null
         val retained = eligible(context,lease,candidate)
         return synchronized(this) {
@@ -253,4 +337,5 @@ internal object CompanionIncomingSignal {
 
     fun discardReview(token: String?) { if (token != null) handoff.discard(token) }
 }
+
 

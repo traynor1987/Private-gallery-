@@ -211,9 +211,136 @@ public final class CompanionIncomingSignalPolicyTest {
         require(s.displayed(next,15,true)==null);
     }
 
+    @org.junit.Test public void providerCanFinishBeforeCaptureWorkerFinishesAdmissionWithoutLosingOutcome() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var capture = s.capture(100,true);
+        require(s.offerAwaitingAdmission(capture, java.util.List.of("exact"), 101,true,true,true));
+        require(s.candidates(lease,102,true).isEmpty()); // No premature excluded/unavailable status.
+        s.markUnavailable("exact",103); // Fast gateway failure on separate worker.
+        s.finishAdmission(capture,104,true);
+        var exact = s.candidate(lease,105,true);
+        require(exact != null && s.unavailable(lease,exact,105,true));
+        require(!s.offer(capture,"again",106,true,true,true)); // No repeat capture.
+    }
+
+    @org.junit.Test public void admissionCannotRestoreExpiredOrRevokedMarker() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var first = s.capture(1,true);
+        require(s.offerAwaitingAdmission(first,java.util.List.of("one"),2,true,true,true));
+        s.finishAdmission(first,1+CompanionIncomingSignalPolicy.TTL_MS,true);
+        require(s.candidate(lease,1+CompanionIncomingSignalPolicy.TTL_MS,true)==null);
+        var next = s.capture(1+CompanionIncomingSignalPolicy.TTL_MS,true);
+        require(s.offerAwaitingAdmission(next,java.util.List.of("two"),2+CompanionIncomingSignalPolicy.TTL_MS,true,true,true));
+        s.close(lease);
+        var later = s.open(true);
+        s.finishAdmission(next,3+CompanionIncomingSignalPolicy.TTL_MS,true);
+        require(s.candidate(later,3+CompanionIncomingSignalPolicy.TTL_MS,true)==null);
+    }
+
+    @org.junit.Test public void deniedAdmissionRetiresOnlyItsExactCaptureAndCannotBeReopened() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var first = s.capture(10,true);
+        var second = s.capture(10,true);
+        require(s.offerAwaitingAdmission(first,java.util.List.of("first"),10,true,true,true));
+        require(s.offerAwaitingAdmission(second,java.util.List.of("second"),10,true,true,true));
+        s.markUnavailable("first",11);
+        s.finishAdmission(first,12,false);
+        s.finishAdmission(first,13,true);
+        s.finishAdmission(second,14,true);
+        var next = s.candidate(lease,15,true);
+        require(next != null && next.sourceId().equals("second") && !s.unavailable(lease,next,15,true));
+        require(!s.offer(first,"renewed",16,true,true,true));
+    }
+
+    @org.junit.Test public void exactLiveAdmissionCannotMintReceiptForReplacementSurface() {
+        var s = new CompanionIncomingSignalPolicy();
+        var old = s.open(true);
+        var prior = s.capture(old,100,true);
+        require(prior != null);
+        var replacement = s.open(true);
+        require(s.capture(old,101,true)==null);
+        require(s.capture(replacement,101,false)==null);
+        require(!s.offer(prior,"old-exact",102,true,true,true));
+        require(s.candidate(replacement,102,true)==null);
+        require(s.capture(replacement,102,true)!=null);
+    }
+
+    @org.junit.Test public void approvedOutsideRebuildRetainsOnlyUnpresentedExactMarkersWithoutReplaying() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var displayedReceipt = s.capture(lease,10,true);
+        require(s.offer(displayedReceipt,"already-shown",11,true,true,true));
+        var shown = s.candidate(lease,12,true);
+        require(s.presented(lease,shown,13,true));
+        var pendingReceipt = s.capture(lease,14,true);
+        require(s.offerAwaitingAdmission(pendingReceipt,java.util.List.of("pending-exact"),15,true,true,true));
+        require(s.retainUnpresented(lease,16,true));
+        require(s.current(lease));
+        require(s.displayed(lease,16,true)==null);
+        require(!s.offer(displayedReceipt,"already-shown",16,true,true,true));
+        require(!s.consume(lease,shown,16,true,true));
+        require(s.candidates(lease,16,true).isEmpty());
+        s.finishAdmission(pendingReceipt,17,true);
+        var retained = s.candidate(lease,18,true);
+        require(retained != null && retained.sourceId().equals("pending-exact"));
+        require(s.displayed(lease,18,true)==null); // Must be independently verified on attached surface.
+        require(s.retainUnpresented(lease,19,true));
+        require(s.candidate(lease,14+CompanionIncomingSignalPolicy.TTL_MS,true)==null);
+    }
+
+    @org.junit.Test public void deniedOutsideTransitionRetiresReceiptAndQueueWithoutReplay() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        var receipt = s.capture(lease,100,true);
+        require(s.offerAwaitingAdmission(receipt,java.util.List.of("exact"),101,true,true,true));
+        require(!s.retainUnpresented(lease,102,false));
+        require(!s.current(lease));
+        var replacement = s.open(true);
+        s.finishAdmission(receipt,103,true);
+        require(s.candidate(replacement,103,true)==null);
+        require(!s.retainUnpresented(lease,104,true));
+        require(!s.offer(receipt,"exact",104,true,true,true));
+    }
+
+    @org.junit.Test public void pendingAttentionIsNeutralNonActionableAndNeverShowsBody() {
+        var pending = CompanionIncomingAnalysis.PENDING;
+        require(pending.popupVisible(false,false));
+        require(!pending.reviewable && !pending.warning && !pending.practicalReady(true));
+        require(pending.popupBody(true,true,"private fixture").equals(pending.label));
+    }
+
+    @org.junit.Test public void oldRenderedActionCannotRetargetNewlyVerifiedMarker() {
+        var s = new CompanionIncomingSignalPolicy();
+        var lease = s.open(true);
+        require(s.offer(s.capture(lease,1,true),"old-card",2,true,true,true));
+        var old = s.candidate(lease,3,true);
+        require(s.presented(lease,old,4,true));
+        require(s.matchesDisplayed(lease,old,5,true));
+        var now=1+CompanionIncomingSignalPolicy.TTL_MS;
+        require(s.offer(s.capture(lease,now,true),"replacement",now,true,true,true));
+        var next=s.candidate(lease,now,true);
+        require(next!=null && next!=old);
+        require(s.presented(lease,next,now,true));
+        require(!s.matchesDisplayed(lease,old,now,true));
+        require(!s.matchesDisplayed(lease,null,now,true));
+        require(s.matchesDisplayed(lease,next,now,true));
+        require(!s.matchesDisplayed(lease,next,now,false));
+    }
+
     private static void require(boolean ok){if(!ok)throw new AssertionError("Incoming signal gate failed");}
     public static void main(String[] args){
         var t=new CompanionIncomingSignalPolicyTest();
+        t.oldRenderedActionCannotRetargetNewlyVerifiedMarker();
+        t.exactLiveAdmissionCannotMintReceiptForReplacementSurface();
+        t.approvedOutsideRebuildRetainsOnlyUnpresentedExactMarkersWithoutReplaying();
+        t.deniedOutsideTransitionRetiresReceiptAndQueueWithoutReplay();
+        t.pendingAttentionIsNeutralNonActionableAndNeverShowsBody();
+        t.providerCanFinishBeforeCaptureWorkerFinishesAdmissionWithoutLosingOutcome();
+        t.admissionCannotRestoreExpiredOrRevokedMarker();
+        t.deniedAdmissionRetiresOnlyItsExactCaptureAndCannotBeReopened();
         t.expiredCardCannotActOnUncheckedReplacementInSameLease();
         t.defaultDeniedAndNoReplayOutsideExactVisibleLease();
         t.onlyNewDurableEligibleSourceAndOneGenericMarker();
@@ -227,3 +354,4 @@ public final class CompanionIncomingSignalPolicyTest {
         t.practicalMarkerRequiresVerifiedLowerConcernAndDoesNotReplay();
     }
 }
+

@@ -12,6 +12,7 @@ import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.CloudFailure
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
+import uk.co.traynor.privategallery.core.companion.CompanionMessageTarget
 
 class IntelligenceCloudTest {
     private val configuration = NovaBrainConfiguration("https://brain.example", "fixture-owner-token-".repeat(2))
@@ -272,6 +273,146 @@ class IntelligenceCloudTest {
         assertTrue(dispatched)
     }
 
+    @Test fun authorisedSyntheticCapturedConversationReachesActualGatewayRequestBody() {
+        val question = IntelligenceQuestion("What does this conversation mean?")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val request = IntelligenceRequest(question, choice.provider, choice)
+        val approved = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+            .buildConversation(question.text, "MAIN_WHATSAPP",
+                listOf("Synthetic earlier message nonce-114-A", "Synthetic latest message nonce-114-B"), true,
+                "Previous owner question nonce-114-Q", "Previous AI answer nonce-114-R", ASSISTANT_CONTEXT_LIMIT))
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+            }
+        var submitted = 0
+        var allowed = true
+        val client = IntelligenceCloud(get = { ready().http() },
+            gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+            post = { _, bytes, check ->
+                check()
+                val message = JSONObject(bytes.decodeToString()).getString("message")
+                assertEquals(approved, message)
+                for (nonce in listOf("nonce-114-A", "nonce-114-B", "nonce-114-Q", "nonce-114-R"))
+                    assertTrue(nonce, message.contains(nonce))
+                assertFalse(message.contains("conversation_id"))
+                submitted++
+                ready().put("source", "assistant_prediction").put("request_id", question.id)
+                    .put("provider_billing_verified", false).put("answer", "Synthetic provider response").http()
+            })
+        val result = request.execute({ configuration }, { allowed }, client, approvedText = approved)
+        assertTrue(result.cloud)
+        assertEquals("Synthetic provider response", result.answer)
+        assertEquals(1, submitted)
+
+        val revoked = IntelligenceCloud(get = { ready().http() },
+            gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+            post = { _, _, check ->
+                allowed = false
+                check()
+                error("Revoked message context must not reach provider")
+            })
+        assertThrows(CancellationException::class.java) {
+            IntelligenceRequest(question, choice.provider, choice)
+                .execute({ configuration }, { allowed }, revoked, approvedText = approved)
+        }
+        assertEquals(1, submitted)
+    }
+
+    @Test fun syntheticFriendsContextReachesGatewayWithoutMainAccountTextOrReceiptIdentifiers() {
+        val question = IntelligenceQuestion("What did Leo ask me to buy on Friends WhatsApp?")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val request = IntelligenceRequest(question, choice.provider, choice)
+        // This is synthetic target selection + exact live request serialization, not
+        // a notification listener, encrypted archive or paid-provider acceptance test.
+        data class SyntheticThread(val source: String, val title: String, val bodies: List<String>)
+        val older = SyntheticThread("DUAL_MESSENGER", "Leo",
+            listOf("Could you buy milk? nonce-FRIENDS-A", "Thanks! nonce-FRIENDS-B"))
+        val newer = SyntheticThread("DUAL_MESSENGER", "Bob", listOf("Unrelated newest nonce-BOB"))
+        val wrongAccount = SyntheticThread("MAIN_WHATSAPP", "Leo", listOf("Other account nonce-MAIN"))
+        val threads = listOf(newer, wrongAccount, older)
+        val ambiguous = checkNotNull(CompanionMessageTarget.parse("What did Leo ask me to buy?"))
+        assertTrue(ambiguous.shortlist(threads, { it.source }, { it.title }).isEmpty())
+        val selected = checkNotNull(CompanionMessageTarget.parse(question.text))
+            .shortlist(threads, { it.source }, { it.title }).single()
+        assertEquals(older, selected)
+        val payload = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+            .buildConversation(question.text, selected.source, selected.bodies, true, ASSISTANT_CONTEXT_LIMIT))
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+            }
+        var wrote = 0
+        val client = IntelligenceCloud(get = { ready().http() },
+            gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+            post = { _, body, check ->
+                check()
+                val sent = JSONObject(body.decodeToString()).getString("message")
+                assertEquals(payload, sent)
+                assertTrue(sent.contains("DUAL_MESSENGER"))
+                assertTrue(sent.contains("nonce-FRIENDS-A") && sent.contains("nonce-FRIENDS-B"))
+                assertTrue(sent.contains("Could you buy milk?"))
+                assertFalse(sent.contains("nonce-BOB") || sent.contains("nonce-MAIN") ||
+                    sent.contains("MAIN_WHATSAPP") || sent.contains("conversation_id") || sent.contains("receipt"))
+                wrote++
+                ready().put("source", "assistant_prediction").put("request_id", question.id)
+                    .put("provider_billing_verified", false).put("answer", "Synthetic Friends response").http()
+            })
+        assertTrue(request.execute({ configuration }, { true }, client, approvedText = payload).cloud)
+        assertEquals(1, wrote)
+    }
+
+    /** Selected-provider wire proof for each account namespace; deliberately fictional
+     * fixtures rather than a claim that the notification listener received them. */
+    @Test fun allFourExplicitAccountContextsReachSelectedGatewayAndRevocationPreventsTransport() {
+        val sources = mapOf("Main WhatsApp" to "MAIN_WHATSAPP",
+            "Friends WhatsApp" to "DUAL_MESSENGER", "Messenger" to "FACEBOOK_MESSENGER",
+            "SMS" to "DEVICE_MESSAGES")
+        data class ThreadFixture(val source: String, val title: String, val bodies: List<String>)
+        val threads = sources.values.map { ThreadFixture(it, "Leo", listOf("Please buy milk. fixture-$it")) } +
+            ThreadFixture("DUAL_MESSENGER", "Bob", listOf("Unrelated newer fixture-Bob"))
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-four", "connection-four")
+        fun ready() = status().put("assistant_budget_only", true).put("assistant_context_max_chars", 4096)
+            .put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).apply {
+                getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+            }
+        val received = mutableListOf<String>()
+        for ((display, source) in sources) {
+            val question = IntelligenceQuestion("What did Leo ask me to buy on $display?")
+            val selected = checkNotNull(CompanionMessageTarget.parse(question.text))
+                .shortlist(threads, { it.source }, { it.title }).single()
+            assertEquals(source, selected.source)
+            val payload = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionMessageContextPayload
+                .buildConversation(question.text, selected.source, selected.bodies, true, ASSISTANT_CONTEXT_LIMIT))
+            val client = IntelligenceCloud(get = { ready().http() },
+                gatewayHealth = { JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+                post = { _, body, authorize ->
+                    authorize()
+                    val sent = JSONObject(body.decodeToString()).getString("message")
+                    assertEquals(payload, sent)
+                    assertTrue(sent.contains("fixture-$source"))
+                    assertFalse(sent.contains("fixture-Bob"))
+                    for (other in sources.values.filter { it != source }) {
+                        assertFalse(sent.contains("fixture-$other"))
+                    }
+                    received += source
+                    ready().put("source", "assistant_prediction").put("request_id", question.id)
+                        .put("provider_billing_verified", false).put("answer", "Synthetic milk response").http()
+                })
+            val request = IntelligenceRequest(question, choice.provider, choice)
+            assertTrue(request.execute({ configuration }, { true }, client, approvedText = payload).cloud)
+            val revoked = IntelligenceRequest(IntelligenceQuestion(question.text), choice.provider, choice)
+            assertThrows(CancellationException::class.java) {
+                revoked.execute({ configuration }, { false }, client, approvedText = payload)
+            }
+        }
+        assertEquals(sources.values.toSet(), received.toSet())
+        assertEquals(4, received.size)
+    }
+
     @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
         val question = "Can you explain that?"
         val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)
@@ -403,5 +544,51 @@ class IntelligenceCloudTest {
         assertFalse(question.bind(configuration.origin, later))
     }
 
+
+    @Test fun authorisedPrivateDomainExcerptsUseTheActualApprovedProviderBody() {
+        val domains = linkedMapOf(
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_REMINDERS to "Milk tomorrow at 10:00",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_TASKS to "Renew synthetic library card",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_CALENDAR to "Synthetic dentist appointment",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.PRIMARY_NOTES to "Synthetic grocery note excerpt",
+            uk.co.traynor.privategallery.core.companion.CompanionConsentScope.GUARDIAN_SUMMARY to "Verified aggregate: one caution")
+        val gateway = configuration.copy(origin = "https://gateway.example")
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        for ((domain, record) in domains) {
+            val question = IntelligenceQuestion("Summarise this permitted domain")
+            val exact = checkNotNull(uk.co.traynor.privategallery.core.companion.CompanionDomainPayload.build(
+                domain, question.text, listOf(record), ASSISTANT_CONTEXT_LIMIT))
+            var posts = 0
+            var current = true
+            fun ready() = status().put("assistant_context_max_chars", 4096).put("assistant_budget_only", true)
+                .put("cloud_teacher", JSONObject().put("manual_only", true)
+                    .put("automatic_uploads", false).put("automatic_analysis_enabled", false))
+                .apply { getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL) }
+            val client = IntelligenceCloud(get = { ready().http() },
+                gatewayHealth = { JSONObject().put("status", "ok").put("service", "nova-openai-gateway").http() },
+                post = { actual, bytes, authorize ->
+                    authorize()
+                    posts++
+                    assertEquals(gateway, actual)
+                    val json = JSONObject(bytes.decodeToString())
+                    val payload = json.getString("message")
+                    assertEquals(exact, payload)
+                    assertEquals(question.id, json.getString("request_id"))
+                    assertTrue(payload.contains(record))
+                    domains.filterKeys { it != domain }.values.forEach { assertFalse(payload.contains(it)) }
+                    ready().put("source", "assistant_prediction").put("provider_billing_verified", false)
+                        .put("request_id", question.id).put("answer", "Synthetic provider response").http()
+                })
+            val result = IntelligenceRequest(question, choice.provider, choice).execute(
+                { gateway }, { current }, client, exact)
+            assertTrue(result.cloud)
+            assertEquals(1, posts)
+            current = false
+            assertThrows(CancellationException::class.java) {
+                IntelligenceRequest(question, choice.provider, choice).execute({ gateway }, { current }, client, exact)
+            }
+            assertEquals(1, posts)
+        }
+    }
 }
 

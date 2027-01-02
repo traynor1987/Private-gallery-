@@ -43,12 +43,12 @@ internal class CompanionChatPanel(
     private val leadingContent: View? = null,
     private val contextLabel: String? = null,
 ) {
-    private val ink = Color.rgb(232, 244, 248)
-    private val muted = Color.rgb(170, 197, 208)
-    private val teal = Color.rgb(114, 224, 204)
-    private val card = Color.rgb(26, 46, 62)
-    private val bubbleBlue = Color.rgb(33, 54, 69)
-    private val ownerBlue = Color.rgb(17, 83, 89)
+    private val ink = CompanionPresentation.ink
+    private val muted = CompanionPresentation.muted
+    private val teal = CompanionPresentation.primary
+    private val card = CompanionPresentation.card
+    private val bubbleBlue = CompanionPresentation.novaBubble
+    private val ownerBlue = CompanionPresentation.ownerBubble
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
     private fun rounded(color: Int, radius: Int = 14, border: Int? = null) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -79,13 +79,22 @@ internal class CompanionChatPanel(
         text = value
         description?.let { contentDescription = it }
         isAllCaps = false
-        setTextColor(if (primary) Color.rgb(5, 42, 45) else ink)
+        setTextColor(if (primary) CompanionPresentation.onPrimary else ink)
         textSize = 13f
         minWidth = dp(44); minimumWidth = dp(44)
         minHeight = dp(48); minimumHeight = dp(48)
         setPadding(dp(10), dp(4), dp(10), dp(4))
         background = rounded(if (primary) teal else card)
         setOnClickListener { action() }
+    }
+    private fun Button.glyph(glyph: CompanionPresentation.Glyph, primary: Boolean = false): Button = apply {
+        text = ""
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        val icon = CompanionPresentation.icon(glyph, if (primary) CompanionPresentation.onPrimary else ink)
+        icon.setBounds(0, 0, dp(24), dp(24))
+        setCompoundDrawablesRelative(icon, null, null, null)
+        gravity = Gravity.CENTER
+        background = rounded(if (primary) teal else Color.TRANSPARENT, 24)
     }
     private val menu = control("⋯", "Companion options") {
         if (authorised()) {
@@ -95,10 +104,10 @@ internal class CompanionChatPanel(
             render(chat.current.value, forceBottom = !settingsShown)
             if (settingsShown) scroll.post { if (settingsShown && authorised()) scroll.scrollTo(0, 0) }
         }
-    }
+    }.glyph(CompanionPresentation.Glyph.MENU)
     private val output = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setPadding(0, dp(4), 0, dp(4))
     }
     private val scroll = ScrollView(context).apply {
         isFillViewport = true
@@ -116,15 +125,15 @@ internal class CompanionChatPanel(
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         filters = arrayOf(InputFilter.LengthFilter(ASSISTANT_QUESTION_LIMIT))
-        maxLines = 3
-        minimumHeight = dp(48)
-        setPadding(dp(10), dp(6), dp(8), dp(6))
-        background = rounded(card, radius = 18, border = Color.rgb(69, 99, 115))
+        maxLines = 2
+        minimumHeight = dp(56)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = rounded(Color.TRANSPARENT, radius = CompanionPresentation.inputRadius, border = CompanionPresentation.border)
     }
     private val microphone = control("Mic",
         if (onVoiceRequested == null) "Voice available on Nova Home, not in this app" else "Voice input") {
         if (canStartVoice(chat.current.value)) onVoiceRequested?.invoke()
-    }
+    }.glyph(CompanionPresentation.Glyph.MIC)
     private val send = control("Ask Nova", "Send to Nova", primary = true) {
         if (authorised() && canEnter(chat.current.value)) {
             val text = input.text.toString()
@@ -135,40 +144,40 @@ internal class CompanionChatPanel(
                 chat.send(text)
             }
         }
-    }
+    }.glyph(CompanionPresentation.Glyph.SEND, primary = true)
     private val job: Job
     init {
         val heading = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(4))
+            setPadding(0, dp(2), 0, dp(4))
             val avatar = View(context).apply {
                 background = CompanionOverlayOrb(animate = false)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(8) })
+            addView(avatar, LinearLayout.LayoutParams(dp(CompanionPresentation.headerOrb), dp(CompanionPresentation.headerOrb)).apply { marginEnd = dp(8) })
             val titles = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label("Nova Companion", size = 17f, bold = true))
-                addView(label(listOfNotNull("Private chat", contextLabel).joinToString(" · "), muted, 12f).apply {
+                addView(label("Nova Companion", size = 16f, bold = true))
+                addView(label(listOfNotNull("Private chat", contextLabel).joinToString(" · "), teal, 12f).apply {
                     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 })
             }
             addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
             onMinimize?.let { minimise ->
-                addView(control("−", "Minimise Nova") { minimise() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(control("−", "Minimise Nova") { chat.minimizeWhenSettled(minimise) }.glyph(CompanionPresentation.Glyph.MINIMIZE), LinearLayout.LayoutParams(dp(48), dp(48)))
             }
         }
         val composer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(3), dp(4), dp(2))
-            addView(microphone, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+            addView(microphone, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(4); marginEnd = dp(4)
             })
-            addView(send, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+            addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         content.addView(heading, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         content.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -206,16 +215,33 @@ internal class CompanionChatPanel(
             .apply { setMargins(dp(4), dp(6), dp(4), dp(6)) })
     }
     private fun bubble(value: String, owner: Boolean) {
+        val available = (width - 2 * dp(CompanionPresentation.panelPadding)).coerceAtLeast(dp(120))
         val view = label(value).apply {
-            maxWidth = (width - dp(54)).coerceAtLeast(dp(80))
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = rounded(if (owner) ownerBlue else bubbleBlue, 16)
+            setPadding(dp(CompanionPresentation.bubblePadding), dp(CompanionPresentation.bubblePadding),
+                dp(CompanionPresentation.bubblePadding), dp(CompanionPresentation.bubblePadding))
+            background = rounded(if (owner) ownerBlue else bubbleBlue, CompanionPresentation.bubbleRadius)
         }
-        output.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+        if (owner) output.addView(view, LinearLayout.LayoutParams((available * .82f).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            gravity = if (owner) Gravity.END else Gravity.START
-            setMargins(dp(6), dp(4), dp(6), dp(4))
-        })
+            gravity = Gravity.END
+            setMargins(0, dp(4), 0, dp(4))
+        }) else {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                addView(View(context).apply {
+                    background = CompanionOverlayOrb(animate = false)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(CompanionPresentation.bubbleOrb), dp(CompanionPresentation.bubbleOrb)).apply {
+                    marginEnd = dp(8)
+                })
+                addView(view, LinearLayout.LayoutParams(
+                    ((available - dp(36)) * .88f).toInt().coerceAtLeast(dp(76)),
+                    LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            output.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
+        }
     }
 
     private fun reminder(draft: CompanionReminderDraft) {
@@ -297,18 +323,18 @@ internal class CompanionChatPanel(
             return
         }
         if (state.memorySaving) text("Checking encrypted chat memory…", color = muted)
-        if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.", color = muted)
+        if (state.memoryError) text("Chat memory could not be verified. Reopen to check saved history.", color = muted)
         if (state.exchanges.isEmpty() && state.localResult == null && state.review == null && !state.busy)
             bubble("Hi — what can I help with?", owner = false)
         state.exchanges.forEach { exchange ->
-            bubble(exchange.question, owner = true)
-            bubble(exchange.answer, owner = false)
+            bubble("You: ${exchange.question}", owner = true)
+            bubble("Nova: ${exchange.answer}", owner = false)
         }
         chat.visibleLocalResult()?.let { exchange ->
-            bubble(exchange.question, owner = true)
-            bubble(exchange.answer, owner = false)
-            if (state.localPrimaryIntent != null) button("Review in authenticated Primary") {
-                if (chat.openLocalPrimary()) closeAfterTransfer()
+            bubble("You: ${exchange.question}", owner = true)
+            bubble("Nova: ${exchange.answer}", owner = false)
+            chat.localPrimaryReviewLabel(exchange)?.let { label ->
+                button(label) { if (chat.openLocalPrimary(exchange)) closeAfterTransfer() }
             }
         }
         // The host maintains this metadata-only marker and exact review lease.
@@ -321,18 +347,36 @@ internal class CompanionChatPanel(
         if (state.reminder == null) {
             draftIdentity = null; draftTitle = ""; draftDate = ""; draftTime = ""
         }
-        state.review?.let { review ->
+        chat.visibleReview()?.let { review ->
             val confirmation = grouped()
             text("Review cloud request", confirmation, teal, bold = true)
             text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.", confirmation, muted)
-            text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
+            if (review.messageEpoch != null)
+                text("Private message context: the exact authorised captured content shown below and your question will be sent to this provider. The answer stays out of saved chat history.", confirmation, muted)
+            else text("Cloud chat: ${review.consentStatus.label}. Only this reviewed question and eligible earlier cloud chat are shared. Local records stay on this device.", confirmation, muted)
             text(review.payload, confirmation)
-            button("Confirm send", confirmation, primary = true) { chat.approve(review) }
+            button(if (review.messageEpoch != null) "Send message context to AI" else "Confirm send", confirmation, primary = true) { chat.approve(review) }
             if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
                 button("Allow for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
             if (chat.canGrantCloud(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
                 button("Always allow & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
-            text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
+            if (review.messageEpoch == null)
+                text("Confirm send allows this request once if no active recurring grant exists. Recurring grants still require exact send confirmation; provider access and spending limits remain active.", confirmation, muted)
+            else {
+                text("Message-context permission: ${review.capturedConsentStatus?.label ?: "Unavailable"}. Ordinary chat consent cannot approve captured messages.", confirmation, muted)
+                val sourceNames = review.capturedSources.map { source -> when (source) {
+                    "MAIN_WHATSAPP" -> "Main WhatsApp"
+                    "DUAL_MESSENGER" -> "Friends WhatsApp"
+                    "FACEBOOK_MESSENGER" -> "Messenger"
+                    "DEVICE_MESSAGES" -> "SMS"
+                    else -> "Unknown source"
+                } }.joinToString(", ")
+                text("Recurring permission covers explicit latest, source-selected and uniquely named-conversation requests across your currently authorised sources: $sourceNames. Only eligible retained captures from one conversation are included, not the original app's full history. No background analysis, unapproved accounts, concealed chats, or Hidden Space. Revoke in AI & memory.", confirmation, muted)
+                if (chat.canGrantCapturedContext(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR))
+                    button("Allow message AI for one hour & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALLOW_ONE_HOUR) }
+                if (chat.canGrantCapturedContext(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW))
+                    button("Always allow these message sources & send", confirmation) { chat.approve(review, CompanionCloudConsentPolicy.Mode.ALWAYS_ALLOW) }
+            }
             button("Cancel send", confirmation) { chat.cancelReview() }
         }
         if (state.busy) {
@@ -374,7 +418,14 @@ internal class CompanionChatPanel(
                 }
             }
             CompanionMenuSection.PERMISSIONS -> {
-                text("Local data access · never shared with a cloud provider", options, teal, bold = true)
+                text("Local data access · independent of message AI sharing consent", options, teal, bold = true)
+                state.localAccessNotice?.let {
+                    text(it, options, muted)
+                    state.localFailedAccess?.let { failed ->
+                        button(if (failed == CompanionLocalData.Access.LATEST_MESSAGE) "Retry revoking message access"
+                            else "Retry revoking this local access", options) { chat.setLocalAccess(failed, false) }
+                    }
+                }
                 CompanionLocalData.Access.entries.forEach { access ->
                     val enabled = chat.localAccessEnabled(access)
                     // Match the Home switches; setting a switch grants no cloud authority.
@@ -407,6 +458,20 @@ internal class CompanionChatPanel(
                     state.cloudConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
                     button("Ask every time", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
                 button("Revoke cloud consent", options) { chat.changeCloudConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
+                text("Incoming message AI readiness", options, teal, bold = true)
+                text(state.incomingConnectionStatus, options, muted)
+                button("Check message AI readiness", options,
+                    enabled = !state.checkingIncomingConnection && !state.busy && state.review == null) {
+                    chat.checkIncomingConnection()
+                }
+                text("Message AI · captured context sharing", options, teal, bold = true)
+                text(state.capturedConsentStatus?.label ?: "Consent status unavailable", options, muted)
+                state.capturedConsentNotice?.let { text(it, options, muted) }
+                text("Choose Always Allow on the first eligible message AI review to skip repeated confirmation for explicit latest, source-selected and uniquely named-conversation owner questions. Automatic notification analysis has its own consent.", options, muted)
+                if (!state.busy && state.review == null &&
+                    state.capturedConsentStatus != CompanionCloudConsentPolicy.Status.UNAVAILABLE)
+                    button("Ask every time for message AI", options) { chat.changeCapturedConsent(CompanionCloudConsentPolicy.Mode.ASK_EVERY_TIME) }
+                button("Revoke message AI permission", options) { chat.changeCapturedConsent(CompanionCloudConsentPolicy.Mode.REVOKED) }
                 if (canEnter(state)) {
                     if (state.memoryId == null) {
                         text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup requires separate Primary opt-in.", options, muted)

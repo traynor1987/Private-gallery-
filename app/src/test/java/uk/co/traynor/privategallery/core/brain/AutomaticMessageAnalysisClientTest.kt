@@ -6,6 +6,7 @@ import java.util.concurrent.CancellationException
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import uk.co.traynor.privategallery.launcher.conversationEvidence
 
 class AutomaticMessageAnalysisClientTest {
     private val config = NovaBrainConfiguration("https://gateway.example", "synthetic-owner-token-".repeat(3))
@@ -57,6 +58,57 @@ class AutomaticMessageAnalysisClientTest {
         assertEquals(setOf("SHOPPING", "REMINDER"), result.intents)
         assertEquals(338L, result.lesson.usageCost)
         assertTrue(requireNotNull(originalPayload).all { it == 0.toByte() })
+    }
+
+    @Test fun liveReadinessUsesOnlyHealthAndAuthenticatedMessageStatusWithoutBodyOrReservation() {
+        val paths = mutableListOf<String>()
+        val client = AutomaticMessageAnalysisClient(AutomaticMessageAnalysisTransport { endpoint, token, payload, _ ->
+            assertNull(payload)
+            paths += endpoint.path
+            when (endpoint.path) {
+                "/health" -> { assertNull(token); health() }
+                "/messages/status" -> {
+                    assertEquals(config.token, token)
+                    body(ready().put("message_analysis_budget_only", true)
+                        .put("message_analysis_context_max", 3))
+                }
+                else -> error("Readiness must never call a paid analysis route")
+            }
+        })
+        val (status, enabled) = client.readStatus(config, choice) { true }
+        assertTrue(enabled)
+        assertTrue(status.canAnalyzeMoneyOnly)
+        assertEquals(listOf("/health", "/messages/status"), paths)
+    }
+
+    @Test fun verifiedHarmfulResultFromAutomaticGatewayProducesRedactedSafeReviewPresentation() {
+        // Fictional source, provider response, and message: no real user data and no network.
+        val message = "You are pathetic and useless"
+        var claimed = 0
+        val client = AutomaticMessageAnalysisClient(AutomaticMessageAnalysisTransport { endpoint, _, payload, authorize ->
+            when (endpoint.path) {
+                "/health" -> health()
+                "/messages/status" -> body(ready())
+                "/messages/analyze" -> {
+                    authorize()
+                    assertEquals(1, claimed)
+                    val exact = JSONObject(requireNotNull(payload).decodeToString())
+                    assertEquals(message, exact.getString("message"))
+                    assertEquals(requestId, exact.getString("request_id"))
+                    body(response().put("analysis", JSONObject("""{"assessment":"UPSETTING","patterns":["INSULT"],"uncertainty":"LOW","summary":"Synthetic insulting wording.","intents":[]}""")))
+                }
+                else -> error("Unexpected route")
+            }
+        }, now = { 99L })
+        val result = client.analyze(config, choice, scope, "synthetic-conversation", message,
+            requestId, { true }, { claimed++; true })
+        val advisory = uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory(result.lesson, result.intents)
+        assertEquals(uk.co.traynor.privategallery.launcher.ConversationEvidenceKind.HARMFUL,
+            advisory.conversationEvidence().kind)
+        val popup = uk.co.traynor.privategallery.core.companion.CompanionIncomingAnalysis.HARMFUL
+        assertEquals("Review safely", popup.popupAction(false))
+        assertFalse(popup.popupBody(true, false, message).contains(message))
+        assertEquals(1, claimed)
     }
 
     @Test fun excludedMessageOrStaleConsentNeverStartsTransport() {

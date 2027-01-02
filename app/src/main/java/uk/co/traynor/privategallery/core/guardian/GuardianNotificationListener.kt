@@ -100,7 +100,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     private fun captureFriendsMessage(
         sbn: StatusBarNotification, serial: Long, alternateShortcut: String?,
-        enabled: Boolean, discovering: Boolean, trace: Long?,
+        enabled: Boolean, discovering: Boolean, trace: Long?, liveNotification: Boolean,
     ) {
         val event = guardianFriendsNotificationEvent(sbn.notification, serial, System.currentTimeMillis(), alternateShortcut, sbn.key)
             ?: run {
@@ -116,7 +116,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             GuardianCapture.offerContact(GuardianContact(key, name ?: "Dual Messenger conversation"))
         }
         if (enabled) {
-            GuardianCapture.record(this, event, key, trace) { outcome ->
+            GuardianCapture.record(this, event, key, trace, liveNotification) { outcome ->
                 // A notification key locates a single Android publication, not a
                 // verified conversation. Never dismiss the Friends original on
                 // the strength of that transient identity.
@@ -263,7 +263,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                         (category == null || category == Notification.CATEGORY_MESSAGE) ||
                         guardianIsPhoneMessageNotification(it.notification, it.packageName, sms)
                     messagingSource && !isSummary(it) && it.postTime >= cutoff
-                }.take(8).forEach { onNotificationPosted(it, ranking) }
+                }.take(8).forEach { processNotification(it, ranking, liveNotification = false) }
             }.onFailure { reportMainDismissal("Android could not recover recent active notifications") }
             if (automaticDismissalEnabled(this)) runCatching {
                 mainSnapshot().asSequence().filter { it.postTime < cutoff }
@@ -332,7 +332,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             val automatic = if (friends) friendsDismissalEnabled(this) else automaticDismissalEnabled(this)
             if (connectedListener === this && hasAccess(this) && automatic && GuardianCapture.isEnabled(this)) {
                 val latest = runCatching { getActiveNotifications(arrayOf(key)).singleOrNull() }.getOrNull()
-                if (latest != null) onNotificationPosted(latest, currentRanking)
+                if (latest != null) processNotification(latest, currentRanking, liveNotification = false)
             }
         }, 300L shl count)
     }
@@ -364,6 +364,12 @@ internal class GuardianNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        processNotification(sbn, rankingMap, liveNotification = true)
+    }
+
+    // A read of active notifications can recover encrypted capture and original
+    // reconciliation, but is not a new callback to the current Companion surface.
+    private fun processNotification(sbn: StatusBarNotification, rankingMap: RankingMap, liveNotification: Boolean) {
         launcherNotificationChanged()
         if (sbn.packageName == packageName) {
             receiveSynthetic(sbn, rankingMap)
@@ -434,7 +440,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                 notification.visibility == Notification.VISIBILITY_SECRET -> traceCapture("Friends notification marked secret")
                 else -> {
                     status.value = status.value.copy(observedProfiles = status.value.observedProfiles + ProbeAccount.FRIENDS)
-                    captureFriendsMessage(sbn, serial, alternateShortcut, captureEnabled, discovering, trace)
+                    captureFriendsMessage(sbn, serial, alternateShortcut, captureEnabled, discovering, trace, liveNotification)
                 }
             }
         }
@@ -520,7 +526,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     } else if (isMessenger && GuardianSafeNotifications.messengerDuplicateEnabled(this)) {
                         { outcome -> deliverMessengerDuplicate(sbn, received, outcome) }
                     } else null
-                    GuardianCapture.record(this, received, GuardianConversationKey(received.app, serial, received.conversation), trace, onDurable)
+                    GuardianCapture.record(this, received, GuardianConversationKey(received.app, serial, received.conversation),
+                        trace, liveNotification, onDurable)
                 } else if (isWhatsApp) {
                     val stage = if (notification.visibility == Notification.VISIBILITY_SECRET) GuardianCaptureStage.PRIVATE
                         else GuardianCaptureStage.NO_MESSAGE
@@ -636,7 +643,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             // Wait for the active attempt to observe this repost and recheck its archived content.
             mainAttempts.getValue(current.key).repost = {
                 val latest = runCatching { getActiveNotifications(arrayOf(current.key)).singleOrNull() }.getOrNull()
-                if (latest != null) onNotificationPosted(latest, currentRanking)
+                if (latest != null) processNotification(latest, currentRanking, liveNotification = false)
             }
             report("Another archived update is waiting for the active cancellation attempt")
             return
