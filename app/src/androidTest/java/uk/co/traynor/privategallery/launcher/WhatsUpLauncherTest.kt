@@ -838,6 +838,9 @@ class WhatsUpLauncherTest {
             unlock()
             selectConversation("Selection fixture")
             bringMessageIntoView(first.id)
+            // The visible metadata row can precede its asynchronously decrypted readable text.
+            // Wait for the actual gesture, not the placeholder; the assertion remains mandatory.
+            compose.waitUntil(15_000) { gesture(first.id).isDisplayed() }
             gesture(first.id).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).assertDoesNotExist()
             bringMessageIntoView(cooldown.id, hidden = true)
@@ -911,8 +914,9 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-message-select-gesture-${captured.id}", useUnmergedTree = true)
-                .performTouchInput { longClick() }
+            val readableGesture = compose.onNodeWithTag("whats-up-message-select-gesture-${captured.id}", useUnmergedTree = true)
+            compose.waitUntil(15_000) { readableGesture.isDisplayed() }
+            readableGesture.assertIsDisplayed().performTouchInput { longClick() }
             compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertIsSelected()
             compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-range-menu").performClick()
