@@ -40,6 +40,10 @@ PYDIAG
     }
     trap diagnose EXIT
     stage loopback_only_before_launch
+    [[ "$ANDROID_AVD_HOME" == "$RUNNER_TEMP/nova115-positive-avd" && -d "$ANDROID_AVD_HOME" && ! -L "$ANDROID_AVD_HOME" ]]
+    [[ -s "$ANDROID_AVD_HOME/novaos115-connected-positive.ini" && -s "$ANDROID_AVD_HOME/novaos115-connected-positive.avd/config.ini" ]]
+    [[ "$("$ANDROID_HOME/emulator/emulator" -list-avds)" == novaos115-connected-positive ]]
+    stage exact_private_avd_visible
     export ANDROID_SERIAL=emulator-5554
     adb="$ANDROID_HOME/platform-tools/adb"
     "$adb" -P 5037 nodaemon server >"$RUNNER_TEMP/connected-adb.log" 2>&1 &
@@ -109,6 +113,7 @@ PY
     exit 0
 fi
 [[ "$#" == 0 && "$(id -u)" != 0 && -z "${ADB_SERVER_SOCKET:-}" && -z "${ANDROID_ADB_SERVER_PORT:-}" ]]
+[[ "${ANDROID_AVD_HOME:-}" == "$RUNNER_TEMP/nova115-positive-avd" && ! -L "$ANDROID_AVD_HOME" ]]
 ns="nova115-positive-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 [[ "$ns" =~ ^nova115-positive-[0-9]+-[0-9]+$ ]]
 sudo -n ip netns add "$ns"
@@ -137,5 +142,5 @@ sudo -n ip -n "$ns" link set lo up
 sudo -n ip netns exec "$ns" sudo -n -u "$(id -un)" env -i \
   HOME="$HOME" USER="$(id -un)" PATH="$ANDROID_HOME/platform-tools:$JAVA_HOME/bin:/usr/local/bin:/usr/bin:/bin" \
   JAVA_HOME="$JAVA_HOME" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" \
-  RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted CI=true \
+  ANDROID_AVD_HOME="$ANDROID_AVD_HOME" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted CI=true \
   bash scripts/novaos115_connected_namespace.sh inside

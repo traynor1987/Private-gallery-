@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s  %s\n' 5acb327df4a72af2d45185dfa76dd4bc2300617ba526a614f902e3e9c77c077b scripts/verify_novaos115_connected_overlay.py | sha256sum -c
+          printf '%s  %s\n' cf5dc3a3c2de6a3d1c5d4e1e54181c6b4564a42181312703bebad300d7cff5f8 scripts/verify_novaos115_connected_overlay.py | sha256sum -c
           python3 -B scripts/verify_novaos115_connected_overlay.py
           base="$RUNNER_TEMP/connected-positive-base"
           git worktree add --detach "$base" 3bc41567a5a423b991b379d33c0462984fc8cec9
@@ -160,8 +160,16 @@ jobs:
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
           bash .github/scripts/prepare_api37_emulator_image.sh --bounded
-          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/22.0/bin/avdmanager" create avd --force --name novaos115-connected-positive --package 'system-images;android-37.0;google_apis;x86_64' --device pixel_2
-      - name: Run exact connected SMS acceptance with bounded isolated emulator startup diagnostics
+          umask 077
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/nova115-positive-avd"
+          [[ ! -e "$ANDROID_AVD_HOME" && ! -L "$ANDROID_AVD_HOME" ]]
+          mkdir -m 700 "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/22.0/bin/avdmanager" create avd --force --name novaos115-connected-positive --path "$ANDROID_AVD_HOME/novaos115-connected-positive.avd" --package 'system-images;android-37.0;google_apis;x86_64' --device pixel_2
+          test -s "$ANDROID_AVD_HOME/novaos115-connected-positive.ini"
+          test -s "$ANDROID_AVD_HOME/novaos115-connected-positive.avd/config.ini"
+          test "$("$ANDROID_HOME/emulator/emulator" -list-avds)" = novaos115-connected-positive
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+      - name: Run exact connected SMS acceptance using explicit isolated AVD directory
         shell: bash
         run: |
           set -euo pipefail
@@ -180,4 +188,4 @@ jobs:
         shell: bash
         run: |
           rm -f "$HOME/.android/debug.keystore"
-          rm -rf app/build/outputs/apk "$RUNNER_TEMP/companion-positive-helper" "$HOME/.android/avd/novaos115-connected-positive.avd" "$HOME/.android/avd/novaos115-connected-positive.ini"
+          rm -rf app/build/outputs/apk "$RUNNER_TEMP/companion-positive-helper" "$RUNNER_TEMP/nova115-positive-avd"
