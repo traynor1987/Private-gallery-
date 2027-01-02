@@ -9,7 +9,7 @@ from collect_novaos_security_shards import (GitHub, owner, same_repository, jobs
     PREPARE_ARTIFACT, PREPARE_UPLOAD, require_recipient_probe)
 import novaos_security_shard_evidence as evidence
 from novaos_security_shard_runtime import (verify_shard_reports, verify_apk_metadata,
-    verify_compose_seed, verify_input_hashes, OUT, BUILD, JVM, APP, TEST)
+    verify_compose_seed, verify_input_hashes, OUT, BUILD, JVM, APP, TEST, STAGE)
 from verify_novaos99_full_evidence import require, exact_cases, xml_cases
 
 RECORD = Path(__file__).with_name("recovery-record.json")
@@ -65,7 +65,8 @@ def authenticate_original(api, root):
     row=artifact_for(catalog,PREPARE_ARTIFACT)
     compare_artifact(row,r["shared"])
     data,_=authenticate_artifact(api,run,prep,row,PREPARE_ARTIFACT,PREPARE_UPLOAD)
-    shared=root/"shared"
+    shared=root/STAGE
+    shared.parent.mkdir(parents=True,exist_ok=True)
     receipt=evidence.read_archive(data,row,shared)
     raw=(shared/"plan.json").read_bytes()
     p=json.loads(raw,object_pairs_hook=evidence.unique_receipt_object)
@@ -87,7 +88,13 @@ def authenticate_original(api, root):
     exact_cases(xml_cases(shared/JVM),set(p["jvm_cases"]),"Original exact JVM cases")
     from novaos107_recipient_probe import artifact_name
     compare_artifact(artifact_for(catalog,artifact_name(BRANCH)),r["recipient"])
-    require_recipient_probe(api,run,first,catalog,p)
+    # Original verifier resolves its class archive using its relative STAGE path.
+    prior=Path.cwd()
+    try:
+        os.chdir(root)
+        require_recipient_probe(api,run,first,catalog,p)
+    finally:
+        os.chdir(prior)
     paths={}; seen=set(); results=[]
     require({x["shard"] for x in r["retained"]}==SHARDS and len(r["retained"])==7,"Changed original retained shard set")
     for pin in r["retained"]:
