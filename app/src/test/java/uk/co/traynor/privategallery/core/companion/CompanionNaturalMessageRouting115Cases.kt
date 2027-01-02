@@ -27,6 +27,20 @@ internal object CompanionNaturalMessageRouting115Cases {
         expect("ambiguous source stays invalid", CompanionMessageTarget.parse("What did my latest WhatsApp message say?")?.isValid, false)
         expect("Friends source", CompanionMessageTarget.parse("What did Leo ask me to buy on Friends WhatsApp?")?.matchesSource("DUAL_MESSENGER"), true)
         expect("source separation", CompanionMessageTarget.parse("What did Leo ask me to buy on Friends WhatsApp?")?.matchesSource("MAIN_WHATSAPP"), false)
+        for ((question, source) in listOf("Any new messages on Friends WhatsApp?" to "DUAL_MESSENGER",
+            "Check my SMS messages" to "DEVICE_MESSAGES", "Check my Messenger messages" to "FACEBOOK_MESSENGER",
+            "Any new messages on Main WhatsApp?" to "MAIN_WHATSAPP")) {
+            val selected = CompanionMessageTarget.parse(question)
+            expect("not global: $question", CompanionLocalQuery.intent(question, null), null)
+            expect("valid explicit source: $question", selected?.isValid, true)
+            expect("unread only: $question", selected?.unreadOnly(), true)
+            expect("matching source: $question", selected?.matchesSource(source), true)
+            for (other in listOf("MAIN_WHATSAPP", "DUAL_MESSENGER", "FACEBOOK_MESSENGER", "DEVICE_MESSAGES").filter { it != source })
+                expect("no cross-source: $question / $other", selected?.matchesSource(other), false)
+        }
+        expect("ambiguous WhatsApp unread", CompanionMessageTarget.parse("Any new messages on WhatsApp?")?.isValid, false)
+        expect("unknown source unread", CompanionMessageTarget.parse("Check my messages on unknown app")?.isValid, false)
+        expect("offline explicit source must not cross to global", CompanionMessageTarget.parse("Any new messages on Friends WhatsApp offline")?.isValid, false)
         expect("export remains unsupported", CompanionLocalQuery.intent("Export all my messages", null), null)
         check(failures.isEmpty()) { failures.joinToString("\n") }
     }
