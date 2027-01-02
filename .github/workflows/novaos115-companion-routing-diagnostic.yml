@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/novaos115-companion-routing-diagnostic.yml'
       - 'app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionLocalQuery.kt'
+      - 'app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageTarget.java'
       - 'app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionNaturalMessageRouting115Cases.kt'
 permissions:
   contents: read

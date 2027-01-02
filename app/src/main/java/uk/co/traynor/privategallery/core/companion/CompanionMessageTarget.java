@@ -30,6 +30,9 @@ public final class CompanionMessageTarget {
             "(?:new |unread )?messages|"+UNREAD_QUESTION+" (?:new |unread )?messages|what messages do i have) on (.+)$", FLAGS);
     private static final Pattern UNREAD_SOURCE = Pattern.compile("^(?:"+UNREAD_VERB+" "+PREFIX+
             "|"+UNREAD_QUESTION+" )(?:new |unread )?(.+?) (?:new |unread )?messages$", FLAGS);
+    // Conflicting or unsupported qualifiers fail closed; only the exact patterns above admit a source.
+    private static final Pattern UNREAD_UNSUPPORTED = Pattern.compile("^(?:"+UNREAD_VERB+" |"+UNREAD_QUESTION+
+            " |what messages do i have )(?=.*\\bmessages?\\b)(?=.*\\b(?:on|sms|whatsapp|messenger)\\b).*$", FLAGS);
     // Owner questions referring to a named conversation, not a global newest-message lookup.
     // Keep this vocabulary focused on message/history intents; no fuzzy title matching.
     private static final String ASK_ACTION = "(?:ask(?:ed)? me to (?:buy|get|pick up|bring|do|remember|collect)|say|said|message(?:d)? me|text(?:ed)? me)";
@@ -85,7 +88,8 @@ public final class CompanionMessageTarget {
         if (text.length() > 300 || unsafe(text)) {
             String plain = text.replaceAll("[\\p{C}]", " ");
             return UNSUPPORTED_TARGET.matcher(plain).matches() || NATURAL.matcher(plain).matches() ||
-                    UNREAD_ON.matcher(plain).matches() || UNREAD_SOURCE.matcher(plain).matches() ? INVALID : null;
+                    UNREAD_ON.matcher(plain).matches() || UNREAD_SOURCE.matcher(plain).matches() ||
+                    UNREAD_UNSUPPORTED.matcher(plain).matches() ? INVALID : null;
         }
         Matcher m = UNREAD_ON.matcher(text);
         if (m.matches()) return offline ? INVALID : unreadSource(m.group(1));
@@ -114,7 +118,7 @@ public final class CompanionMessageTarget {
             if (m.group(2) != null && SOURCE_SUFFIX.matcher(name).matches()) return INVALID;
             return offline ? INVALID : named(name + (m.group(2) == null ? "" : " on " + m.group(2)), true);
         }
-        return UNSUPPORTED_TARGET.matcher(text).matches() ? INVALID : null;
+        return UNSUPPORTED_TARGET.matcher(text).matches() || UNREAD_UNSUPPORTED.matcher(text).matches() ? INVALID : null;
     }
 
     private static CompanionMessageTarget named(String rawName, boolean conversation) {
