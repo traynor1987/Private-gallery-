@@ -675,32 +675,41 @@ internal class CompanionChat(
                 !queryLatestContext(text, CompanionLocalQuery.includeConversation(text), messageTarget = target)) queryLocal(it, text)
             return
         }
+        // A scoped request supersedes the global refresh marker, including offline
+        // and invalid/ambiguous targets. Retire it durably before showing any result.
         if (CompanionLocalQuery.explicitLocalOnly(text)) {
-            state.value = state.value.copy(localResult = IntelligenceExchange(text,
-                "Local-only request. No cloud question was sent. I can show permitted latest messages, but cannot interpret arbitrary conversation context offline."))
+            retireRefreshBefore(text) {
+                state.value = state.value.copy(localResult = IntelligenceExchange(text,
+                    "Local-only request. No cloud question was sent. I can show permitted latest messages, but cannot interpret arbitrary conversation context offline."))
+            }
             return
         }
         if (CompanionLocalQuery.capturedFollowUp(text)) {
-            if (continuation == null || !queryLatestContext(text, includeConversation = true, continuation = continuation))
-                state.value = state.value.copy(localResult = IntelligenceExchange(text,
-                    "Ask me to analyse your latest conversation first, or reconnect your permitted AI provider. No message context was sent."))
+            retireRefreshBefore(text) {
+                if (continuation == null || !queryLatestContext(text, includeConversation = true, continuation = continuation))
+                    state.value = state.value.copy(localResult = IntelligenceExchange(text,
+                        "Ask me to analyse your latest conversation first, or reconnect your permitted AI provider. No message context was sent."))
+            }
             return
         }
         CompanionMessageTarget.parse(text)?.let { target ->
-            previousLocalIntent = null
-            if (!target.isValid() || !queryLatestContext(text, target.includeConversation(), messageTarget = target))
-                state.value = state.value.copy(localResult = IntelligenceExchange(text,
-                    "No targeted message context was sent. Try ‘What did Leo ask me to buy on Friends WhatsApp?’ or ‘Analyse latest SMS conversation’. Use the exact conversation name and Main WhatsApp, Friends WhatsApp, Messenger or SMS. Protected and offline requests stay private."))
+            retireRefreshBefore(text) {
+                if (!target.isValid() || !queryLatestContext(text, target.includeConversation(), messageTarget = target))
+                    state.value = state.value.copy(localResult = IntelligenceExchange(text,
+                        "No targeted message context was sent. Try ‘What did Leo ask me to buy on Friends WhatsApp?’ or ‘Analyse latest SMS conversation’. Use the exact conversation name and Main WhatsApp, Friends WhatsApp, Messenger or SMS. Protected and offline requests stay private."))
+            }
             return
         }
         if (followUp.trimEnd('?') in setOf("now", "and now", "refresh", "check again", "what about now")) {
             state.value = state.value.copy(localResult = IntelligenceExchange(text, "Tell me which local information to check first. No cloud request was sent."))
             return
         }
-        // A non-local question supersedes the refresh target. Retire the exact
-        // remembered marker before entering the ordinary command/review path.
+        retireRefreshBefore(text) { sendNonLocal(text) }
+    }
+
+    private fun retireRefreshBefore(text: String, next: () -> Unit) {
         val rememberedThread = state.value.memoryId
-        if (previousLocalIntent != null && rememberedThread != null) {
+        if (rememberedThread != null && previousLocalIntent != null) {
             state.value = state.value.copy(memorySaving = true)
             memoryOperation = scope.launch {
                 val retired = try {
@@ -714,7 +723,7 @@ internal class CompanionChat(
                 if (active()) {
                     if (retired) {
                         previousLocalIntent = null
-                        sendNonLocal(text)
+                        next()
                     } else state.value = state.value.copy(localResult = IntelligenceExchange(text,
                         "Could not retire the encrypted local refresh target. Nothing was sent. Try again."))
                 }
@@ -722,7 +731,7 @@ internal class CompanionChat(
             return
         }
         previousLocalIntent = null
-        sendNonLocal(text)
+        next()
     }
 
     private fun sendNonLocal(text: String) {

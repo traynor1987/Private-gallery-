@@ -15,9 +15,23 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.CheckCircle
 import uk.co.traynor.privategallery.ui.NovaCompactCard
 import uk.co.traynor.privategallery.ui.NovaCompactDivider
 import uk.co.traynor.privategallery.ui.NovaCompactStatus
+import uk.co.traynor.privategallery.ui.novaScene
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.PopupProperties
 import java.time.LocalDate
 import java.time.ZoneId
@@ -195,7 +209,7 @@ internal fun WhatsUpHistoryReviewWizard(
         }
     }
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("whats-up-history-wizard"),
+    Column(Modifier.fillMaxSize().novaScene().padding(horizontal = 12.dp).testTag("whats-up-history-wizard"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { currentRun?.set(false); backFromLocal() }) {
@@ -906,41 +920,70 @@ private fun WhatsUpCloudReviewWizard(
         // window focus. A platform Dialog steals that focus even inside the
         // same app, cancelling the foreground lease the instant analysis starts.
         // Render this page inside the existing authenticated Activity instead.
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
+        Column(Modifier.fillMaxSize().novaScene().padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("whats-up-history-progress-modal"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { pauseHistory(); showProgress = false }) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                 }
-                Text(if (queue.isEmpty()) "Analysis finished" else "Analysing messages",
-                    style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (queue.isEmpty()) "Analysis finished" else "Analysing messages",
+                        style = MaterialTheme.typography.titleLarge)
+                    Text(choice?.provider?.title ?: "Provider unavailable",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(choice?.provider?.title ?: "Provider unavailable", style = MaterialTheme.typography.labelMedium)
-                Text(if (running && pauseRequested) "Pausing safely…" else if (running) "Running" else if (queue.isEmpty()) "Completed" else "Paused")
-                Text("$percentage%", style = MaterialTheme.typography.displaySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
-                LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-                Text("$processed of $total checked · ${queue.size} remaining", Modifier.testTag("whats-up-history-modal-count"))
-                Row(Modifier.fillMaxWidth()) { Text("Saved · $saved", Modifier.weight(1f)); Text("Skipped · $skipped", Modifier.weight(1f)) }
-                Row(Modifier.fillMaxWidth()) { Text("Unavailable · $unavailable", Modifier.weight(1f)); Text("Unconfirmed · $unconfirmed", Modifier.weight(1f)) }
-                if (unavailable > 0 && queue.isNotEmpty()) Text("Unavailable pending item is still in the queue.", style = MaterialTheme.typography.bodySmall)
-                Text("Estimated time left · $eta")
-                val status = budget?.status
-                Text(when {
-                    checkingBudget -> "Checking spending allowance…"
-                    status?.hasBudget == true -> "${budgetMoney(status.monthlyRemaining)} remaining · ${budgetMoney(status.monthlyLimit)} ceiling (last checked)"
-                    else -> "Spending allowance unavailable"
-                }, style = MaterialTheme.typography.bodySmall)
-                budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}",
-                    style = MaterialTheme.typography.labelSmall) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Keep screen awake during review", Modifier.weight(1f))
-                    Switch(keepAwake, onCheckedChange = { keepAwake = it })
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = .65f))) {
+                    Text(if (running && pauseRequested) "Pausing safely…" else if (running) "Running" else if (queue.isEmpty()) "Completed" else "Paused",
+                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp).testTag("whats-up-history-progress-status"),
+                        style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 }
+                AnalysisProgressSummary(processed, total, queue.size, percentage)
+                AnalysisProgressMetrics(saved, skipped, unavailable, unconfirmed)
+                if (unavailable > 0 && queue.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Info, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                    Text("Unavailable pending item is still in the queue.", style = MaterialTheme.typography.bodySmall)
+                }
+                NovaCompactCard {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val status = budget?.status
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(26.dp), tint = colors.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(when {
+                                    checkingBudget -> "Checking spending allowance…"
+                                    status?.hasBudget == true && status.monthlyRemaining != null -> "${budgetMoney(status.monthlyRemaining)} remaining"
+                                    else -> "Spending allowance unavailable"
+                                }, style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.testTag("whats-up-history-progress-budget"))
+                                if (!checkingBudget && status?.hasBudget == true && status.monthlyLimit != null)
+                                    Text("${budgetMoney(status.monthlyLimit)} ceiling (last checked)", style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant)
+                                budget?.let { Text("Checked ${DateFormat.getDateTimeInstance().format(Date(it.checkedAtMillis))}",
+                                    style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                        HorizontalDivider(color = colors.outlineVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.Schedule, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+                            Text("Estimated time left · $eta", style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("whats-up-history-progress-eta"))
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Keep screen awake during review", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Switch(keepAwake, onCheckedChange = { keepAwake = it },
+                        modifier = Modifier.testTag("whats-up-history-progress-keep-awake"))
+                }
+                NovaCompactStatus("Protected analysis session",
+                    "No completed or unconfirmed claims are resubmitted. Leaving the reader or its security timeout pauses review.",
+                    Icons.Outlined.Lock)
                 notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                Text("No completed or unconfirmed claims are resubmitted. Leaving the reader or its security timeout pauses review.",
-                    style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -956,12 +999,14 @@ private fun WhatsUpCloudReviewWizard(
         return
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("whats-up-cloud-review"),
+    Column(Modifier.fillMaxSize().novaScene().padding(horizontal = 12.dp).testTag("whats-up-cloud-review"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { pauseHistory(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
                 Text(if (exactConversation == null) "Message Intelligence" else "Review this conversation", style = MaterialTheme.typography.titleLarge)
+                Text(if (exactConversation != null || tab == CloudReviewTab.HISTORY) "Historical review" else "Automatic analysis",
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text(choice?.provider?.title ?: if (loaded) "Provider unavailable" else "Checking provider…",
                     color = if (current?.configured == true) colors.primary else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
@@ -993,7 +1038,18 @@ private fun WhatsUpCloudReviewWizard(
             verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (tab == CloudReviewTab.AUTOMATIC) {
                 item {
-                    MessageIntelligenceCard(if (activeScope != null) "Consent active" else "Automatic analysis") {
+                    NovaCompactCard {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(if (activeScope != null) Icons.Outlined.CheckCircle else Icons.Outlined.Warning,
+                                null, Modifier.size(22.dp), tint = if (activeScope != null) colors.primary else colors.tertiary)
+                            Text(when {
+                                !loaded -> "Checking consent…"
+                                activeScope != null -> "Consent active"
+                                current?.configured != true -> "Consent not ready"
+                                else -> "Consent required"
+                            }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        }
                         Text(when {
                             !loaded -> "Checking saved consent…"
                             current == null -> "Consent unavailable. Unlock and reopen."
@@ -1002,6 +1058,24 @@ private fun WhatsUpCloudReviewWizard(
                             current?.scope != null -> "Inactive · access or provider changed"
                             else -> "Off · explicit consent required"
                         }, Modifier.testTag("whats-up-cloud-consent-status"), style = MaterialTheme.typography.bodyMedium)
+                        if (activeScope == null) {
+                            Text("Check provider connection and review permission.", style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                        }
+                        OutlinedButton(enabled = !busy && !checkingBudget && canReview(), onClick = {
+                            updating = true
+                            coroutine.launch {
+                                try {
+                                    if (latestCanReview()) { refresh(); refreshBudget() }
+                                } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (_: Exception) { notice = "Provider connection status unavailable. Check access and retry." }
+                                finally { updating = false }
+                            }
+                        }, modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-check-connection")) {
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Check connection")
+                        }
                         if (activeScope != null && !activeScope.includeUnflaggedLowContext) {
                             Text("Earlier consent excludes unflagged messages hidden from previews. Save fresh consent to expand coverage.",
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -1016,6 +1090,7 @@ private fun WhatsUpCloudReviewWizard(
                                 } finally { updating = false }
                             }
                         }, modifier = Modifier.testTag("whats-up-cloud-revoke")) { Text("Revoke") }
+                        }
                     }
                 }
                 item {
@@ -1046,7 +1121,11 @@ private fun WhatsUpCloudReviewWizard(
                                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
                         }
-                        TextButton(onClick = { grantDetails = !grantDetails }) { Text(if (grantDetails) "Hide full consent details" else "Full consent & data sharing details") }
+                        HorizontalDivider(color = colors.outlineVariant)
+                        TextButton(onClick = { grantDetails = !grantDetails }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (grantDetails) "Hide full consent details" else "View data sharing details", modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.ExpandMore, null)
+                        }
                         if (grantDetails) {
                             Text("Send eligible new messages to ${choice?.provider?.dataRecipients ?: "the selected provider"} in the saved scope, including up to three earlier eligible captures after consent. " +
                                 "Only the selected scope is authorised; all future conversations require the explicit switch. Historical review needs separate consent. " +
@@ -1074,6 +1153,8 @@ private fun WhatsUpCloudReviewWizard(
                                     } finally { lease.set(false); updating = false }
                                 }
                             }, modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-grant")) { Text("Save consent") }
+                        if (current?.configured != true) Text("Disabled – consent not ready.",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
             } else {
@@ -1200,6 +1281,76 @@ private fun WhatsUpCloudReviewWizard(
                 }
             }
             notice?.let { item { Text(it, Modifier.testTag("whats-up-cloud-status"), style = MaterialTheme.typography.bodySmall) } }
+        }
+    }
+}
+
+/** Progress is rendered from the durable review counters only. The indicator is decorative;
+ * the actual percentage and checked/remaining text remain available to accessibility services. */
+@Composable
+private fun AnalysisProgressSummary(processed: Int, total: Int, remaining: Int, percentage: Int) {
+    val colors = MaterialTheme.colorScheme
+    val ring: @Composable () -> Unit = {
+        Box(Modifier.size(112.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.8f)), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(progress = { processed.toFloat() / total },
+                modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
+                color = colors.primary, trackColor = colors.surfaceContainerHighest, strokeWidth = 9.dp)
+            Text("$percentage%", style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.testTag("whats-up-history-progress-percent"), textAlign = TextAlign.Center)
+        }
+    }
+    val counts: @Composable () -> Unit = {
+        Text("$processed of $total checked · $remaining remaining",
+            Modifier.testTag("whats-up-history-modal-count"),
+            style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        if (maxWidth >= 280.dp * LocalDensity.current.fontScale) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                ring()
+                Box(Modifier.weight(1f)) { counts() }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) { ring(); counts() }
+        }
+    }
+}
+
+private data class AnalysisProgressMetric(val label: String, val count: Int, val icon: ImageVector)
+
+@Composable
+private fun AnalysisProgressMetrics(saved: Int, skipped: Int, unavailable: Int, unconfirmed: Int) {
+    val colors = MaterialTheme.colorScheme
+    val metrics = listOf(
+        AnalysisProgressMetric("Saved", saved, Icons.Outlined.BookmarkBorder),
+        AnalysisProgressMetric("Skipped", skipped, Icons.Outlined.FastForward),
+        AnalysisProgressMetric("Unavailable", unavailable, Icons.Outlined.Warning),
+        AnalysisProgressMetric("Unconfirmed", unconfirmed, Icons.Outlined.HelpOutline),
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale
+        val columns = when {
+            maxWidth >= 350.dp * fontScale -> 4
+            maxWidth >= 184.dp * fontScale -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            metrics.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { metric ->
+                        NovaCompactCard(Modifier.weight(1f)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(metric.icon, null, Modifier.size(20.dp), tint = colors.primary)
+                                Text(metric.label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                Text(metric.count.toString(), style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier.testTag("whats-up-history-metric-${metric.label.lowercase()}"))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

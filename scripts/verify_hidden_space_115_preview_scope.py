@@ -34,7 +34,7 @@ DRAFT_SOURCE_PINS = {
     "browser/hidden/HiddenBrowserRuntime.kt": ("d6e0242dfc70b62660286c629ce2ce90dcfbe49a", "4ecd2546034a9fe045b21aa8fbe045d860042883", "d7e44c9fc050e32e95f20b1a56a5481bc155809c1a2611fdc28cbcf59b5478b3"),
     "browser/hidden/HiddenVpnBrowserActivity.kt": ("c497be9ec21bcbef7f103a1c3151d13ff0bd8269", "6b933e0b4cf7615cd7836d9f5b63adf1763e6fc4", "268be73aad3a86bc1f5e7b582f014821abe32aa4fb7b100b720f91f0d0a8852a"),
     "camera/VaultCaptureAccess.kt": ("105823d6baf4075edf7ad7dacbb7ef83779bcbaf", "9d9c4326f1cd648bbcfd6fa8b9db92f219bc94aa", "bfb64a091cb103eee0209804d433ed0686c805a1f60c628af2f483cd55b8cc2e"),
-    "companion/CompanionChat.kt": ("891717ef5afffe69a8eaabcb239eff094c84a9e5", "2a37b30aaeb1fc156d4683b4fb528982ffba94b4", "f4537173fa803ce9943b7166157b3146a41f3b571ccb3af5fc1f7392b74079a2"),
+    "companion/CompanionChat.kt": ("891717ef5afffe69a8eaabcb239eff094c84a9e5", "62aa64f448eece9fa0506e9ad7f8e1a85ed0f56f", "e6af79b81eb9765244cb6337c4892ab570ae0ef8356a4416f8893b49780ebf4f"),
     "companion/CompanionChatPanel.kt": ("ea888c2bcb93c4cfea35411aa7113b374e653023", "07b89ebc4193979686418743a37d8aeddf2abd09", "e0679696825d5a70f354cc9af34226c992bdd856b689cf24e9c743a19b946fed"),
     "companion/CompanionCloudConsentPolicy.kt": ("24a5349211d7aa85d74033e47e594b30ef93f695", "46d7756f983eedca83dd384956b877c4ae08f2e9", "c24ed421028ff0e8593464f090cb89af251219847729d65f6f6aaff98f7ae798"),
     "companion/CompanionCloudConsentStore.kt": ("44c7fda67d958bde36d5cdd0ce442d37a8d32e83", "effcf281dae817a45cde4aa477247ac804c386a5", "5456525438bbddf8c5fc65c598739b7c37b08a04e3de38aca94f40f81ec391a8"),
@@ -46,7 +46,7 @@ DRAFT_SOURCE_PINS = {
     "companion/CompanionLocalData.kt": ("36c49df44e86e0feb7f05c5de62ecfa751414836", "404467e8b7f574146e6dac4b4230c2fdcfbdf813", "0b19d1dbfc5c211a0d09be7c763f0946b2a6e0163b3955a00ff6b82cedd38f41"),
     "companion/CompanionLocalQuery.kt": ("ea64fb2e48df9831f3868f0c9a39995ecd44408e", "36e70a3df4376bfd2cb82ae6ace2567153d30df3", "1fb36d6256b4e5f5e0962d0a7a0334af77f33d28420883f2726325f699ccf381"),
     "companion/CompanionMessageContextPayload.java": (None, "c7f543fc256fd2e20bb1fe4faf041dee882b50c5", "d6232629f676827a4e34dbfb4066ddace9b175268b7d76e6c9f464aa979e55f5"),
-    "companion/CompanionMessageTarget.java": (None, "87308ef4f159846142302abc0547771fc6f5f72f", "1a05dde26037b98748d22c633bbcc977664242ccc189aff9f43ff3ad024f7664"),
+    "companion/CompanionMessageTarget.java": (None, "4e815eafaa91133e19cd596878f6f4921e373a4f", "6bf45b3b784327b48e4a3e777d96a2b61f52c733b5c79bfe40940cd377a1b531"),
     "companion/CompanionOutsideService.kt": ("23932d72365a14b7c0cdd03deee4c40297c84d4c", "bdf841d12c62cb002eade760a6b9bf372a7d91e3", "9c91a5fe6b9fb1819b38112450241d341c6e421e1b2ce4e918d9459436e779ac"),
     "companion/CompanionOverlayOrb.kt": ("a5c1fb0fdd7f8504f2f73607b706303d135112e7", "59d83c92ef3c7dfa1c5d88c8d9ae4dc7bc5b91ea", "fe1c95455fbeec6469cd6debef02caddbf548d44282be22cb074c298cb477e1f"),
     "companion/CompanionPopupDetails.java": (None, "163d31426521a461071dd27b4df88529f52ed1eb", "2ecfb6de8120c753d0337f44694cc38e94c8d90d53ad169efb3c0893621724a8"),
@@ -68,6 +68,7 @@ DRAFT_SOURCE_PINS = {
 }
 
 EXACT_SURFACE_PINS = {
+    "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt": ("90923ac8155f1ca747fe6ca93dc2f63b72ded14a", "008dabfdc945566db52459b618d5be88709b5aad", "df3138ece25c64687146cd516b46b8933d97d33209736427b498520368a57bbd"),
     "app/src/main/AndroidManifest.xml": ("3686703addaaa4aedb9c29df31614aa6dc3ecf95", "858c84e4747aafe31f83504898a8df1f95721f2e", "fbc0cd18b83fed7fc7316bc9d785e5dd8c31c4f583a18fa00759eb7e04ae50d4"),
     "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt": ("f3a4eee390804ba1c4d58a3b7c0f3a950203055c", "ec34f5b70a8f0501efcba3907e7299c6ff010b30", "05d5da196062ff6fc26baa109acd643adbb2e20b2bd83e293c2fbb22893b600c"),
     "app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt": ("7b42a3b9f6ecb85ed42d3275f8634d224db40a77", "9ea37b5c50d68948e585178824cd4bee90736263", "12fc381ebc0bfb3f46824ba64a131665be31cbe07e6062a7a16e42c77efb2410"),

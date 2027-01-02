@@ -1,4 +1,4 @@
-name: NovaOS 115 isolated encrypted refresh diagnostic
+name: NovaOS 115 isolated Companion refresh and Message Intelligence
 # Synthetic, isolated Android diagnostics; disposable debug signer only; no paid AI or release action.
 # Isolated next-build UI preview; exact 114 base version retained for fixture compatibility. No release admission.
 on:
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 100
     env:
       EXACT_SOURCE: '${{ github.sha }}'
-      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionLocalRefresh112Test#optedInRefreshRestoresIntentNotResultAndRechecksScope'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.core.companion.CompanionLocalRefresh112Test#optedInRefreshRestoresIntentNotResultAndRechecksScope,uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#dashboardShowsRealFixtureTotalsAndBudgetWithoutGrantingOrSending,uk.co.traynor.privategallery.launcher.MessageIntelligence110UiTest#premiumProgressShowsRestoredActualCountsAndDoesNotDispatchUntilExplicitResume'
       JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -36,7 +36,7 @@ jobs:
           test -z "$(git status --porcelain)"
           mkdir -m 700 "$RUNNER_TEMP/updates-115-receipt"
           {
-            printf 'scope=ISOLATED_115_REFRESH_REGRESSION_NO_RELEASE_CERTIFICATION\n'
+            printf 'scope=ISOLATED_115_REFRESH_AND_MESSAGE_INTELLIGENCE_NO_RELEASE_CERTIFICATION\n'
             printf 'product=%s\nproduct_tree=%s\nworkflow_commit=%s\nrun=%s\nattempt=%s\n' "$EXACT_SOURCE" "$(git rev-parse HEAD^{tree})" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
           } > "$RUNNER_TEMP/updates-115-receipt/provenance.txt"
       - name: Verify exact current protected source
@@ -195,7 +195,7 @@ jobs:
                   found.append({"case":name,"status":next((x.tag for x in c if x.tag in ("failure","error","skipped")),"pass")})
           exact=sorted(x["case"] for x in found)==sorted(expected)
           passing=exact and all(x["status"]=="pass" for x in found)
-          report={"scope":"ISOLATED_115_ENCRYPTED_REFRESH_DIAGNOSTIC_ONLY","expected":sorted(expected),"observed":sorted(found,key=lambda x:x["case"]),"count":len(found),"required_count":len(expected),"exact":exact,"pass":passing}
+          report={"scope":"ISOLATED_115_REFRESH_AND_MESSAGE_INTELLIGENCE_ONLY","expected":sorted(expected),"observed":sorted(found,key=lambda x:x["case"]),"count":len(found),"required_count":len(expected),"exact":exact,"pass":passing}
           dest=Path(os.environ["RUNNER_TEMP"])/"updates-115-receipt"/"android-inventory.json"
           dest.write_text(json.dumps(report,sort_keys=True)+"\n")
           print("Exact Android inventory: %s/%s, passed=%s"%(len(found),len(expected),passing))
