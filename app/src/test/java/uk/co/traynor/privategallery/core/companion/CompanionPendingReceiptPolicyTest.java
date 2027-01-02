@@ -65,4 +65,29 @@ public class CompanionPendingReceiptPolicyTest {
         assertTrue(slot.restorePending(renewed,List.of(id(1)),105L,true));
         assertEquals(id(1),slot.candidate(renewed,106L,true).sourceId());
     }
+
+    @Test public void lockedReceiptOnlyRestoresInNewAuthorisedLease() {
+        CompanionIncomingSignalPolicy slot = new CompanionIncomingSignalPolicy();
+        var earlier = slot.open(true);
+        slot.revoke(); // Device screen-off independently invalidates every display lease.
+        assertTrue(CompanionPendingReceiptPolicy.captureAllowed(true,true,true));
+        assertTrue(slot.open(false) == null);
+        var pending = CompanionPendingReceiptPolicy.add("grant", "grant", List.of(), List.of(id(1),id(1)));
+        assertEquals(List.of(id(1)), pending);
+        assertTrue(slot.candidates(earlier,100L,false).isEmpty());
+        var reopened = slot.open(true);
+        assertTrue(slot.restorePending(reopened,
+            CompanionPendingReceiptPolicy.project("grant","grant",pending,List.of(id(1),id(2))),101L,true));
+        assertEquals(1,slot.candidates(reopened,102L,true).size());
+        assertEquals(id(1),slot.candidate(reopened,102L,true).sourceId());
+        assertFalse(slot.restorePending(reopened,pending,103L,true));
+        assertEquals(List.of(),CompanionPendingReceiptPolicy.project("revoked","grant",pending,List.of(id(1))));
+    }
+
+    @Test public void retentionDeniedBeforeCredentialUnlockOrWithUnavailableOrRestrictedState() {
+        assertFalse(CompanionPendingReceiptPolicy.captureAllowed(false,true,true));
+        assertFalse(CompanionPendingReceiptPolicy.captureAllowed(true,false,true));
+        assertFalse(CompanionPendingReceiptPolicy.captureAllowed(true,true,false));
+        assertFalse(CompanionPendingReceiptPolicy.captureAllowed(false,false,false));
+    }
 }

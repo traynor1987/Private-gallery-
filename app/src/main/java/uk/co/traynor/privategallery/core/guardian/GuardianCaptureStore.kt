@@ -2243,6 +2243,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
         projection: Pair<List<WhatsUpConversationEntry>, List<JSONObject>>? = null,
         target: CompanionMessageTarget? = null,
+        exactReceipt: String? = null,
     ): List<Pair<GuardianInboxRow, JSONObject>> {
         if (!allowed()) return emptyList()
         val rows = projection?.second ?: retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
@@ -2256,10 +2257,15 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         // A named lookup must identify exactly one retained grouping, including
         // blocked/concealed groups when resolving ambiguity. No count or name leaves the store.
         val selectedThreads = companionContextTargetThreads(threads, target)
+        // Resolve ambiguity on the entire original selector first, then narrow
+        // an explicit continuation to its exact receipt before the recency cap.
+        // Duplicate receipt identities fail closed across the complete retained grouping.
+        if (exactReceipt != null && (rows.count { it.optString("id") == exactReceipt } != 1 ||
+            selectedThreads.sumOf { entry -> entry.messages.count { it.id == exactReceipt } } != 1)) return emptyList()
         val eligibleRows = selectedThreads.filterNot { entry ->
             entry.stableId in concealed || concealed.values.any { ids -> ids.any(entry.sourceIds::contains) } ||
                 entry.messages.any { pause?.blocks(it) == true }
-        }.flatMap { it.messages }
+        }.flatMap { it.messages }.filter { exactReceipt == null || it.id == exactReceipt }
         val monitored = monitoredContacts()
         return eligibleRows.mapNotNull { row ->
             val stored = storedById[row.id] ?: return@mapNotNull null
@@ -2312,8 +2318,12 @@ internal class GuardianCaptureStore private constructor(private val context: Con
      * Calling this does not grant any provider or network authority. No sender or receipt ID is returned.
      * Do not silently substitute another message or truncate an oversized captured body. */
     internal fun companionLatestMessageContext(days: Int, now: GuardianInboxClock,
-        allowed: () -> Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
-        val (row, stored) = companionNotificationCandidates(days, now, allowed).firstOrNull()
+        allowed: () -> Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? =
+        companionLatestMessageContext(days, now, allowed, null)
+
+    internal fun companionLatestMessageContext(days: Int, now: GuardianInboxClock,
+        allowed: () -> Boolean, exactReceipt: String?): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
+        val (row, stored) = companionNotificationCandidates(days, now, allowed, exactReceipt = exactReceipt).firstOrNull()
             ?: return@synchronized null
         val source = row.captureAccount ?: return@synchronized null
         if (stored.getString("text").length > 1024) return@synchronized null
@@ -2333,7 +2343,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     internal fun companionLatestConversationContext(days: Int, now: GuardianInboxClock,
         allowed: () -> Boolean, selection: CompanionMessageTarget?,
-        includeHistory: Boolean): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
+        includeHistory: Boolean, exactReceipt: String? = null): uk.co.traynor.privategallery.core.companion.CompanionCapturedMessage? = synchronized(lock) {
         if (!allowed() || GuardianCapture.retention(context) != days) return@synchronized null
         val concealed = whatsUpConcealedConversations()
         val pause = GuardianWhatsUpPause.current(context)
@@ -2350,7 +2360,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
             projectWhatsUpRows(rows, days, now), false)
         val projection = entries to rows
-        val (target, _) = companionNotificationCandidates(days, now, ::current, projection, selection).firstOrNull()
+        val (target, _) = companionNotificationCandidates(days, now, ::current, projection, selection, exactReceipt).firstOrNull()
             ?: return@synchronized null
         val source = target.captureAccount ?: return@synchronized null
         val key = target.conversation ?: return@synchronized null

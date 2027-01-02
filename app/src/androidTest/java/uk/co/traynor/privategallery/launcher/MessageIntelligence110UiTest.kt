@@ -117,4 +117,112 @@ class MessageIntelligence110UiTest {
             assertEquals(0, dispatches)
         }
     }
+
+    @Test fun refreshEligibilityRecoversInactiveStatusWithoutGrantingOrDispatching() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val row = GuardianInboxRow("one", 10L, GuardianInboxSection.READY, 0L,
+            assessment = GuardianAssessment.LOW_RISK,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person-key:synthetic"),
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        val entries = whatsUpConversationEntries(listOf(row), false)
+        val scope = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            checkNotNull(choice.selectionRevision), checkNotNull(choice.connectionRevision), setOf(entries.single().stableId))
+        var active = false
+        var dispatches = 0
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("No local review") }, {},
+                    remote = RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, scope, active) },
+                        grant = { _, _, _, _ -> error("No new consent") },
+                        revoke = { error("No revocation") },
+                        review = { _, _, _, _ -> dispatches++; error("No dispatch") },
+                        plan = { _, _, _, _, _ -> HistoryReviewPlan(mapOf("one" to HistoryCaptureStatus.READY)) }),
+                    initialDestination = MessageIntelligenceDestination.HISTORY)
+            }
+        }
+        compose.onNodeWithTag("whats-up-intelligence-retained").assertTextEquals("1 listed")
+        val list = compose.onNodeWithTag("whats-up-cloud-review-list")
+        list.performScrollToNode(hasTestTag("whats-up-history-refresh-eligibility"))
+        compose.onNodeWithTag("whats-up-history-refresh-eligibility").assertIsEnabled()
+        compose.runOnIdle { active = true }
+        compose.onNodeWithTag("whats-up-history-refresh-eligibility").performClick()
+        list.performScrollToNode(hasTestTag("whats-up-intelligence-retained"))
+        compose.onNodeWithTag("whats-up-intelligence-retained").assertTextEquals("1 retained")
+        list.performScrollToNode(hasTestTag("whats-up-cloud-history-consent"))
+        compose.onNodeWithTag("whats-up-cloud-history-consent").assertIsEnabled().assertIsOff()
+        list.performScrollToNode(hasTestTag("whats-up-cloud-history-start"))
+        compose.onNodeWithTag("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, dispatches) }
+    }
+
+    @Test fun failedJournalReadCanRecoverAndBackShowsExactPausedQueue() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val scope = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            checkNotNull(choice.selectionRevision), checkNotNull(choice.connectionRevision), setOf("synthetic-conversation"))
+        val journal = OwnerHistoryJournal(scope.id, listOf("one"), 1)
+        var readable = false
+        var dispatches = 0
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(emptyList(), { true }, { _, _, _ -> error("No local review") }, {},
+                    remote = RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, scope, true) },
+                        grant = { _, _, _, _ -> error("No new consent") },
+                        revoke = { error("No revocation") },
+                        review = { _, _, _, _ -> dispatches++; error("No dispatch") },
+                        plan = { _, _, _, _, _ -> HistoryReviewPlan(emptyMap()) },
+                        loadJournal = { if (readable) journal else error("Synthetic transient read failure") },
+                        saveJournal = { error("Do not change paused journal") }),
+                    initialDestination = MessageIntelligenceDestination.HISTORY)
+            }
+        }
+        compose.onNodeWithTag("whats-up-history-journal-readiness").assertExists()
+        compose.onNodeWithTag("whats-up-history-retry-journal").assertIsEnabled()
+        compose.runOnIdle { readable = true }
+        compose.onNodeWithTag("whats-up-history-retry-journal").performClick()
+        compose.onNodeWithTag("whats-up-history-progress-modal").assertIsDisplayed()
+        compose.onNodeWithTag("whats-up-history-progress-status").assertTextEquals("Paused")
+        compose.onNodeWithTag("whats-up-history-progress-back").performClick()
+        compose.onNodeWithTag("whats-up-history-progress-modal").assertDoesNotExist()
+        compose.onNodeWithTag("whats-up-history-queue-readiness").assertTextEquals("Paused · 1 remaining")
+        compose.onNodeWithTag("whats-up-cloud-history-start").assertIsEnabled()
+        val list = compose.onNodeWithTag("whats-up-cloud-review-list")
+        list.performScrollToNode(hasTestTag("whats-up-history-refresh-eligibility"))
+        compose.onNodeWithTag("whats-up-history-refresh-eligibility").assertIsEnabled()
+        list.performScrollToNode(hasTestTag("whats-up-cloud-history-consent"))
+        compose.onNodeWithTag("whats-up-cloud-history-consent").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, dispatches) }
+    }
+
+    @Test fun changedScopeCannotResumeSavedReviewButCanExplicitlyStopIt() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val scope = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            checkNotNull(choice.selectionRevision), checkNotNull(choice.connectionRevision), setOf("synthetic-conversation"))
+        val journal = OwnerHistoryJournal(UUID.randomUUID().toString(), listOf("one"), 1)
+        var dispatches = 0
+        var cleared = false
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(emptyList(), { true }, { _, _, _ -> error("No local review") }, {},
+                    remote = RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, scope, true) },
+                        grant = { _, _, _, _ -> error("No new consent") },
+                        revoke = { error("No revocation") },
+                        review = { _, _, _, _ -> dispatches++; error("No dispatch") },
+                        plan = { _, _, _, _, _ -> HistoryReviewPlan(emptyMap()) },
+                        loadJournal = { journal },
+                        saveJournal = { value -> cleared = value == null; true }),
+                    initialDestination = MessageIntelligenceDestination.HISTORY)
+            }
+        }
+        compose.onNodeWithTag("whats-up-history-progress-modal").assertIsDisplayed()
+        compose.onNodeWithText("Resume").assertIsNotEnabled()
+        compose.onNodeWithTag("whats-up-history-progress-back").performClick()
+        compose.onNodeWithTag("whats-up-history-queue-readiness").assertTextEquals("Paused · 1 remaining")
+        compose.onNodeWithTag("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag("whats-up-history-stop-remaining"))
+        compose.onNodeWithTag("whats-up-history-stop-remaining").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(true, cleared); assertEquals(0, dispatches) }
+    }
 }

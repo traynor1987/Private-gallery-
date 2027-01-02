@@ -8,6 +8,12 @@ import java.util.Collection;
 public final class CompanionPendingReceiptPolicy {
     public static final int MAX_PENDING = 128;
     private CompanionPendingReceiptPolicy() {}
+    /** A durable receipt is not permission to display. Keyguard/interactive state
+     * intentionally belongs to the independently authorised presentation lease. */
+    public static boolean captureAllowed(boolean credentialStorageUnlocked, boolean screenServicesKnown,
+            boolean nonScreenRestrictionsAllow) {
+        return credentialStorageUnlocked && screenServicesKnown && nonScreenRestrictionsAllow;
+    }
     private static boolean valid(String id) { return id != null && id.matches("[a-f0-9]{64}"); }
     private static boolean matches(String current, String stored) {
         return current != null && !current.isBlank() && current.equals(stored);

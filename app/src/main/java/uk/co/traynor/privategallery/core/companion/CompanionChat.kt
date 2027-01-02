@@ -85,7 +85,10 @@ internal class CompanionChat(
         val includeConversation: Boolean = false, val contextReceipts: List<String> = emptyList(),
         val conversationId: String? = null, val previousQuestion: String? = null, val previousAnswer: String? = null,
         val capturedAuthority: String? = null, val capturedSources: List<String> = emptyList(),
-        val messageTarget: CompanionMessageTarget? = null) {
+        val messageTarget: CompanionMessageTarget? = null,
+        val lookupHistory: Boolean = includeConversation,
+        val lookupReceipt: String? = null,
+        val contextBinding: CompanionContextBinding? = null) {
         override fun toString() = "CompanionReview(redacted)"
     }
     data class State(
@@ -116,7 +119,8 @@ internal class CompanionChat(
     private val cloudConsent = CompanionCloudConsentStore(context)
     fun refreshCloudConsent() {
         if (!active()) return
-        if (contextResultDeadline != 0L && !contextResultCurrent()) cancelLocal()
+        if (contextResultDeadline != 0L && !contextResultCurrent()) retireChangedLocalResult()
+        if (liveContext?.let { !contextFollowUpCurrent(it.authority) } == true) cancelLocal()
         val choice = runCatching { providers.choice() }.getOrNull()
         state.value = state.value.copy(cloudConsentStatus = cloudConsent.status(cloudConsent.read(), choice),
             capturedConsentStatus = capturedConsent.status(capturedConsent.read(), choice))
@@ -150,7 +154,7 @@ internal class CompanionChat(
                 CompanionCloudConsentPolicy.Mode.REVOKED)) return
         if (mode != CompanionCloudConsentPolicy.Mode.REVOKED && (request != null || state.value.review != null)) return
         // Explicit changes retire only cloud-derived capture results, not independent local queries.
-        if (contextResultDeadline != 0L) cancelLocal()
+        if (contextResultDeadline != 0L || liveContext != null) cancelLocal()
         if (mode == CompanionCloudConsentPolicy.Mode.REVOKED) {
             state.value = state.value.copy(review = null)
             if (request != null) cancelCloudRequest()
@@ -185,9 +189,11 @@ internal class CompanionChat(
         val sources: List<String>,
     )
     private var resultAuthority: ResultAuthority? = null
-    private fun contextResultCurrent(expected: ResultAuthority? = resultAuthority): Boolean = runCatching {
+    // Only an inert, transient binding can survive a data-only revision. This
+    // predicate is NOT authority to display or transmit any captured content.
+    private fun contextFollowUpCurrent(expected: ResultAuthority?): Boolean = runCatching {
         expected != null && active() && SystemClock.elapsedRealtime() < expected.deadline &&
-            data.latestContextAllowed(expected.epoch) && providers.choice() == expected.choice &&
+            data.followUpAuthorityAllowed(expected.epoch) && providers.choice() == expected.choice &&
             data.messageConsentAuthority() == expected.capturePolicy && data.messageConsentSources() == expected.sources &&
             run {
                 val general = cloudConsent.read()
@@ -196,13 +202,26 @@ internal class CompanionChat(
                     captured, capturedConsent.status(captured, expected.choice)))
             }
     }.getOrDefault(false)
-    private class LiveContext(val receipt: String, val epoch: CompanionLocalData.Epoch, val deadline: Long,
-        val question: String, val answer: String, val choice: AssistantProviderChoice,
-        val includeConversation: Boolean, val contextReceipts: List<String>, val conversationId: String?,
-        val messageTarget: CompanionMessageTarget?, val authority: ResultAuthority) {
+    private fun contextResultCurrent(expected: ResultAuthority? = resultAuthority): Boolean = runCatching {
+        expected != null && contextFollowUpCurrent(expected) && data.latestContextAllowed(expected.epoch)
+    }.getOrDefault(false)
+
+    private data class LiveContext(val binding: CompanionContextBinding, val question: String,
+        val answer: String?, val lookupHistory: Boolean, val messageTarget: CompanionMessageTarget?,
+        val authority: ResultAuthority) {
         override fun toString() = "LiveContext(redacted)"
     }
     private var liveContext: LiveContext? = null
+
+    // Immediately hide stale results. Only the exact receipt/ordered binding and
+    // owner question may remain, and only if every protection/consent gate still
+    // matches. Never carry an answer from a retired archive epoch.
+    private fun retireChangedLocalResult() {
+        val retained = liveContext?.takeIf { contextFollowUpCurrent(it.authority) }?.copy(answer = null)
+        cancelLocal()
+        liveContext = retained
+    }
+
     private fun contextReviewCurrent(review: Review) = review.messageEpoch?.let { snapshot ->
         active() && SystemClock.elapsedRealtime() < review.messageReviewDeadline && data.latestContextAllowed(snapshot) &&
             runCatching { providers.choice() == review.choice &&
@@ -340,12 +359,19 @@ internal class CompanionChat(
         if (!CompanionCloudConsentPolicy.canReview(capturedStatus)) return false
         val snapshot = data.epoch()
         if (!data.latestContextAllowed(snapshot) || continuation?.let {
-                it.epoch != snapshot || it.choice != choice || !contextResultCurrent(it.authority) ||
+                !it.authority.epoch.sameProtectionAs(snapshot) || it.authority.choice != choice ||
+                    !contextFollowUpCurrent(it.authority) ||
                     !it.authority.consent.matches(CompanionResultConsent(consent, status, captured, capturedStatus)) ||
                     it.authority.capturePolicy != authority || it.authority.sources != sources
             } == true) return false
-        val deadline = SystemClock.elapsedRealtime() + 120_000L
+        // No fresh timer is granted by an unrelated inbox change. A follow-up
+        // reuses only the previously reviewed window, not new earlier/later bodies.
+        val deadline = minOf(SystemClock.elapsedRealtime() + 120_000L,
+            continuation?.authority?.deadline ?: Long.MAX_VALUE)
+        val lookupHistory = continuation?.lookupHistory ?: includeConversation
+        val lookupReceipt = continuation?.binding?.receipt()
         previousLocalIntent = when {
+            continuation != null -> null
             messageTarget?.globalUnread() == true -> CompanionLocalIntent.LATEST_UNREAD_MESSAGE
             messageTarget == null -> CompanionLocalIntent.LATEST_MESSAGE
             else -> null
@@ -365,18 +391,21 @@ internal class CompanionChat(
                 val review = withContext(Dispatchers.IO) {
                     if (!current() || NovaBrainConnectionStore(context, choice.provider).read() == null)
                         return@withContext null
-                    val message = data.latestContext(snapshot, includeConversation, messageTarget, ::current) ?: return@withContext null
+                    val message = data.latestContext(snapshot, lookupHistory, messageTarget, lookupReceipt, ::current)
+                        ?: return@withContext null
+                    val binding = message.binding()
                     if (message.source !in sources || continuation != null &&
-                        (continuation.receipt != message.receipt ||
-                            continuation.messageTarget != null && continuation.conversationId != message.conversationId ||
-                            continuation.includeConversation &&
-                            (continuation.contextReceipts != message.contextReceipts ||
-                                continuation.conversationId != message.conversationId))) return@withContext null
-                    val previousQuestion = continuation?.question?.take(300)?.trimEnd(Char::isHighSurrogate)
+                        !continuation.binding.matches(binding)) return@withContext null
                     val previousAnswer = continuation?.answer?.take(600)?.trimEnd(Char::isHighSurrogate)
+                    // The formatter accepts only a paired reference exchange; after a
+                    // data-only revision omit both and rely on the reauthorised bodies.
+                    val previousQuestion = continuation?.question?.takeIf { previousAnswer != null }
+                        ?.take(300)?.trimEnd(Char::isHighSurrogate)
                     val payload = (if (includeConversation)
                         CompanionMessageContextPayload.buildConversation(question, message.source, message.contextBodies,
-                            message.contextComplete, previousQuestion, previousAnswer, ASSISTANT_CONTEXT_LIMIT)
+                            // Single-message initial review cannot claim full conversation coverage.
+                            message.contextComplete && (lookupHistory || continuation == null),
+                            previousQuestion, previousAnswer, ASSISTANT_CONTEXT_LIMIT)
                     else CompanionMessageContextPayload.build(question, message.source, message.body, ASSISTANT_CONTEXT_LIMIT))
                         ?: return@withContext null
                     Review(IntelligenceQuestion(question), choice, payload, consent, status, snapshot,
@@ -384,7 +413,8 @@ internal class CompanionChat(
                         includeConversation = includeConversation, contextReceipts = message.contextReceipts,
                         conversationId = message.conversationId, previousQuestion = previousQuestion,
                         previousAnswer = previousAnswer, capturedAuthority = authority, capturedSources = sources,
-                        messageTarget = messageTarget).takeIf { current() }
+                        messageTarget = messageTarget, lookupHistory = lookupHistory, lookupReceipt = lookupReceipt,
+                        contextBinding = binding).takeIf { current() }
                 }
                 if (current()) {
                     if (review != null) {
@@ -550,7 +580,7 @@ internal class CompanionChat(
             while (active()) {
                 if (state.value.localPermissionRevision != data.revision() ||
                     (localEpoch != null && localEpoch != data.epoch())) {
-                    cancelLocal()
+                    retireChangedLocalResult()
                     state.value = state.value.copy(localPermissionRevision = data.revision())
                 }
                 state.value.review?.takeIf { it.messageEpoch != null && !contextReviewCurrent(it) }?.let {
@@ -559,7 +589,10 @@ internal class CompanionChat(
                 contextRequestEpoch?.let {
                     if (!data.latestContextAllowed(it) || SystemClock.elapsedRealtime() >= contextRequestDeadline) cancelCloudRequest()
                 }
-                if (contextResultDeadline != 0L && !contextResultCurrent()) cancelLocal()
+                if (contextResultDeadline != 0L && !contextResultCurrent()) retireChangedLocalResult()
+                // Hidden continuation is still live-authority bound. Do not wait
+                // for an explicit question to retire a revoked/expired receipt.
+                if (liveContext?.let { !contextFollowUpCurrent(it.authority) } == true) cancelLocal()
                 delay(100L)
             }
             // The controller cannot resurrect previously reviewed capture text after an observed lock/authority loss.
@@ -631,7 +664,11 @@ internal class CompanionChat(
         if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
-        val continuation = liveContext?.takeIf { contextResultCurrent(it.authority) && visibleLocalResult()?.cloud == true }
+        val continuation = liveContext?.takeIf { contextFollowUpCurrent(it.authority) }?.let {
+            if (contextResultCurrent(it.authority) && visibleLocalResult()?.cloud == true) it
+            else it.copy(answer = null)
+        }
+        val followUpToken = localToken
         liveContext = null
         contextResultDeadline = 0L
         resultAuthority = null
@@ -686,7 +723,8 @@ internal class CompanionChat(
         }
         if (CompanionLocalQuery.capturedFollowUp(text)) {
             retireRefreshBefore(text) {
-                if (continuation == null || !queryLatestContext(text, includeConversation = true, continuation = continuation))
+                if (continuation == null || followUpToken != localToken ||
+                    !queryLatestContext(text, includeConversation = true, continuation = continuation))
                     state.value = state.value.copy(localResult = IntelligenceExchange(text,
                         "Ask me to analyse your latest conversation first, or reconnect your permitted AI provider. No message context was sent."))
             }
@@ -889,15 +927,17 @@ internal class CompanionChat(
         // not just a possibly stale epoch or a newer message with identical wording.
         fun currentCapturedMessage(): Boolean {
             val snapshot = review.messageEpoch ?: return true
-            val current = data.latestContext(snapshot, review.includeConversation, review.messageTarget) { active() && currentConsent() &&
+            val current = data.latestContext(snapshot, review.lookupHistory, review.messageTarget, review.lookupReceipt) { active() && currentConsent() &&
                 providers.choice() == review.choice } ?: return false
             val payload = if (review.includeConversation)
                 CompanionMessageContextPayload.buildConversation(review.question.text, current.source, current.contextBodies,
-                    current.contextComplete, review.previousQuestion, review.previousAnswer, ASSISTANT_CONTEXT_LIMIT)
+                    current.contextComplete && (review.lookupHistory || review.lookupReceipt == null),
+                    review.previousQuestion, review.previousAnswer, ASSISTANT_CONTEXT_LIMIT)
             else CompanionMessageContextPayload.build(review.question.text, current.source, current.body, ASSISTANT_CONTEXT_LIMIT)
             return current.source in review.capturedSources && current.receipt == review.messageReceipt &&
                 current.contextReceipts == review.contextReceipts &&
-                current.conversationId == review.conversationId && payload == review.payload && currentConsent()
+                current.conversationId == review.conversationId && review.contextBinding?.matches(current.binding()) == true &&
+                payload == review.payload && currentConsent()
         }
         // Bind accepted results to the actual grants after any reviewed grant replacement.
         val capturedResultAuthority = review.messageEpoch?.let { epoch ->
@@ -915,12 +955,16 @@ internal class CompanionChat(
             try {
                 val reply = withContext(Dispatchers.IO) {
                     val store = NovaBrainConnectionStore(context, review.choice.provider)
-                    call.execute(read = {
+                    val result = call.execute(read = {
                         check(review.choice.provider != AssistantProvider.NOVA_BRAIN || !preview.isEnabled())
                         store.read()
                     }, allowed = {
                         active() && providers.choice() == review.choice && currentConsent() && currentCapturedMessage()
                     }, approvedText = review.payload)
+                    // The network result is not display authority. Check the exact
+                    // retained receipt/bodies once more under current owner scope.
+                    if (review.messageEpoch != null && !currentCapturedMessage()) throw CancellationException("Captured context retired")
+                    result
                 }
                 if (active() && request === call && call.active && providers.choice() == review.choice && currentConsent()) {
                     if (review.messageEpoch == null) append(reply)
@@ -928,11 +972,9 @@ internal class CompanionChat(
                         localEpoch = review.messageEpoch
                         contextResultDeadline = review.messageReviewDeadline
                         resultAuthority = checkNotNull(capturedResultAuthority)
-                        if (reply.cloud && review.messageReceipt != null)
-                            liveContext = LiveContext(review.messageReceipt, review.messageEpoch,
-                                review.messageReviewDeadline, review.question.text, reply.answer, review.choice,
-                                review.includeConversation, review.contextReceipts, review.conversationId, review.messageTarget,
-                                checkNotNull(capturedResultAuthority))
+                        if (reply.cloud && review.contextBinding != null)
+                            liveContext = LiveContext(review.contextBinding, review.question.text, reply.answer,
+                                review.lookupHistory, review.messageTarget, checkNotNull(capturedResultAuthority))
                         state.value = state.value.copy(localResult = reply,
                             localPermissionRevision = data.revision())
                     }

@@ -538,7 +538,7 @@ internal fun NovaCompanion(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Keep unread Companion alerts", style = MaterialTheme.typography.labelMedium)
-                                        Text("Retain recent eligible unread alerts until privately reviewed or dismissed. Receipt IDs are encrypted on this device; no message content is copied.", style = MaterialTheme.typography.bodySmall)
+                                        Text("Retain recent eligible unread alerts even while the screen is locked, after your first unlock. Show only in an authorised unlocked view. The latest 30 eligible candidates are checked; encrypted receipt IDs contain no copied message content.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     Switch(checked = pendingReceipts, enabled = optedIn && attached && liveSignalSurface(),
                                         onCheckedChange = { enabled ->

@@ -14,6 +14,7 @@ import uk.co.traynor.privategallery.launcher.capturedLauncherUnreadCount
 internal class CompanionCapturedMessage(val receipt: String, val source: String, val body: String,
     val contextReceipts: List<String> = listOf(receipt), val conversationId: String? = null,
     val contextComplete: Boolean = true, val contextBodies: List<String> = listOf(body)) {
+    fun binding() = CompanionContextBinding.capture(receipt, source, conversationId, contextReceipts, contextBodies)
     override fun toString() = "CompanionCapturedMessage(redacted)"
 }
 
@@ -64,7 +65,11 @@ internal class CompanionLocalData(private val context: Context, private val acti
     data class Epoch(val permission: Long, val archive: Long, val notifications: Long,
                      val generation: Int, val paused: Any?, val retainedDays: Int, val localDay: LocalDate,
                      val guardianAllowed: Boolean, val latestMessageAllowed: Boolean, val providerRevisions: Map<String, *>?,
-                     val contextVisibility: Long = 0L)
+                     val contextVisibility: Long = 0L) {
+        // A new archive/notification revision invalidates displayed text but is
+        // not itself a change to permission. Every other field is authoritative.
+        fun sameProtectionAs(other: Epoch) = copy(archive = other.archive, notifications = other.notifications) == other
+    }
     fun epoch() = Epoch(revision(), GuardianCaptureStore.archiveChanges.value,
         GuardianNotificationListener.launcherNotificationChanges.value,
         GuardianCapture.messageAnalysisCaptureGeneration(), GuardianWhatsUpPause.state.value,
@@ -130,6 +135,13 @@ internal class CompanionLocalData(private val context: Context, private val acti
         else GuardianCapture.messageContextPolicy(app)?.sources.orEmpty()
     }.getOrDefault(emptyList())
 
+    /** Retain an inert, in-memory receipt binding only. Never permits reading
+     * a body or sending data: those operations still require a fresh exact epoch. */
+    fun followUpAuthorityAllowed(snapshot: Epoch): Boolean = runCatching {
+        permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
+            GuardianNotificationListener.hasConnectedAccess(app) && snapshot.sameProtectionAs(epoch())
+    }.getOrDefault(false)
+
     fun latestContextAllowed(snapshot: Epoch): Boolean = runCatching {
         permitted(Access.LATEST_MESSAGE) && GuardianCapture.isEnabled(app) &&
             GuardianNotificationListener.hasConnectedAccess(app) && epoch() == snapshot
@@ -139,15 +151,21 @@ internal class CompanionLocalData(private val context: Context, private val acti
         latestContext(snapshot, includeConversation, null, reviewAllowed)
 
     fun latestContext(snapshot: Epoch, includeConversation: Boolean, target: CompanionMessageTarget?,
-        reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
+        reviewAllowed: () -> Boolean): CompanionCapturedMessage? =
+        latestContext(snapshot, includeConversation, target, null, reviewAllowed)
+
+    /** Re-fetch the original exact anchor in the original selector/mode.
+     * A receipt never grants access, and a missing receipt means no result. */
+    fun latestContext(snapshot: Epoch, includeConversation: Boolean, target: CompanionMessageTarget?,
+        exactReceipt: String?, reviewAllowed: () -> Boolean): CompanionCapturedMessage? = runCatching {
         fun stillAllowed() = reviewAllowed() && latestContextAllowed(snapshot)
         if (!stillAllowed()) return@runCatching null
         val store = GuardianCaptureStore(app)
         val days = GuardianCapture.retention(app)
         val now = guardianInboxClock(app)
         (if (includeConversation || target != null) store.companionLatestConversationContext(days, now,
-            ::stillAllowed, target, includeConversation)
-        else store.companionLatestMessageContext(days, now, ::stillAllowed))?.takeIf { stillAllowed() }
+            ::stillAllowed, target, includeConversation, exactReceipt)
+        else store.companionLatestMessageContext(days, now, ::stillAllowed, exactReceipt))?.takeIf { stillAllowed() }
     }.getOrNull()
 
     private fun latestMessage(unreadOnly: Boolean = false): String = runCatching {

@@ -333,7 +333,7 @@ internal object GuardianCapture {
             uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.capture(app)
         }
         val signalReceiptEpoch = guardianLiveNotificationSignal(liveNotification) {
-            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.receiptEpoch(app)
+            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.captureReceiptEpoch(app)
         }
         val isWhatsApp = event.app == GUARDIAN_WHATSAPP
         val mainMessage = isWhatsApp && !event.requiresContactConsent

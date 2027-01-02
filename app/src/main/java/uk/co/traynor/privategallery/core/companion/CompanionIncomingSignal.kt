@@ -11,6 +11,7 @@ import org.json.JSONObject
 import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
@@ -73,18 +74,49 @@ internal object CompanionIncomingSignal {
 
     /** Snapshot before the listener worker is queued; reconciliation never supplies it.
      * Source authority changes retire previous epochs even across process restart. */
-    fun receiptEpoch(context: Context): String? = runCatching {
-        val nonce = context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE)
-            .getString(RECEIPT_OPT_IN, null) ?: return@runCatching null
-        if (java.util.UUID.fromString(nonce).toString() != nonce || !allowed(context)) return@runCatching null
+    fun receiptEpoch(context: Context): String? = receiptEpochUnder(context) { allowed(context) }
+
+    /** This admission cannot open a presentation lease. Post-first-unlock only,
+     * it retains opaque receipt IDs for a true live callback while the screen is off/locked. */
+    fun captureReceiptEpoch(context: Context): String? = receiptEpochUnder(context) {
+        captureReceiptAllowed(context)
+    }
+
+    private fun receiptEpochUnder(context: Context, permitted: () -> Boolean): String? = runCatching {
+        if (!permitted()) return@runCatching null
+        val prefs = context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE)
+        val nonce = prefs.getString(RECEIPT_OPT_IN, null) ?: return@runCatching null
+        if (java.util.UUID.fromString(nonce).toString() != nonce) return@runCatching null
         val scope = GuardianCapture.messageContextPolicy(context)?.authority ?: return@runCatching null
-        "$nonce:$scope"
+        "$nonce:$scope".takeIf { permitted() && prefs.getString(RECEIPT_OPT_IN, null) == nonce }
     }.getOrNull()
+
+    private fun captureReceiptAllowed(context: Context): Boolean = runCatching {
+        // Do not touch receipt preferences or the encrypted archive before Android
+        // credential-protected storage is available. Never use a device-protected fallback.
+        val storageUnlocked = context.getSystemService(UserManager::class.java)?.isUserUnlocked == true
+        if (!storageUnlocked) return@runCatching false
+        val screenServicesKnown = context.getSystemService(KeyguardManager::class.java) != null &&
+            context.getSystemService(PowerManager::class.java) != null
+        if (!screenServicesKnown) return@runCatching false
+        val prefs = context.getSharedPreferences("nova-companion", Context.MODE_PRIVATE)
+        val notices = GuardianSafeNotifications.prefs(context)
+        val time = java.time.LocalTime.now()
+        val quiet = notices.getBoolean("quiet",false) && guardianNoticeQuietMinute(
+            time.hour*60+time.minute, notices.getInt("quiet_start_minute",notices.getInt("quiet_start",22)*60),
+            notices.getInt("quiet_end_minute",notices.getInt("quiet_end",7)*60))
+        CompanionPendingReceiptPolicy.captureAllowed(storageUnlocked, screenServicesKnown,
+            !BuildConfig.NOVAOS_TEST_EDITION && prefs.getBoolean("enabled",false) && optedIn(context) && !quiet &&
+                !SanctuaryLauncherPolicy.launcherProtectionActive(context) && SanctuaryStore.get(context).current.value == null &&
+                LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
+                WorkingState.decode(NovaSystemConfig(context.applicationContext,"working-mode").read()?.let { JSONObject(it) }).active?.driving != true &&
+                GuardianCapture.isEnabled(context) && GuardianNotificationListener.hasConnectedAccess(context))
+    }.getOrDefault(false)
 
     fun persistReceipt(context: Context, epoch: String?, newIds: Set<String>, store: GuardianCaptureStore,
         days: Int, clock: GuardianInboxClock, stillCurrent: () -> Boolean) {
         if (epoch == null || newIds.isEmpty()) return
-        fun admitted() = stillCurrent() && receiptEpoch(context) == epoch
+        fun admitted() = stillCurrent() && captureReceiptEpoch(context) == epoch
         if (admitted()) {
             receiptWrites.incrementAndGet(); receiptRevision.incrementAndGet(); projection = null
             try { store.retainCompanionReceipts(epoch,newIds,days,clock,::admitted) }
