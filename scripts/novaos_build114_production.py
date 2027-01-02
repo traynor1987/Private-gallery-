@@ -33,12 +33,12 @@ from verify_signed_upgrade1711 import verify as verify_payload
 import publish_verified_novaos as stable
 
 # Must be bound from the actual protected Build 114 rehearsal and authenticated owner merge.
-MERGE = None
-REHEARSAL_HEAD = None
-REHEARSAL_TREE = None
-REHEARSAL = None
-REHEARSAL_RECEIPT = None
-REHEARSED_SIGNED = None
+MERGE = "b1651b17e72cfc71ca10ad2cfed4848ee91de998"
+REHEARSAL_HEAD = "b52ea60f9e1934b0b4c1961e21a4d1dc012189ba"
+REHEARSAL_TREE = "e9cb903653c738e005b262ffb94c8c1acfd2df95"
+REHEARSAL = ArtifactPin(53302336867, 1, 165071035707, 18468410547, "ffd75d27473fbfb08ae78a5f6e431606fa10b25d14073a5a5bf0ec703665bf1c")
+REHEARSAL_RECEIPT = "57ed3cc7a9c6855997650300c219c480981ef43db528a0b373c4b61f7d5abfca"
+REHEARSED_SIGNED = "737157b8627fcfb1cf20dc039abe43c95f45e249aee971ab3815524eeb9e6871"
 MARKER = ".novaos-build114-production-approval"
 TEMPLATE = "docs/novaos2/release-controls/build114-production.template.yml"
 WORKFLOW_ID = 448671505
